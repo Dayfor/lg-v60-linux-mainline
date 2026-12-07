@@ -1,0 +1,109 @@
+================================================================================
+DIAGNÓSTICO DE REINICIO AL ABRIR JUEGOS EN STEAM - LG V60 (Mobian / Plasma Mobile 6)
+================================================================================
+Fecha: 2026-12-07
+
+1. CONCLUSIÓN PRINCIPAL
+-----------------------
+El reinicio del teléfono NO lo está provocando un parámetro de Steam ni un fallo
+de software en espacio de usuario. La causa real es un corte eléctrico de hardware
+por bajo voltaje (UVLO: Under-Voltage Lockout) disparado por el PMIC cuando la GPU
+overclockeada a 870 MHz genera un pico de consumo con la batería baja (~23%).
+
+
+2. EVIDENCIA DEL HARDWARE Y LOGS DEL SISTEMA
+--------------------------------------------
+A) Motivo de reinicio reportado por el bootloader (/proc/cmdline):
+   androidboot.vendor.lge.pon_reason=ON:HR(SMPL),OFF:PS_HOLD(UVLO)
+
+   - OFF:PS_HOLD(UVLO): El PMIC cortó la alimentación de golpe porque el voltaje
+     de la batería cayó por debajo del umbral mínimo seguro (Under-Voltage Lockout).
+   - ON:HR(SMPL): Sudden Momentary Power Loss — reinicio automático tras corte
+     brusco de energía.
+
+B) Lecturas de batería observadas (/sys/class/power_supply/qcom-battery/uevent):
+   - POWER_SUPPLY_STATUS=Discharging
+   - POWER_SUPPLY_CAPACITY=23 (23%)
+   - POWER_SUPPLY_VOLTAGE_MIN_DESIGN=3400000 (3.40 V mínimo de diseño)
+   - POWER_SUPPLY_VOLTAGE_NOW=3306632 a 3407217 (3.31 V – 3.41 V en reposo/uso ligero)
+   - POWER_SUPPLY_CURRENT_NOW=-1135253 a -1672850 (-1.14 A a -1.67 A de descarga)
+   - POWER_SUPPLY_TEMP=400 (40.0 °C)
+
+   Con 23% de batería el voltaje en reposo ya está en el límite o por debajo de
+   3.40 V; cualquier pico de corriente al abrir un juego desploma el voltaje y
+   activa el corte UVLO del PMIC.
+
+C) Frecuencia de GPU (/sys/class/devfreq/3d00000.gpu/):
+   - available_frequencies: 150000000 305000000 400000000 525000000 587000000
+     670000000 800000000 855000000 870000000
+   - max_freq actual: 870000000 (870 MHz)
+   - Origen: tabla OPP del Device Tree con overclock
+     (/home/mobian/gpu_oc/timelm_oc_870mhz.dts, nodo opp-870000000).
+   - La frecuencia stock del Adreno 650 es 587 MHz (587000000).
+   - El servicio de arranque v60-power-tune.service (/usr/local/sbin/v60-power-tune)
+     limita las frecuencias máximas de CPU (policy0=1516800, policy4=1862400,
+     policy7=2073600), pero NO limita /sys/class/devfreq/3d00000.gpu/max_freq,
+     dejando la GPU libre hasta 870 MHz en cada inicio.
+
+D) Logs de Steam truncados por corte de corriente:
+   - /home/mobian/.local/share/Steam/logs/console_log.txt
+   - /home/mobian/.local/share/Steam/logs/configstore_log.txt
+   Ambos archivos quedaron truncados con bytes nulos al final alrededor de las
+   15:05:10 y 15:10:00, comportamiento característico de pérdida súbita de energía
+   (no de un cierre limpio ni de un crash de aplicación).
+
+
+3. PARÁMETROS Y ARCHIVOS DE STEAM REVISADOS
+-------------------------------------------
+Ninguno de los parámetros configurados puede provocar un reinicio por UVLO:
+
+A) /usr/local/bin/steam (modificado el 2026-12-07 14:00):
+   - PROTON_USE_WOW64=1
+   - DBUS_FATAL_WARNINGS=0
+   - LIBGL_KOPPER_DISABLE=true
+   - XDG_CURRENT_DESKTOP=KDE
+   - QT_QPA_PLATFORMTHEME=KDE
+   - GTK_USE_PORTAL=1
+   - LD_PRELOAD=/home/mobian/.local/lib/steam_filedialog_fix.so
+     * Código fuente en /home/mobian/.local/lib/steam_filedialog_fix.c.
+     * Solo se activa si /proc/self/exe termina en "steam" y se elimina a sí
+       mismo de LD_PRELOAD (strip_self_from_ld_preload) antes de lanzar procesos
+       hijos o juegos. Solo intercepta diálogos de archivo VGUI en espacio de usuario.
+   - Nota sobre Gamescope: está desactivado por defecto en modo escritorio; solo
+     se usa si STEAM_GAMESCOPE=1 o si DISPLAY está vacío.
+
+B) /home/mobian/.local/share/Steam/userdata/920524231/config/localconfig.vdf (línea 173):
+   - Solo Sonic Mania (AppID 584400) tiene LaunchOptions configuradas:
+     "LaunchOptions"		"PROTON_USE_WINED3D=1 PROTOM_LOG=1 %command%"
+   - Nota: PROTOM_LOG=1 tiene un error tipográfico (en lugar de PROTON_LOG=1),
+     pero es completamente inofensivo y solo aplica a ese juego.
+
+C) /etc/profile.d/turnip-gaming.sh:
+   - export MESA_VK_WSI_PRESENT_MODE=mailbox
+   - export MESA_SHADER_CACHE_MAX_SIZE=2G
+   - export TU_DEBUG=noconform
+
+
+4. SOLUCIONES RECOMENDADAS Y COMANDOS
+-------------------------------------
+A) Solución inmediata (limitar la GPU a frecuencia stock de 587 MHz):
+   sudo /usr/local/bin/v60-perf balanced
+
+   Si la batería está muy baja y quieres aún menos pico de consumo (GPU a 400 MHz):
+   sudo /usr/local/bin/v60-perf powersave
+
+B) Solución persistente entre reinicios:
+   Añadir el límite de GPU a /usr/local/sbin/v60-power-tune para que al arrancar
+   no quede fijada en 870 MHz:
+   [ -w /sys/class/devfreq/3d00000.gpu/max_freq ] && echo 587000000 > /sys/class/devfreq/3d00000.gpu/max_freq 2>/dev/null || true
+
+C) Recomendación de batería:
+   - Cargar el teléfono por encima de ~35-40% antes de lanzar juegos 3D.
+   - Tener en cuenta el límite de carga de 500 mA documentado en
+     /home/mobian/diagnostico_carga.txt (con pantalla encendida o uso intenso la
+     batería no sube o sigue bajando; carga mejor con la pantalla apagada).
+
+D) Prueba opcional para descartar el shim de Steam (LD_PRELOAD):
+   Si en algún momento quieres probar Steam sin steam_filedialog_fix.so, puedes
+   renombrar o comentar la carga de FILEDIALOG_SHIM en /usr/local/bin/steam,
+   aunque no tiene relación con los cortes UVLO.

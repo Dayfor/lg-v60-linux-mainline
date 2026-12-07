@@ -1,0 +1,4 @@
+Repository: https://github.com/linux-msm/hexagonrpc
+Branch: main
+Commit: 3702396f3ef64a9e56af3aabc4d926f7007dd7ea
+Summary: 3702396 Add paths to rpcd_builder for sdm845-lg-judyln

@@ -1,0 +1,25 @@
+[Desktop Entry]
+Name=Steam
+GenericName=Steam (Escritorio)
+Comment=Gestionar y jugar juegos en Steam (modo escritorio)
+Exec=/usr/local/bin/steam --desktop %U
+Icon=steam
+Terminal=false
+Type=Application
+Categories=Network;FileTransfer;Game;
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;
+StartupWMClass=steam
+StartupNotify=true
+Actions=BigPicture;Library;Store;
+
+[Desktop Action BigPicture]
+Name=Abrir Big Picture
+Exec=/usr/local/bin/steam --bigpicture
+
+[Desktop Action Library]
+Name=Biblioteca
+Exec=/usr/local/bin/steam steam://open/games
+
+[Desktop Action Store]
+Name=Tienda
+Exec=/usr/local/bin/steam steam://store

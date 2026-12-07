@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Modo Ratón
+Comment=Alterna el modo ratón táctil integrado (botón Asistente o este icono)
+Exec=/usr/local/bin/v60-mouse-ctl toggle
+Icon=input-mouse
+Terminal=false
+StartupNotify=false
+Type=Application
+Categories=Utility;

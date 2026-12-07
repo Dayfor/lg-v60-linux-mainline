@@ -1,0 +1,76 @@
+diff --git a/hexagonrpcd/hexagonfs_virt_dir.c b/hexagonrpcd/hexagonfs_virt_dir.c
+index eaba520..67d3ae9 100644
+--- a/hexagonrpcd/hexagonfs_virt_dir.c
++++ b/hexagonrpcd/hexagonfs_virt_dir.c
+@@ -46,16 +46,22 @@ static const struct hexagonfs_dirent *walk_dir(const struct hexagonfs_dirent *co
+ 	return *curr;
+ }
+ 
++struct virt_dir_data {
++	const struct hexagonfs_dirent *const *entries;
++	const struct hexagonfs_dirent *const *cursor;
++};
++
+ static int virt_dir_from_dirent(const void *dirent_data, bool dir, void **fd_data)
+ {
+-	const struct hexagonfs_dirent *const **wrapper;
++	struct virt_dir_data *data;
+ 
+-	wrapper = malloc(sizeof(*wrapper));
+-	if (wrapper == NULL)
++	data = malloc(sizeof(*data));
++	if (data == NULL)
+ 		return -ENOMEM;
+ 
+-	*wrapper = dirent_data;
+-	*fd_data = wrapper;
++	data->entries = dirent_data;
++	data->cursor = dirent_data;
++	*fd_data = data;
+ 
+ 	return 0;
+ }
+@@ -65,12 +71,12 @@ static int virt_dir_openat(struct hexagonfs_fd *dir,
+ 			   bool expect_dir,
+ 			   struct hexagonfs_fd **out)
+ {
+-	const struct hexagonfs_dirent *const **dirlist = dir->data;
++	struct virt_dir_data *data = dir->data;
+ 	const struct hexagonfs_dirent *ent;
+ 	struct hexagonfs_fd *fd;
+ 	int ret;
+ 
+-	ent = walk_dir(*dirlist, segment);
++	ent = walk_dir(data->entries, segment);
+ 	if (ent == NULL)
+ 		return -ENOENT;
+ 
+@@ -124,9 +130,28 @@ static int virt_dir_stat(struct hexagonfs_fd *fd, struct stat *stats)
+ 	return 0;
+ }
+ 
++static int virt_dir_readdir(struct hexagonfs_fd *fd, size_t size, char *name)
++{
++	struct virt_dir_data *data = fd->data;
++
++	if (*data->cursor == NULL) {
++		if (size > 0)
++			name[0] = '\0';
++		return 0;
++	}
++
++	strncpy(name, (*data->cursor)->name, size);
++	if (size > 0)
++		name[size - 1] = '\0';
++	data->cursor++;
++
++	return 0;
++}
++
+ struct hexagonfs_file_ops hexagonfs_virt_dir_ops = {
+ 	.close = virt_dir_close,
+ 	.from_dirent = virt_dir_from_dirent,
+ 	.openat = virt_dir_openat,
++	.readdir = virt_dir_readdir,
+ 	.stat = virt_dir_stat,
+ };

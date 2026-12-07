@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Steam Big Picture
+GenericName=Modo Consola / Mando
+Comment=Interfaz de Steam para mando (Big Picture)
+Exec=/usr/local/bin/steam --bigpicture %U
+Icon=steam-bigpicture
+Terminal=false
+Type=Application
+Categories=Game;
+StartupWMClass=steam
+StartupNotify=true

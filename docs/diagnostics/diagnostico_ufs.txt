@@ -1,0 +1,65 @@
+========================================================================
+DIAGNÓSTICO DE ALMACENAMIENTO INTERNO UFS (SM8250 / LG V60 LM-V600TM)
+========================================================================
+
+1. INFORMACIÓN DEL SISTEMA Y KERNEL
+-----------------------------------
+- Kernel: Linux 7.2.0-g0b0656221b17-dirty #17 SMP PREEMPT aarch64
+- Dispositivo: LG V60 ThinQ (LM-V600TM / timelm, SoC Qualcomm SM8250)
+- Almacenamiento UFS reportado por bootloader: WDC (androidboot.hardware.ufs=WDC)
+- Dispositivos de bloque actuales (lsblk):
+  * mmcblk0 (116,5G) -> Tarjeta SD (sistema arrancado desde SD)
+  * zram0   (3,7G)   -> Swap
+  * No aparece ningún dispositivo sda/sdb (UFS interno)
+
+2. ESTADO DE DRIVERS Y DISPOSITIVOS EN /sys
+-------------------------------------------
+- Drivers compilados en el kernel (modules.builtin):
+  * phy-qcom-qmp-ufs.ko
+  * sd_mod.ko
+  * ufshcd-core.ko
+  * ufs-qcom.ko
+  * ufshcd-pltfrm.ko
+- Estado en sysfs:
+  * /sys/bus/platform/devices/1d84000.ufshc (qcom,sm8250-ufshc) existe.
+  * waiting_for_supplier = 0 (dependencias de relojes, reguladores e interconnect listas).
+  * /sys/bus/platform/drivers/qcom-qmp-ufs-phy/1d87000.phy está enlazado.
+  * /sys/devices/platform/soc@0/1d84000.ufshc/host0 se llegó a crear, pero sin targets/LUNs SCSI y sin enlace activo al driver ufshcd-qcom.
+
+3. ERROR EXACTO EN DMESG
+------------------------
+Durante el arranque, ufshcd-qcom intenta inicializar 1d84000.ufshc con 4 reintentos:
+
+  [    1.037763] ufshcd-qcom 1d84000.ufshc: SM8250 pinctrl dev-reset-assert -> 0
+  [    1.039788] ufshcd-qcom 1d84000.ufshc: SM8250 pinctrl dev-reset-deassert -> 0
+  [    1.054811] ufshcd-qcom 1d84000.ufshc: SM8250 UFS_PHY_LINECFG_DISABLE (0x01d87d48) -> 0x0
+  ... (4 intentos)
+  [    1.523131] ufshcd-qcom 1d84000.ufshc: link startup failed 1: IS=0x4 HCS=0x8 UECPA=0x80000010 UECDL=0x0 UECT=0x0 UECN=0x0 UECDME=0x80000001
+  [    1.523803] ufshcd-qcom 1d84000.ufshc: error -EIO: Initialization failed with error -5
+  [    1.523916] ufshcd-qcom 1d84000.ufshc: error -EIO: ufshcd_pltfrm_init() failed
+  [    1.523991] ufshcd-qcom 1d84000.ufshc: probe with driver ufshcd-qcom failed with error -5
+
+Significado de los registros:
+- IS=0x4: UIC_COMMAND_COMPL
+- HCS=0x8: UIC_COMMAND_READY=1, pero DEVICE_PRESENT (DP)=0
+- UECPA=0x80000010: Error en la capa PHY Adapter (el enlace M-PHY no sincroniza)
+- UECDME=0x80000001: Error en DME (falla DME_LINK_STARTUP)
+
+4. CAUSAS PROBABLES Y SOLUCIONES
+--------------------------------
+A) Reguladores de alimentación UFS en el Device Tree (DTS):
+   - Verificar en el nodo &ufs_mem_hc (1d84000.ufshc) que vcc-supply (~2.95V-3.0V),
+     vccq-supply y vccq2-supply (1.2V/1.8V) apunten a los reguladores reales del
+     PMIC de LG para timelm y tengan los rangos de voltaje/corriente correctos.
+   - Nota: dmesg también muestra "Unable to find vdd-hba-supply regulator, assuming enabled".
+
+B) Pin de reset (ufs_reset) y retardo tras deassert:
+   - Comprobar en el DTS que la polaridad de ufs_reset sea la correcta.
+   - Si el chip UFS WDC tarda más en salir de reset, aumentar el retardo
+     (usleep_range / mdelay) tras dev-reset-deassert antes de DME_LINK_STARTUP
+     en ufs-qcom.c.
+
+C) Reloj de referencia (ref_clk) y QMP UFS PHY (1d87000.phy):
+   - Verificar en el DTS que ref_clk (19.2 MHz) esté correctamente configurado
+     para 1d84000.ufshc y que la configuración de 1d87000.phy coincida con la
+     del kernel/DTS downstream de LG para SM8250/timelm.

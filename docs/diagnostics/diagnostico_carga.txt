@@ -1,0 +1,39 @@
+DIAGNÓSTICO DE CARGA - LG V60 (Mobian / Plasma Mobile 6)
+Fecha: 2026-12-07
+
+1. ESTADO GENERAL
+- El equipo SÍ detecta el cargador y está en modo carga, pero carga muy lento (~4.4 W máx.) debido a un límite en el driver del kernel mainline (pm8150b-charger).
+
+2. LECTURAS OBSERVADAS EN /sys/class/power_supply/
+- tcpm-source-psy-c440000.spmi:pmic@2:typec@1500 (Puerto USB-C PD):
+  * online: 1
+  * usb_type: C PD [PD_PPS] PD_SPR_AVS PD_PPS_SPR_AVS
+  * voltage_now: 9000000 uV (9.0 V)
+  * current_now: 3000000 uA (3.0 A negociados)
+
+- pm8150b-charger (Controlador de carga):
+  * status: Charging
+  * online: 1
+  * charging_enabled: 1
+  * health: Good
+  * usb_type: [PD]
+  * voltage_now: ~8.85 V (8845328 - 8849472 uV)
+  * current_max: 500000 uA (500 mA)  <-- Límite impuesto por el driver
+  * current_now: ~97577 - 98096 uA (~98 mA)
+
+- qcom-battery (Batería):
+  * status: Charging
+  * capacity: 39%
+  * charge_full / charge_full_design: 5000000 uAh (5000 mAh)
+  * voltage_now: ~3.76 - 3.81 V
+  * temp: 370 (37.0 °C - normal)
+  * current_now: oscilando entre -153320 uA (-153 mA, descarga neta bajo uso) y +81054 a +370605 uA (+81 a +370 mA con menor uso)
+
+3. PRUEBA REALIZADA
+- Se intentó elevar /sys/class/power_supply/pm8150b-charger/current_max a 2000000 (2 A) como root.
+- El driver del kernel volvió a fijarlo en 500000 (500 mA).
+
+4. CONCLUSIÓN Y RECOMENDACIÓN
+- El cargador y el puerto USB-C negocian correctamente 9 V / 3 A, pero el driver mainline de pm8150b limita la corriente máxima a 500 mA.
+- Con pantalla encendida, CPU activa o descargas, el consumo del teléfono iguala o supera la potencia entrante, por lo que el porcentaje casi no sube o baja levemente.
+- Con la pantalla apagada o en reposo, la batería sí acumulará carga de forma lenta pero constante.

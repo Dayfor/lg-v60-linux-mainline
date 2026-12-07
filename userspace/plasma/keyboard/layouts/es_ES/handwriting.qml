@@ -1,0 +1,1 @@
+/usr/share/plasma/keyboard/layouts/es_ES/handwriting.qml
