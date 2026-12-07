@@ -22,27 +22,32 @@ for f in v60-power-tune v60-sensor-kick v60-waydroid-sync; do
     install -m 0755 "$US/sbin/$f" "/usr/local/sbin/$f"
 done
 
-echo "=== Instalando unidades systemd del sistema y usuario ==="
+echo "=== Instalando unidades systemd y drop-ins ==="
 install -m 0644 "$US/systemd/system/"*.service /etc/systemd/system/
-install -d -m 0755 /etc/systemd/system/iio-sensor-proxy.service.d
-install -m 0644 "$US/systemd/system/iio-sensor-proxy.service.d/override.conf" /etc/systemd/system/iio-sensor-proxy.service.d/
+for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d qcom-modem-setup.service.d; do
+    install -d -m 0755 "/etc/systemd/system/$d"
+    install -m 0644 "$US/systemd/system/$d/override.conf" "/etc/systemd/system/$d/"
+done
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.config/systemd/user"
 install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" "$US/systemd/user/"*.service "$TARGET_HOME/.config/systemd/user/"
 
-echo "=== Instalando reglas udev, Polkit, NetworkManager y perfiles ==="
+echo "=== Instalando udev, Polkit, modules-load, sysctl, NetworkManager y profile.d ==="
 install -m 0644 "$US/udev/"*.rules /etc/udev/rules.d/
 install -m 0644 "$US/polkit/"*.rules /etc/polkit-1/rules.d/
-install -d -m 0755 /etc/NetworkManager/conf.d
+install -d -m 0755 /etc/modules-load.d /etc/sysctl.d /etc/NetworkManager/conf.d
+install -m 0644 "$US/modules-load.d/"*.conf /etc/modules-load.d/
+install -m 0644 "$US/sysctl.d/"*.conf /etc/sysctl.d/
 install -m 0644 "$US/networkmanager/"*.conf /etc/NetworkManager/conf.d/
 install -m 0644 "$US/profile.d/"*.sh /etc/profile.d/
 
 echo "=== Instalando perfil ALSA UCM2 (LG timelm) ==="
-install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm
+install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250
 install -m 0644 "$US/alsa-ucm2/LG/timelm/timelm.conf" /usr/share/alsa/ucm2/LG/timelm/
 install -m 0644 "$US/alsa-ucm2/LG/timelm/HiFi.conf" /usr/share/alsa/ucm2/LG/timelm/
+ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf"
 
-echo "=== Instalando Quick Settings de Plasma Mobile y configuración ==="
+echo "=== Instalando Quick Settings, teclado Plasma, PowerDevil y accesos .desktop ==="
 install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui
 install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml" \
     /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml
@@ -52,7 +57,24 @@ cp -r "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale" /usr/share
 install -d -m 0700 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.config"
 install -m 0600 -o "$TARGET_USER" -g "$TARGET_USER" "$US/plasma/config/powerdevilrc" "$TARGET_HOME/.config/powerdevilrc"
 
-echo "=== Compilando shim de diálogo de Steam ==="
+install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" \
+    "$TARGET_HOME/.config/environment.d" \
+    "$TARGET_HOME/.local/share/plasma/keyboard/layouts" \
+    "$TARGET_HOME/.local/share/applications"
+install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" \
+    "$US/plasma/keyboard/environment.d/90-plasma-keyboard.conf" \
+    "$TARGET_HOME/.config/environment.d/"
+install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" \
+    "$US/plasma/keyboard/org.kde.plasma.keyboard.desktop" \
+    "$TARGET_HOME/.local/share/applications/"
+cp -a "$US/plasma/keyboard/layouts/"* "$TARGET_HOME/.local/share/plasma/keyboard/layouts/"
+chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.local/share/plasma/keyboard"
+
+install -d -m 0755 /usr/share/applications
+install -m 0644 "$US/applications/system/"*.desktop /usr/share/applications/
+install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" "$US/applications/user/"*.desktop "$TARGET_HOME/.local/share/applications/"
+
+echo "=== Configurando Steam shim y Box64 (si está instalado) ==="
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.local/lib"
 install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" "$US/gaming/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/"
 if command -v gcc >/dev/null 2>&1; then
@@ -60,10 +82,18 @@ if command -v gcc >/dev/null 2>&1; then
     chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.local/lib/steam_filedialog_fix.so"
 fi
 
+if command -v box64 >/dev/null 2>&1 || [ -x /usr/local/bin/box64 ]; then
+    install -d -m 0755 /etc/binfmt.d
+    install -m 0644 "$US/gaming/box64/binfmt.d/"*.conf /etc/binfmt.d/
+    install -m 0644 "$US/gaming/box64/box64.box64rc" /etc/box64.box64rc
+fi
+
 echo "=== Recargando daemons ==="
 systemctl daemon-reload
 udevadm control --reload-rules && udevadm trigger || true
+sysctl --system >/dev/null 2>&1 || true
 systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
 
-echo "Instalación completada. Nota: el parche de botón Atrás para Plasma Mobile está en:"
+echo "Instalación completada. Parches opcionales de Plasma Mobile QML (requieren revisar en updates de Qt/Plasma):"
 echo "  $US/plasma/mobileshell/NavigationPanel.qml.patch"
+echo "  $US/plasma/mobileshell/qmldir.patch"

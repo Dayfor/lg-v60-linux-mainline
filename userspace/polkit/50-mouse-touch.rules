@@ -1,0 +1,8 @@
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.freedesktop.policykit.exec" &&
+      action.lookup("program") == "/usr/bin/python3" &&
+      action.lookup("command_line").indexOf("/home/mobian/mouse_touch.py") !== -1 &&
+      subject.user == "mobian") {
+    return polkit.Result.YES;
+  }
+});

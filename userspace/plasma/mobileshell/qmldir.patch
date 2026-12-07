@@ -1,0 +1,11 @@
+--- /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/qmldir.orig	2026-10-06 13:15:23.000000000 -0400
++++ /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/qmldir	2026-12-07 02:51:37.689549784 -0400
+@@ -4,7 +4,7 @@
+ classname org_kde_plasma_private_mobileshellPlugin
+ typeinfo mobileshellplugin.qmltypes
+ depends QtQuick
+-prefer :/org/kde/plasma/private/mobileshell/
++# prefer :/org/kde/plasma/private/mobileshell/
+ ActionDrawer 254.0 ActionDrawer.qml
+ ActionDrawerOpenSurface 254.0 ActionDrawerOpenSurface.qml
+ ActionDrawerWindow 254.0 ActionDrawerWindow.qml
