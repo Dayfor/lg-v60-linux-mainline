@@ -2,9 +2,22 @@
 
 Port y puesta a punto completa en **Linux 7.2 Mainline** (`omnipha/linux-qualcomm-sm8250`) y **Mobian (Debian forky) + Plasma Mobile 6 (KWin Wayland)** para el **LG V60 ThinQ 5G (Snapdragon 865 / SM8250)**.
 
-Para localizar rápidamente cualquier archivo o subsistema dentro de este repositorio, consulta el índice completo en [`docs/INDEX.md`](docs/INDEX.md).
+- **Guía completa paso a paso (estilo ROM y desde cero):** [`docs/INSTALL_GUIDE.md`](docs/INSTALL_GUIDE.md)
+- **Índice maestro de búsqueda por subsistema:** [`docs/INDEX.md`](docs/INDEX.md)
 
-> **Nota sobre firmware propietario:** Este repositorio contiene únicamente código fuente, parches, Device Tree, manifiestos y configuraciones de sistema. Los blobs propietarios de firmware del LG V60 (ADSP, CDSP, SLPI, MODEM, QCA6390 Wi-Fi/BT, etc.) **no** están incluidos; puedes ver exactamente qué archivos hacen falta en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt) para extraerlos de tu propio `/vendor/firmware`.
+> **Nota sobre GitHub y firmware:** Este repositorio Git almacena únicamente código fuente, parches, scripts y configuraciones (sin archivos gigantes ni credenciales personales). Los archivos `.img` grandes (`boot.img`, `dtbo.img`, `vbmeta.img`, `rootfs.img`) se generan con `scripts/build-rom-release.sh` para subirlos a **GitHub Releases**, y la lista exacta de blobs propietarios requeridos desde `/vendor/firmware` está en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt).
+
+---
+
+## Instalación rápida tipo ROM (GitHub Releases + `fastboot`)
+
+Con el bootloader del LG V60 desbloqueado y los archivos descargados en `./release`:
+
+```bash
+./scripts/flash-rom.sh --release-dir ./release --slot b --flash-userdata
+```
+
+Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y `rootfs.img` en `userdata` (`/dev/sda28`), activa la ranura `b` y reinicia el teléfono. Consulta todos los detalles en [`docs/INSTALL_GUIDE.md`](docs/INSTALL_GUIDE.md).
 
 ---
 
@@ -25,54 +38,9 @@ Para localizar rápidamente cualquier archivo o subsistema dentro de este reposi
 
 ---
 
-## Estructura del repositorio
+## Compilación y empaquetado desde cero
 
-```text
-lg-v60-linux-mainline/
-├── docs/
-│   ├── INDEX.md                       # Índice maestro por subsistema (ruta repo <-> ruta sistema/kernel)
-│   ├── HARDWARE_NOTES.md              # Notas técnicas críticas y registro de soluciones
-│   ├── FIRMWARE_MANIFEST.txt          # Lista exacta de blobs propietarios necesarios (sin binarios)
-│   └── diagnostics/                   # Diagnósticos históricos (UFS, carga USB-PD, Steam UVLO)
-├── hexagonrpc/
-│   ├── BASE_COMMIT.txt                # Repo base linux-msm/hexagonrpc y commit exacto
-│   ├── 0001-v60-virt-dir-readdir.patch # Parche virt_dir_readdir necesario para SLPI del V60
-│   └── cross-arm64.txt                # Archivo cross-compile Meson ARM64
-├── initramfs/
-│   ├── init                           # Script init para arranque directo desde UFS interno
-│   └── pack-initramfs.sh              # Empaquetado de initramfs.cpio.gz
-├── kernel/
-│   ├── BASE_COMMIT.txt                # URL del repo base y hash exacto del kernel
-│   ├── config/timelm_defconfig        # savedefconfig completo Linux 7.2 para timelm
-│   ├── drivers/                       # Drivers nuevos (sw43103, sw42902, dw7800, spmi-haptics, es9218p)
-│   ├── dts/sm8250-lge-timelm.dts      # Device Tree principal del LG V60
-│   ├── dts/experimental/              # timelm_oc_870mhz.dts (experimental, ver notas UVLO)
-│   └── patches/0001-lge-timelm-sm8250-mainline.patch
-├── scripts/
-│   ├── apply-kernel-patches.sh        # Aplica parches, DTS, drivers y defconfig al kernel
-│   ├── build-bootimg.sh               # Empaqueta boot.img Header v2 + firma AVB (96 MB)
-│   └── install-userspace.sh           # Despliega todo userspace/ en Mobian
-└── userspace/
-    ├── alsa-ucm2/                     # Perfiles LG/timelm y symlink conf.d/sm8250/LG V60 ThinQ.conf
-    ├── applications/                  # Accesos .desktop (v60-mouse, steam, fex-steam)
-    ├── bin/                           # Scripts v60-*, mouse_touch.py, wrapper steam
-    ├── gaming/                        # steam_filedialog_fix.c + box64 (box64.box64rc, binfmt.d)
-    ├── modules-load.d/                # Módulos haptics, joydev, sdx55m, uinput
-    ├── networkmanager/                # 10-v60-usb.conf, 80-v60-wifi-powersave.conf
-    ├── plasma/                        # QuickSettings, teclado es_ES, powerdevilrc, parches mobileshell
-    ├── polkit/                        # Reglas Polkit (SensorProxy y mouse_touch)
-    ├── profile.d/                     # Variables Mesa Turnip / Vulkan y SDL2
-    ├── sbin/                          # v60-power-tune, v60-sensor-kick, v60-waydroid-sync
-    ├── sysctl.d/                      # 99-v60-flush.conf
-    ├── systemd/{system,user}/         # Unidades y drop-ins override.conf
-    └── udev/                          # Reglas udev completas (UFS, haptics, jack, módem, BT, Xbox, backlight, sensores)
-```
-
----
-
-## Compilación
-
-### 1. Kernel Linux (`boot.img`)
+### 1. Kernel Linux (`Image.gz`, `dtbs`, módulos)
 ```bash
 git clone https://github.com/omnipha/linux-qualcomm-sm8250.git
 cd linux-qualcomm-sm8250
@@ -80,16 +48,8 @@ git checkout 0b0656221b17347cbb27b13cf29a2ae0afce5653
 
 ../lg-v60-linux-mainline/scripts/apply-kernel-patches.sh .
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig
-make -j$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs
-
-../lg-v60-linux-mainline/scripts/build-bootimg.sh \
-  arch/arm64/boot/Image.gz \
-  arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dtb \
-  /ruta/a/initramfs.cpio.gz \
-  boot-v60-mainline.img
-
-fastboot flash boot_b boot-v60-mainline.img
-fastboot reboot
+make -j$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs modules
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH=/ruta/al/rootfs modules_install
 ```
 
 ### 2. Demonio de sensores SLPI (`hexagonrpcd`)
@@ -101,10 +61,26 @@ git apply ../lg-v60-linux-mainline/hexagonrpc/0001-v60-virt-dir-readdir.patch
 meson setup build-arm64 --cross-file ../lg-v60-linux-mainline/hexagonrpc/cross-arm64.txt
 ninja -C build-arm64
 ```
-Copia el binario `build-arm64/hexagonrpcd/hexagonrpcd` resultante a `/usr/local/bin/hexagonrpcd` en el teléfono.
 
-### 3. Espacio de usuario en Mobian
+### 3. `initramfs` y paquete Release completo (`boot.img`, `dtbo.img`, `vbmeta.img`, `rootfs.img`)
 ```bash
-sudo ./scripts/install-userspace.sh mobian
+./initramfs/build-initramfs.sh /ruta/a/busybox-arm64 initramfs.cpio.gz
+
+./scripts/build-rom-release.sh \
+  --kernel ../linux-qualcomm-sm8250/arch/arm64/boot/Image.gz \
+  --dtb ../linux-qualcomm-sm8250/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dtb \
+  --initramfs ./initramfs.cpio.gz \
+  --raw-rootfs /ruta/a/rootfs.raw.img \
+  --shrink-rootfs \
+  --out-dir ./release-out
 ```
-Y aplica manualmente los dos parches de QML en `/usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/` (`NavigationPanel.qml.patch` y `qmldir.patch`) si deseas el botón **Atrás** estilo Android en la barra inferior.
+*(Si solo generas `boot.img`, omite `--raw-rootfs`, o usa por separado `scripts/build-bootimg.sh` y `scripts/make-vbmeta-dtbo.sh`).*
+
+### 4. Espacio de usuario y paquetes en Mobian
+- Repositorios APT y lista de paquetes instalados: `userspace/apt/{sources.list,sources.list.d/,packages-manual.txt}`.
+- Configuración SDDM autologin Wayland: `userspace/sddm/10-plasma-mobile.conf`.
+- Instalador automatizado:
+  ```bash
+  sudo ./scripts/install-userspace.sh mobian
+  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service
+  ```

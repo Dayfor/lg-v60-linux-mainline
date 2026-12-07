@@ -54,6 +54,9 @@ install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.screenrota
 cp -r "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60mouse" /usr/share/plasma/quicksettings/
 cp -r "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale" /usr/share/plasma/quicksettings/
 
+install -d -m 0755 /etc/sddm.conf.d
+install -m 0644 "$US/sddm/10-plasma-mobile.conf" /etc/sddm.conf.d/10-plasma-mobile.conf
+
 install -d -m 0700 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.config"
 install -m 0600 -o "$TARGET_USER" -g "$TARGET_USER" "$US/plasma/config/powerdevilrc" "$TARGET_HOME/.config/powerdevilrc"
 
@@ -94,6 +97,9 @@ udevadm control --reload-rules && udevadm trigger || true
 sysctl --system >/dev/null 2>&1 || true
 systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
 
-echo "Instalación completada. Parches opcionales de Plasma Mobile QML (requieren revisar en updates de Qt/Plasma):"
+echo "Instalación completada. Habilita los servicios de sesión de usuario como '$TARGET_USER':"
+echo "  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service"
+echo ""
+echo "Parches opcionales de Plasma Mobile QML (requieren revisar en updates de Qt/Plasma):"
 echo "  $US/plasma/mobileshell/NavigationPanel.qml.patch"
 echo "  $US/plasma/mobileshell/qmldir.patch"
