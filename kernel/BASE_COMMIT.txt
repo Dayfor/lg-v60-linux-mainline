@@ -1,0 +1,4 @@
+Repository: https://github.com/omnipha/linux-qualcomm-sm8250.git
+Branch: main
+Commit: 0b0656221b17347cbb27b13cf29a2ae0afce5653
+Summary: 0b0656221 Documentation: instantnoodlep: document post-reboot sensor verification and persistence

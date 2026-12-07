@@ -1,0 +1,13 @@
+ACTION!="add|change|move|bind", GOTO="v60_sdx55m_mm_end"
+
+# Bind SDX55M MHI hardware data port to qcom-soc (same UID as qrtr3 QMI)
+SUBSYSTEM=="net", KERNEL=="mhi_hwip*", ENV{ID_MM_QCOM_SOC}="1", ENV{ID_MM_PHYSDEV_UID}="qcom-soc"
+
+# Ignore redundant software IP and unused PCIe WWAN control ports (SDX55M phone FW uses QRTR QMI)
+SUBSYSTEM=="net", KERNEL=="mhi_swip*", ENV{ID_MM_PORT_IGNORE}="1"
+SUBSYSTEM=="wwan", KERNEL=="wwan0*", ENV{ID_MM_PORT_IGNORE}="1"
+
+# Keep SDX55M PCIe root port and endpoint out of D3hot/D3cold runtime suspend
+SUBSYSTEM=="pci", KERNEL=="0002:0[01]:00.0", ATTR{power/control}="on"
+
+LABEL="v60_sdx55m_mm_end"

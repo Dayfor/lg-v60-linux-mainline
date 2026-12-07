@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "V60 Mobian"
+            }
+        ],
+        "Description": "Alterna el modo ratón táctil integrado en pantalla",
+        "Icon": "input-mouse",
+        "Id": "org.kde.plasma.quicksetting.v60mouse",
+        "License": "GPL",
+        "Name": "Modo Ratón"
+    }
+}

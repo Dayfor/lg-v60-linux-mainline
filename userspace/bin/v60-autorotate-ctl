@@ -1,0 +1,29 @@
+#!/bin/sh
+FLAG="/home/mobian/.config/v60-autorotate-disabled"
+
+case "$1" in
+    status)
+        if [ -e "$FLAG" ]; then
+            echo 0
+        else
+            echo 1
+        fi
+        ;;
+    toggle)
+        if [ -e "$FLAG" ]; then
+            rm -f "$FLAG"
+            XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus systemctl --user restart v60-autorotate.service >/dev/null 2>&1 &
+            sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 1 >/dev/null 2>&1 &
+            echo 1
+        else
+            mkdir -p /home/mobian/.config
+            touch "$FLAG"
+            sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 0 >/dev/null 2>&1 &
+            echo 0
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {status|toggle}" >&2
+        exit 1
+        ;;
+esac

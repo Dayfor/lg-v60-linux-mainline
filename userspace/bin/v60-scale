@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Phoc-style scale-to-fit controller for LG V60 on Plasma Mobile (kscreen-doctor)."""
+
+import os
+import re
+import subprocess
+import sys
+
+OUTPUT_NAME = "DSI-1"
+MOBILE_SCALE = 2.65
+FIT_SCALE = 1.5
+DESKTOP_SCALE = 1.25
+
+
+def session_env():
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    return env
+
+
+def get_scale() -> float:
+    res = subprocess.run(
+        ["kscreen-doctor", "-o"],
+        env=session_env(),
+        capture_output=True,
+        text=True,
+        timeout=3.0,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"kscreen-doctor exited {res.returncode}")
+    clean = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", res.stdout)
+    # Prefer Scale line in DSI-1 output block
+    in_dsi = False
+    for line in clean.splitlines():
+        if line.startswith("Output:"):
+            in_dsi = OUTPUT_NAME in line
+        elif in_dsi:
+            m = re.search(r"Scale:\s*([0-9]+(?:\.[0-9]+)?)", line)
+            if m:
+                return float(m.group(1))
+    m = re.search(r"Scale:\s*([0-9]+(?:\.[0-9]+)?)", clean)
+    if not m:
+        raise RuntimeError("Could not parse display scale from kscreen-doctor -o")
+    return float(m.group(1))
+
+
+def set_scale(val: float) -> float:
+    val_str = f"{val:g}"
+    res = subprocess.run(
+        ["kscreen-doctor", f"output.{OUTPUT_NAME}.scale.{val_str}"],
+        env=session_env(),
+        capture_output=True,
+        text=True,
+        timeout=3.0,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"kscreen-doctor scale failed ({res.returncode})")
+    return val
+
+
+def is_compact(scale: float) -> str:
+    return "1" if scale <= 2.0 else "0"
+
+
+def main():
+    cmd = sys.argv[1].strip().lower() if len(sys.argv) > 1 else "status"
+    try:
+        if cmd == "status":
+            print(is_compact(get_scale()))
+            return
+        if cmd == "current":
+            print(f"{get_scale():g}")
+            return
+        if cmd == "toggle":
+            cur = get_scale()
+            target = FIT_SCALE if cur > 2.0 else MOBILE_SCALE
+            set_scale(target)
+            print(is_compact(target))
+            return
+        if cmd == "fit":
+            set_scale(FIT_SCALE)
+            print("1")
+            return
+        if cmd == "mobile":
+            set_scale(MOBILE_SCALE)
+            print("0")
+            return
+        if cmd == "desktop":
+            set_scale(DESKTOP_SCALE)
+            print("1")
+            return
+        if cmd == "set":
+            if len(sys.argv) < 3:
+                print("Usage: v60-scale set <1.0..3.5>", file=sys.stderr)
+                raise SystemExit(2)
+            val = float(sys.argv[2])
+            if not (1.0 <= val <= 3.5):
+                print("Scale must be between 1.0 and 3.5", file=sys.stderr)
+                raise SystemExit(2)
+            set_scale(val)
+            print(is_compact(val))
+            return
+    except SystemExit:
+        raise
+    except Exception as exc:
+        print(f"v60-scale error: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+
+    print("Usage: v60-scale [status|current|toggle|fit|mobile|desktop|set <val>]", file=sys.stderr)
+    raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

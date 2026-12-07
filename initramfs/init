@@ -1,0 +1,136 @@
+#!/bin/sh
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+mkdir -p /dev /dev/pts /proc /sys /sys/fs/pstore /sys/kernel/config /run /tmp /etc /newroot
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null || true
+
+echo 8 > /proc/sys/kernel/printk 2>/dev/null || true
+[ -w /sys/class/graphics/fb0/blank ] && echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null || true
+
+ROOT_DEV=""
+for i in $(seq 1 50); do
+    BYLABEL=$(blkid 2>/dev/null | sed -n 's/^\([^:]*\):.*LABEL="mobian_root".*/\1/p' | head -n1)
+    if [ -n "$BYLABEL" ] && [ -b "$BYLABEL" ]; then
+        ROOT_DEV="$BYLABEL"
+        break
+    fi
+    if [ -b /dev/sda28 ]; then
+        ROOT_DEV=/dev/sda28
+        break
+    fi
+    if [ -b /dev/mmcblk0p4 ]; then
+        ROOT_DEV=/dev/mmcblk0p4
+        break
+    fi
+    BYLABEL=$(blkid 2>/dev/null | sed -n 's/^\([^:]*\):.*LABEL="nuraos".*/\1/p' | head -n1)
+    if [ -n "$BYLABEL" ] && [ -b "$BYLABEL" ]; then
+        ROOT_DEV="$BYLABEL"
+        break
+    fi
+    sleep 0.2
+done
+
+FAIL_REASON=""
+if [ -n "$ROOT_DEV" ]; then
+    if mount -t ext4 -o rw "$ROOT_DEV" /newroot 2>/dev/null; then
+        for dir in lib bin sbin lib64; do
+            if [ -d "/newroot/$dir" ] && [ ! -L "/newroot/$dir" ]; then
+                mkdir -p "/newroot/usr/$dir"
+                cp -a "/newroot/$dir/." "/newroot/usr/$dir/" 2>/dev/null || true
+                rm -rf "/newroot/$dir"
+                ln -s "usr/$dir" "/newroot/$dir"
+            fi
+        done
+
+        if [ -x /newroot/sbin/init ]; then
+            if [ -f /newroot/etc/init.d/v60-usb-gadget ]; then
+                sed -i 's|\[ -s "\$G/UDC" \]|[ -n "$(tr -d '\''[:space:]'\'' < "$G/UDC" 2>/dev/null)" ]|' /newroot/etc/init.d/v60-usb-gadget 2>/dev/null || true
+            fi
+            if ! grep -q '^messagebus:' /newroot/etc/group 2>/dev/null; then
+                echo "messagebus:x:81:messagebus" >> /newroot/etc/group
+            fi
+            if ! grep -q '^messagebus:' /newroot/etc/passwd 2>/dev/null; then
+                echo "messagebus:x:81:81:messagebus:/dev/null:/sbin/nologin" >> /newroot/etc/passwd
+            fi
+            if ! grep -q '^messagebus:' /newroot/etc/shadow 2>/dev/null; then
+                echo "messagebus:!:0:0:99999:7:::" >> /newroot/etc/shadow
+            fi
+            mkdir -p /newroot/etc/NetworkManager/conf.d
+            printf '[keyfile]\nunmanaged-devices=interface-name:usb0;interface-name:rndis0\n' > /newroot/etc/NetworkManager/conf.d/10-v60-usb.conf
+            sync
+
+            echo "Booting Nura OS from $ROOT_DEV..." > /dev/tty0 2>/dev/null || true
+            umount /sys/fs/pstore 2>/dev/null || true
+            umount /proc 2>/dev/null || true
+            umount /sys 2>/dev/null || true
+            umount /dev 2>/dev/null || true
+            exec switch_root /newroot /sbin/init
+            FAIL_REASON="exec switch_root /newroot /sbin/init failed"
+        else
+            FAIL_REASON="/newroot/sbin/init missing on $ROOT_DEV"
+            umount /newroot 2>/dev/null || true
+        fi
+    else
+        FAIL_REASON="mount ext4 $ROOT_DEV failed"
+    fi
+else
+    FAIL_REASON="/dev/mmcblk0p4 (LABEL=nuraos) not found after 10s"
+fi
+
+# Failsafe rescue shell over USB RNDIS/ACM
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs tmpfs /run 2>/dev/null || true
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+mount -t configfs none /sys/kernel/config 2>/dev/null || true
+
+G=/sys/kernel/config/usb_gadget/g1
+if [ -d /sys/kernel/config/usb_gadget ]; then
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409"
+    echo "0x18d1" > "$G/idVendor" 2>/dev/null || true
+    echo "0x4ee7" > "$G/idProduct" 2>/dev/null || true
+    echo "0x0223" > "$G/bcdDevice" 2>/dev/null || true
+    echo "0x0200" > "$G/bcdUSB" 2>/dev/null || true
+    echo "TIMELM-RESCUE" > "$G/strings/0x409/serialnumber" 2>/dev/null || true
+    echo "LG V60 Mainline" > "$G/strings/0x409/manufacturer" 2>/dev/null || true
+    echo "LG V60 NuraOS Rescue" > "$G/strings/0x409/product" 2>/dev/null || true
+    echo "rndis_acm" > "$G/configs/c.1/strings/0x409/configuration" 2>/dev/null || true
+    mkdir -p "$G/functions/rndis.usb0" "$G/functions/acm.usb0"
+    ln -sf "$G/functions/rndis.usb0" "$G/configs/c.1/" 2>/dev/null || true
+    ln -sf "$G/functions/acm.usb0" "$G/configs/c.1/" 2>/dev/null || true
+    UDC_DEV=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    [ -n "$UDC_DEV" ] && echo "$UDC_DEV" > "$G/UDC" 2>/dev/null || true
+fi
+
+bring_up_net() {
+    for dev in rndis0 usb0; do
+        if ip link show "$dev" >/dev/null 2>&1; then
+            ip addr replace 172.16.42.1/24 dev "$dev" 2>/dev/null || true
+            ip link set "$dev" up 2>/dev/null || true
+        fi
+    done
+}
+sleep 1
+bring_up_net
+telnetd -l /bin/sh -p 23 2>/dev/null || true
+tcpsvd -E 0.0.0.0 2323 /bin/sh -i 2>/dev/null &
+if [ -e /dev/ttyGS0 ]; then
+    ( while true; do [ -e /dev/ttyGS0 ] && /bin/sh < /dev/ttyGS0 > /dev/ttyGS0 2>&1; sleep 1; done ) &
+fi
+
+{
+    printf "\033[2J\033[1;1H"
+    echo "========================================"
+    echo " LG V60 Nura OS Rescue Shell"
+    echo " Reason: $FAIL_REASON"
+    echo "========================================"
+    cat /proc/partitions
+} > /dev/tty0 2>/dev/null || true
+
+while true; do
+    bring_up_net
+    sleep 3
+done

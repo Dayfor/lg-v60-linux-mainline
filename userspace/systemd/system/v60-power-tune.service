@@ -1,0 +1,11 @@
+[Unit]
+Description=LG V60 Power Management & Runtime PM Tuning
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/v60-power-tune
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+# Compiled artifacts & binary images
+*.img
+*.dtb
+*.dtbo
+*.cpio
+*.cpio.*
+*.tar
+*.tar.*
+*.zst
+*.o
+*.ko
+*.so
+*.a
+*.bak
+*.orig
+
+# Python & editor caches
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Build output directories
+build/
+out/
+Image
+Image.gz
+vmlinux*
+System.map

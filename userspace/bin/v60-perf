@@ -1,0 +1,107 @@
+#!/bin/sh
+set -e
+
+apply_common() {
+  if command -v iw >/dev/null 2>&1; then
+    iw dev wlp1s0 set power_save on 2>/dev/null || true
+  fi
+  for p in /sys/bus/pci/devices/0000:00:00.0/power/control \
+           /sys/bus/pci/devices/0000:01:00.0/power/control; do
+    [ -w "$p" ] && echo auto > "$p" 2>/dev/null || true
+  done
+  for p in /sys/bus/pci/devices/0002:00:00.0/power/control \
+           /sys/bus/pci/devices/0002:01:00.0/power/control; do
+    [ -w "$p" ] && echo on > "$p" 2>/dev/null || true
+  done
+}
+
+set_policy() {
+  pol="$1"
+  minf="$2"
+  maxf="$3"
+  ratelimit="$4"
+  base="/sys/devices/system/cpu/cpufreq/$pol"
+  [ -d "$base" ] || return 0
+  echo schedutil > "$base/scaling_governor" 2>/dev/null || true
+  echo "$minf" > "$base/scaling_min_freq"
+  echo "$maxf" > "$base/scaling_max_freq"
+  [ -w "$base/schedutil/rate_limit_us" ] && echo "$ratelimit" > "$base/schedutil/rate_limit_us" || true
+}
+
+set_gpu() {
+  minf="$1"
+  maxf="$2"
+  poll="$3"
+  gpu="/sys/class/devfreq/3d00000.gpu"
+  [ -d "$gpu" ] || return 0
+  echo "$minf" > "$gpu/min_freq"
+  echo "$maxf" > "$gpu/max_freq"
+  [ -w "$gpu/polling_interval" ] && echo "$poll" > "$gpu/polling_interval" || true
+}
+
+show_status() {
+  echo "=== CPU ==="
+  for pol in policy0 policy4 policy7; do
+    base="/sys/devices/system/cpu/cpufreq/$pol"
+    if [ -d "$base" ]; then
+      printf "%s: cur=%s max=%s rate_limit_us=%s\n" \
+        "$pol" \
+        "$(cat "$base/scaling_cur_freq" 2>/dev/null || echo N/A)" \
+        "$(cat "$base/scaling_max_freq" 2>/dev/null || echo N/A)" \
+        "$(cat "$base/schedutil/rate_limit_us" 2>/dev/null || echo N/A)"
+    fi
+  done
+  echo "=== GPU ==="
+  gpu="/sys/class/devfreq/3d00000.gpu"
+  if [ -d "$gpu" ]; then
+    printf "3d00000.gpu: cur=%s max=%s polling_interval=%s\n" \
+      "$(cat "$gpu/cur_freq" 2>/dev/null || echo N/A)" \
+      "$(cat "$gpu/max_freq" 2>/dev/null || echo N/A)" \
+      "$(cat "$gpu/polling_interval" 2>/dev/null || echo N/A)"
+  fi
+  echo "=== BATTERY ==="
+  batt="/sys/class/power_supply/qcom-battery"
+  if [ -d "$batt" ]; then
+    grep -E "^POWER_SUPPLY_(STATUS|CAPACITY|CURRENT_NOW|TEMP)=" "$batt/uevent" 2>/dev/null || true
+  fi
+  echo "=== TEMPS ==="
+  for z in /sys/class/thermal/thermal_zone*; do
+    tname=$(cat "$z/type" 2>/dev/null || true)
+    case "$tname" in
+      pm8150l-thermal|cluster0-thermal|cluster1-thermal)
+        printf "%s: %s mC\n" "$tname" "$(cat "$z/temp" 2>/dev/null || echo N/A)"
+        ;;
+    esac
+  done
+}
+
+case "${1:-status}" in
+  powersave)
+    set_policy policy0 300000 1248000 20000
+    set_policy policy4 710400 1478400 25000
+    set_policy policy7 844800 1516800 30000
+    set_gpu 150000000 400000000 150
+    apply_common
+    ;;
+  balanced)
+    set_policy policy0 300000 1516800 10000
+    set_policy policy4 710400 1862400 15000
+    set_policy policy7 844800 2073600 20000
+    set_gpu 150000000 587000000 100
+    apply_common
+    ;;
+  performance)
+    set_policy policy0 300000 1804800 2000
+    set_policy policy4 710400 2419200 2000
+    set_policy policy7 844800 2841600 2000
+    set_gpu 150000000 870000000 50
+    apply_common
+    ;;
+  status)
+    show_status
+    ;;
+  *)
+    echo "Usage: $0 {powersave|balanced|performance|status}" >&2
+    exit 1
+    ;;
+esac

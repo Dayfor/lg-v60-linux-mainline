@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Event-driven screen auto-rotation for LG V60 on Plasma Mobile via iio-sensor-proxy + Waydroid sync."""
+
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+DISABLED_FLAG = "/home/mobian/.config/v60-autorotate-disabled"
+BL_BRIGHTNESS = "/sys/class/backlight/ae94000.dsi.0/brightness"
+BL_POWER = "/sys/class/backlight/ae94000.dsi.0/bl_power"
+ORIENT_MAP = {
+    "normal": "none",
+    "left-up": "left",
+    "right-up": "right",
+    "bottom-up": "inverted",
+}
+ANDROID_ROT_MAP = {
+    "none": "0",
+    "left": "1",
+    "inverted": "2",
+    "right": "3",
+}
+ANDROID_DEG_TO_PLASMA = {
+    "0": "none",
+    "90": "left",
+    "180": "inverted",
+    "270": "right",
+}
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+WAYDROID_ROT_RE = re.compile(r"Override config changes=.*mRotation=ROTATION_(0|90|180|270).*for displayId=0")
+APP_ORIENT_RE = re.compile(r"mCurrentAppOrientation=(\S+)")
+
+
+def session_env():
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    return env
+
+
+def autorotate_enabled() -> bool:
+    return not os.path.exists(DISABLED_FLAG)
+
+
+def screen_is_on() -> bool:
+    try:
+        with open(BL_BRIGHTNESS, "r", encoding="utf-8") as f:
+            if int(f.read().strip()) <= 0:
+                return False
+    except Exception:
+        pass
+    try:
+        with open(BL_POWER, "r", encoding="utf-8") as f:
+            if int(f.read().strip()) != 0:
+                return False
+    except Exception:
+        pass
+    return True
+
+
+def apply_plasma_rotation(rot_val: str, sync_waydroid: bool = True):
+    res = subprocess.run(
+        ["kscreen-doctor", f"output.DSI-1.rotation.{rot_val}"],
+        env=session_env(),
+        capture_output=True,
+        text=True,
+        timeout=5.0,
+    )
+    if sync_waydroid:
+        arot = ANDROID_ROT_MAP.get(rot_val)
+        if arot is not None:
+            try:
+                subprocess.Popen(
+                    ["sudo", "-n", "/usr/local/sbin/v60-waydroid-sync", "rotate", arot],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                pass
+    return res.returncode
+
+
+def stop_proc(proc):
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=2)
+
+
+def main():
+    running = True
+    proc = None
+    state_lock = threading.Lock()
+    last_rot = "none"
+    last_sensor_rot = "none"
+    last_plasma_set_t = 0.0
+    android_forced_landscape = False
+
+    def stop_handler(signum, frame):
+        nonlocal running, proc
+        running = False
+        stop_proc(proc)
+
+    signal.signal(signal.SIGTERM, stop_handler)
+    signal.signal(signal.SIGINT, stop_handler)
+
+    def check_android_app_orientation():
+        nonlocal last_rot, android_forced_landscape, last_plasma_set_t
+        res = subprocess.run(
+            ["sudo", "-n", "/usr/local/sbin/v60-waydroid-sync", "get-app-rot"],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        m = APP_ORIENT_RE.search(res.stdout or "")
+        if not m:
+            return
+        orient = m.group(1)
+        with state_lock:
+            if "LANDSCAPE" in orient:
+                target = "right" if "REVERSE_LANDSCAPE" in orient else "left"
+                android_forced_landscape = True
+                if target != last_rot:
+                    rc = apply_plasma_rotation(target, sync_waydroid=False)
+                    last_rot = target
+                    last_plasma_set_t = time.monotonic()
+                    print(f"[v60-autorotate] android_app={orient} -> plasma={target} rc={rc}", flush=True)
+            elif android_forced_landscape and (
+                "PORTRAIT" in orient or "UNSPECIFIED" in orient or "SENSOR" in orient or "USER" in orient
+            ):
+                android_forced_landscape = False
+                restore = last_sensor_rot if autorotate_enabled() else "none"
+                if restore != last_rot:
+                    rc = apply_plasma_rotation(restore, sync_waydroid=False)
+                    last_rot = restore
+                    last_plasma_set_t = time.monotonic()
+                    print(f"[v60-autorotate] android_app={orient} -> restore={restore} rc={rc}", flush=True)
+
+    def waydroid_watcher():
+        nonlocal last_rot, android_forced_landscape, last_plasma_set_t
+        while running:
+            chk = subprocess.run(
+                ["pgrep", "-f", "lxc-start.*waydroid"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if chk.returncode != 0:
+                with state_lock:
+                    if android_forced_landscape:
+                        android_forced_landscape = False
+                        target = last_sensor_rot if autorotate_enabled() else "none"
+                        if target != last_rot:
+                            apply_plasma_rotation(target, sync_waydroid=False)
+                            last_rot = target
+                time.sleep(2.0)
+                continue
+
+            wproc = None
+            try:
+                wproc = subprocess.Popen(
+                    ["sudo", "-n", "/usr/local/sbin/v60-waydroid-sync", "watch-rot"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                )
+                last_app_check = 0.0
+                while running and wproc.poll() is None:
+                    rlist, _, _ = select.select([wproc.stdout], [], [], 1.5)
+                    now = time.monotonic()
+                    if not rlist:
+                        if screen_is_on() and (now - last_app_check) >= 1.5:
+                            last_app_check = now
+                            check_android_app_orientation()
+                        continue
+                    line = wproc.stdout.readline()
+                    if not line:
+                        break
+                    if "START " in line or "Displayed " in line or "Config changes=" in line:
+                        if (now - last_app_check) >= 0.4:
+                            last_app_check = now
+                            check_android_app_orientation()
+                    m = WAYDROID_ROT_RE.search(line)
+                    if not m:
+                        continue
+                    deg = m.group(1)
+                    target = ANDROID_DEG_TO_PLASMA.get(deg)
+                    if not target:
+                        continue
+                    with state_lock:
+                        if (now - last_plasma_set_t) < 1.5:
+                            continue
+                        if target in ("left", "right"):
+                            android_forced_landscape = True
+                            if target != last_rot:
+                                rc = apply_plasma_rotation(target, sync_waydroid=False)
+                                last_rot = target
+                                last_plasma_set_t = time.monotonic()
+                                print(f"[v60-autorotate] waydroid->plasma rot={target} rc={rc}", flush=True)
+                        elif target == "none" and android_forced_landscape:
+                            android_forced_landscape = False
+                            restore = last_sensor_rot if autorotate_enabled() else "none"
+                            if restore != last_rot:
+                                rc = apply_plasma_rotation(restore, sync_waydroid=False)
+                                last_rot = restore
+                                last_plasma_set_t = time.monotonic()
+                                print(f"[v60-autorotate] waydroid->plasma restore={restore} rc={rc}", flush=True)
+            except Exception as exc:
+                print(f"waydroid watcher error: {exc}", file=sys.stderr, flush=True)
+            finally:
+                stop_proc(wproc)
+            if running:
+                time.sleep(2.0)
+
+    threading.Thread(target=waydroid_watcher, daemon=True).start()
+
+    while running:
+        if not screen_is_on():
+            stop_proc(proc)
+            proc = None
+            time.sleep(1.5)
+            continue
+
+        try:
+            proc = subprocess.Popen(
+                ["stdbuf", "-oL", "monitor-sensor", "--accel"],
+                env=session_env(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            while running:
+                if not screen_is_on():
+                    stop_proc(proc)
+                    proc = None
+                    break
+                rlist, _, _ = select.select([proc.stdout], [], [], 1.5)
+                if not rlist:
+                    if proc.poll() is not None:
+                        break
+                    continue
+                line = proc.stdout.readline()
+                if not line:
+                    break
+                line = ANSI_RE.sub("", line).strip()
+                m = re.search(r"Accelerometer orientation changed:\s*(\S+)", line)
+                if not m:
+                    m = re.search(r"Has accelerometer.*orientation:\s*([^,)]+)", line)
+                if m:
+                    orient = m.group(1).strip()
+                    rot = ORIENT_MAP.get(orient)
+                    if rot:
+                        with state_lock:
+                            last_sensor_rot = rot
+                            if autorotate_enabled() and not android_forced_landscape and rot != last_rot:
+                                rc = apply_plasma_rotation(rot, sync_waydroid=True)
+                                last_rot = rot
+                                last_plasma_set_t = time.monotonic()
+                                print(f"[v60-autorotate] orient={orient} -> rot={rot} rc={rc}", flush=True)
+            if proc and proc.poll() is None:
+                stop_proc(proc)
+        except Exception as e:
+            print(f"monitor-sensor loop error: {e}", file=sys.stderr, flush=True)
+            stop_proc(proc)
+        if running:
+            time.sleep(1.5)
+
+
+if __name__ == "__main__":
+    main()

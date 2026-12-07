@@ -1,0 +1,1 @@
+SUBSYSTEM=="input", ATTRS{name}=="LG V60 ThinQ Headset Jack", GROUP="audio", MODE="0640", TAG+="uaccess"

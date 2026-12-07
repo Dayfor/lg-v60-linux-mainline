@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Safe OLED-blank PC Mode helper for LG V60 on Plasma Mobile (never calls DSI-1.disable)."""
+
+import glob
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+BACKLIGHT_PATH = "/sys/class/backlight/ae94000.dsi.0/brightness"
+SAVE_PATH = "/run/user/1000/v60-hdmi-dock.brightness"
+DEFAULT_BRIGHTNESS = 615
+
+
+def session_env():
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    return env
+
+
+def run_cmd(cmd, timeout=8.0):
+    return subprocess.run(cmd, env=session_env(), capture_output=True, text=True, timeout=timeout)
+
+
+def read_int(path, default=None):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return default
+
+
+def set_oled_brightness(val: int) -> bool:
+    try:
+        with open(BACKLIGHT_PATH, "w", encoding="utf-8") as f:
+            f.write(f"{int(val)}\n")
+        return True
+    except OSError as e:
+        print(f"Failed to write {BACKLIGHT_PATH}: {e}", file=sys.stderr)
+        return False
+
+
+def blank_oled() -> bool:
+    cur = read_int(BACKLIGHT_PATH)
+    if cur is not None and cur > 0:
+        try:
+            with open(SAVE_PATH, "w", encoding="utf-8") as f:
+                f.write(f"{cur}\n")
+        except OSError:
+            pass
+    return set_oled_brightness(0)
+
+
+def restore_oled() -> bool:
+    val = read_int(SAVE_PATH, DEFAULT_BRIGHTNESS)
+    if val is None or val < 150:
+        val = max(DEFAULT_BRIGHTNESS, 150)
+    return set_oled_brightness(val)
+
+
+def find_real_dp():
+    """Return (dp_name, edid_bytes, drm_enabled) only when a real HDMI/DP monitor with EDID >= 128B is attached."""
+    for p in sorted(glob.glob("/sys/class/drm/card*-DP-*")):
+        name = os.path.basename(p).split("-", 1)[1]
+        try:
+            with open(os.path.join(p, "status"), "r", encoding="utf-8") as f:
+                status = f.read().strip()
+        except OSError:
+            continue
+        if status != "connected":
+            continue
+        try:
+            with open(os.path.join(p, "edid"), "rb") as f:
+                edid_len = len(f.read())
+        except OSError:
+            edid_len = 0
+        if edid_len < 128:
+            continue
+        try:
+            with open(os.path.join(p, "enabled"), "r", encoding="utf-8") as f:
+                enabled = (f.read().strip() == "enabled")
+        except OSError:
+            enabled = False
+        return name, edid_len, enabled
+    return None, 0, False
+
+
+def parse_kscreen():
+    r = run_cmd(["kscreen-doctor", "-o"])
+    if r.returncode != 0:
+        return {}
+    clean = ANSI_RE.sub("", r.stdout)
+    outputs = {}
+    cur = None
+    for line in clean.splitlines():
+        m = re.match(r"^Output:\s+\d+\s+(\S+)\s+", line)
+        if m:
+            cur = m.group(1)
+            outputs[cur] = {"connected": False, "enabled": False, "modes": []}
+            continue
+        if not cur:
+            continue
+        s = line.strip()
+        if s == "connected":
+            outputs[cur]["connected"] = True
+        elif s == "enabled":
+            outputs[cur]["enabled"] = True
+        elif s.startswith("Modes:"):
+            for mm in re.finditer(r"(\d+):(\d+)x(\d+)@([0-9.]+)", s):
+                outputs[cur]["modes"].append((mm.group(1), int(mm.group(2)), int(mm.group(3)), float(mm.group(4))))
+    return outputs
+
+
+def pick_safe_8bit_mode(modes):
+    """Pick 1920x1080@60 (scale 1) first, then 2560x1440@60 (1.25), then 3840x2160@30 (scale 2)."""
+    for mid, w, h, hz in modes:
+        if w == 1920 and h == 1080 and hz >= 59.0:
+            return mid, "1", f"{w}x{h}@{hz:.0f}"
+    for mid, w, h, hz in modes:
+        if w == 2560 and h == 1440 and hz >= 59.0:
+            return mid, "1.25", f"{w}x{h}@{hz:.0f}"
+    for mid, w, h, hz in modes:
+        if w == 3840 and h == 2160 and 29.0 <= hz <= 31.0:
+            return mid, "2", f"{w}x{h}@{hz:.0f}"
+    for mid, w, h, hz in modes:
+        if w == 1280 and h == 720 and hz >= 59.0:
+            return mid, "1", f"{w}x{h}@{hz:.0f}"
+    return (modes[0][0], "1", "default") if modes else (None, "1", "auto")
+
+
+def apply_pc_mode(dp_name: str, edid_len: int) -> bool:
+    outputs = parse_kscreen()
+    info = outputs.get(dp_name)
+    if not info or not info["connected"]:
+        print(f"{dp_name} not available in kscreen-doctor", file=sys.stderr)
+        return False
+    mid, scale, label = pick_safe_8bit_mode(info["modes"])
+    args = ["kscreen-doctor", f"output.{dp_name}.enable"]
+    if mid:
+        args.append(f"output.{dp_name}.mode.{mid}")
+    args.extend([
+        f"output.{dp_name}.scale.{scale}",
+        f"output.{dp_name}.priority.1",
+        "output.DSI-1.priority.2",
+    ])
+    r = run_cmd(args, timeout=10.0)
+    if r.returncode != 0:
+        print(f"pc mode failed: {r.stderr.strip()}", file=sys.stderr)
+        return False
+    time.sleep(0.5)
+    dp_now, edid_now, enabled_now = find_real_dp()
+    if not (dp_now == dp_name and edid_now >= 128 and enabled_now):
+        print(f"Refusing to blank OLED: dp={dp_now} edid={edid_now} enabled={enabled_now}", file=sys.stderr)
+        return False
+    blank_oled()
+    print(f"PC mode active on {dp_name} ({label}, scale={scale}, edid={edid_now}B, oled=0)")
+    return True
+
+
+def apply_phone_mode() -> bool:
+    restore_oled()
+    r = run_cmd(["kscreen-doctor", "output.DSI-1.priority.1"], timeout=8.0)
+    if r.returncode != 0:
+        print(f"phone mode warning: {r.stderr.strip()}", file=sys.stderr)
+    print(f"Phone mode active (oled={read_int(BACKLIGHT_PATH)})")
+    return True
+
+
+def watch_loop():
+    running = True
+
+    def handle_sig(signum, frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, handle_sig)
+    signal.signal(signal.SIGINT, handle_sig)
+
+    dp, edid_len, _ = find_real_dp()
+    last_connected = dp is not None
+    if last_connected:
+        apply_pc_mode(dp, edid_len)
+    else:
+        apply_phone_mode()
+
+    while running:
+        time.sleep(1.5)
+        if not running:
+            break
+        dp, edid_len, _ = find_real_dp()
+        now_connected = dp is not None
+        if now_connected != last_connected:
+            if now_connected:
+                # Brief debounce for EDID/KWin hotplug settle
+                time.sleep(1.0)
+                dp, edid_len, _ = find_real_dp()
+                if dp is not None:
+                    apply_pc_mode(dp, edid_len)
+            else:
+                apply_phone_mode()
+            last_connected = now_connected
+
+    restore_oled()
+
+
+def main():
+    cmd = sys.argv[1].strip().lower() if len(sys.argv) > 1 else "status"
+    if cmd == "pc":
+        dp, edid_len, _ = find_real_dp()
+        if not dp:
+            print("No HDMI/DP display with valid EDID connected", file=sys.stderr)
+            raise SystemExit(1)
+        raise SystemExit(0 if apply_pc_mode(dp, edid_len) else 1)
+    if cmd == "phone":
+        raise SystemExit(0 if apply_phone_mode() else 1)
+    if cmd == "status":
+        dp, edid_len, enabled = find_real_dp()
+        bri = read_int(BACKLIGHT_PATH)
+        mode = "pc" if (dp and enabled and bri == 0) else "phone"
+        print(f"dp={dp or 'none'} edid_bytes={edid_len} drm_enabled={enabled} oled_brightness={bri} mode={mode}")
+        return
+    if cmd in ("watch", "daemon"):
+        watch_loop()
+        return
+    print("Usage: v60-hdmi-dock [pc|phone|status|watch]", file=sys.stderr)
+    raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,129 @@
+#!/bin/bash
+export PROTON_USE_WOW64=1
+export DBUS_FATAL_WARNINGS=0
+export LIBGL_KOPPER_DISABLE=true
+export PATH="$HOME/.local/share/Steam/steamrtarm64/pv-runtime/steam-runtime-steamrt/bin:$PATH"
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-KDE}"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-KDE}"
+export GTK_USE_PORTAL=1
+
+STEAM_BIN="$HOME/.local/share/Steam/steamrtarm64/steam"
+
+FILEDIALOG_SHIM="$HOME/.local/lib/steam_filedialog_fix.so"
+STEAM_PRELOAD_ENV=()
+GS_EXTRA_ENV=(XDG_CURRENT_DESKTOP=KDE GTK_USE_PORTAL=1)
+if [ -r "$FILEDIALOG_SHIM" ]; then
+    PRELOAD_VAL="${FILEDIALOG_SHIM}${LD_PRELOAD:+:$LD_PRELOAD}"
+    STEAM_PRELOAD_ENV=(env "LD_PRELOAD=${PRELOAD_VAL}")
+    GS_EXTRA_ENV+=("LD_PRELOAD=${PRELOAD_VAL}")
+fi
+
+MODE="default"
+if [ "${1:-}" = "--desktop" ]; then
+    MODE="desktop"
+    shift
+elif [ "${1:-}" = "--bigpicture" ]; then
+    MODE="bigpicture"
+    shift
+elif [[ " $* " == *" -gamepadui "* ]] || [[ " $* " == *" -bigpicture "* ]]; then
+    MODE="bigpicture"
+fi
+
+# Import DISPLAY and XAUTHORITY from systemd user environment if unset
+if [ -z "${DISPLAY:-}" ] || [ -z "${XAUTHORITY:-}" ]; then
+    user_env=$(systemctl --user show-environment 2>/dev/null)
+    if [ -z "${DISPLAY:-}" ]; then
+        sys_disp=$(printf '%s\n' "$user_env" | sed -n 's/^DISPLAY=//p' | head -n 1)
+        if [ -n "$sys_disp" ]; then
+            export DISPLAY="$sys_disp"
+        fi
+    fi
+    if [ -z "${XAUTHORITY:-}" ]; then
+        sys_xauth=$(printf '%s\n' "$user_env" | sed -n 's/^XAUTHORITY=//p' | head -n 1)
+        if [ -n "$sys_xauth" ]; then
+            export XAUTHORITY="$sys_xauth"
+        fi
+    fi
+fi
+
+# Fallback lookup for KWin XWayland XAUTHORITY file
+if [ -z "${XAUTHORITY:-}" ]; then
+    for xauth_file in "$XDG_RUNTIME_DIR"/xauth_* /run/user/1000/xauth_*; do
+        if [ -f "$xauth_file" ]; then
+            export XAUTHORITY="$xauth_file"
+            break
+        fi
+    done
+fi
+
+# Fallback lookup for active X11 display socket
+if [ -z "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
+    for sock in /tmp/.X11-unix/X*; do
+        if [ -S "$sock" ]; then
+            export DISPLAY=":${sock##*/X}"
+            break
+        fi
+    done
+fi
+
+if [ -z "${DISPLAY:-}" ]; then
+    for cand in :0 :1; do
+        if xdpyinfo -display "$cand" >/dev/null 2>&1; then
+            export DISPLAY="$cand"
+            break
+        fi
+    done
+fi
+
+is_steam_running() {
+    if [ -f "$HOME/.steam/steam.pid" ]; then
+        pid=$(cat "$HOME/.steam/steam.pid" 2>/dev/null)
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    pgrep -u "${USER:-mobian}" -f '/steamrtarm64/steam($| )' >/dev/null 2>&1
+}
+
+# Switch modes or pass URLs when Steam is already running
+if is_steam_running; then
+    if [ $# -gt 0 ]; then
+        exec "$STEAM_BIN" "$@"
+    elif [ "$MODE" = "bigpicture" ]; then
+        exec "$STEAM_BIN" "steam://open/bigpicture"
+    else
+        "$STEAM_BIN" "steam://close/bigpicture" >/dev/null 2>&1
+        sleep 0.3
+        exec "$STEAM_BIN" "steam://open/main"
+    fi
+fi
+
+if [ "$MODE" = "bigpicture" ]; then
+    extra=()
+    if [[ " $* " != *" -gamepadui "* ]] && [[ " $* " != *" -bigpicture "* ]]; then
+        extra=(-gamepadui)
+    fi
+    if [ "${STEAM_GAMESCOPE:-0}" = "1" ] || [ -z "${DISPLAY:-}" ]; then
+        exec gamescope -e -f --force-windows-fullscreen -S fit -w 2460 -h 1080 -- env "${GS_EXTRA_ENV[@]}" "$STEAM_BIN" "${extra[@]}" "$@"
+    fi
+    exec "${STEAM_PRELOAD_ENV[@]}" "$STEAM_BIN" "${extra[@]}" "$@"
+fi
+
+# Desktop / default mode: clear Big Picture registry override
+if [ -f "$HOME/.steam/registry.vdf" ]; then
+    sed -i -E 's/("StartupMode(Tmp)?"[[:space:]]+)"[0-9]+"/\1"0"/' "$HOME/.steam/registry.vdf"
+fi
+
+extra=()
+if [ "$MODE" = "desktop" ] || [[ " $* " != *"steam://"* ]]; then
+    extra=(-nobigpicture)
+fi
+
+if [ "${STEAM_GAMESCOPE:-0}" = "1" ] || [ -z "${DISPLAY:-}" ]; then
+    exec gamescope -f --force-windows-fullscreen -S fit -w 2460 -h 1080 -- env -u GAMESCOPE_WAYLAND_DISPLAY -u STEAMOS "${GS_EXTRA_ENV[@]}" "$STEAM_BIN" "${extra[@]}" "$@"
+fi
+
+exec "${STEAM_PRELOAD_ENV[@]}" "$STEAM_BIN" "${extra[@]}" "$@"

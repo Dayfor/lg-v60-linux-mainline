@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Event-driven 3.5mm jack auto-switcher for LG V60 PipeWire/WirePlumber."""
+
+import glob
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+EV_SW = 0x05
+SW_HEADPHONE_INSERT = 2
+SW_MICROPHONE_INSERT = 4
+INPUT_EVENT_FMT = "llHHi"
+INPUT_EVENT_SIZE = struct.calcsize(INPUT_EVENT_FMT)
+
+HEADPHONE_SINK_NAME = "alsa_output.platform-sound.HiFi__Headphones__sink"
+SPEAKER_SINK_NAME = "alsa_output.platform-sound.HiFi__Speaker__sink"
+
+
+def session_env():
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    return env
+
+
+def run_cmd(cmd, timeout=5.0):
+    return subprocess.run(cmd, env=session_env(), capture_output=True, text=True, timeout=timeout)
+
+
+def find_jack_numid():
+    r = run_cmd(["amixer", "-c", "0", "controls"])
+    if r.returncode != 0:
+        return None
+    for line in r.stdout.splitlines():
+        if "iface=CARD" in line and "name='Headphone Jack'" in line:
+            m = re.search(r"numid=(\d+)", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def read_jack_plugged(numid):
+    if not numid:
+        return False
+    r = run_cmd(["amixer", "-c", "0", "cget", f"numid={numid}"])
+    if r.returncode != 0:
+        return False
+    for line in r.stdout.splitlines():
+        if ": values=" in line:
+            return line.split("=", 1)[1].strip().lower() == "on"
+    return False
+
+
+def find_jack_event_dev():
+    try:
+        with open("/proc/bus/input/devices", "r", encoding="utf-8") as f:
+            txt = f.read()
+    except OSError:
+        return None
+    for block in txt.split("\n\n"):
+        if "LG V60 ThinQ Headset Jack" in block:
+            m = re.search(r"Handlers=.*?(event\d+)", block)
+            if m:
+                path = f"/dev/input/{m.group(1)}"
+                if os.access(path, os.R_OK):
+                    return path
+    return None
+
+
+def get_sink_info(target_node_name):
+    r = run_cmd(["pw-dump"])
+    if r.returncode != 0:
+        return None
+    try:
+        objs = json.loads(r.stdout)
+    except Exception:
+        return None
+    for o in objs:
+        props = o.get("info", {}).get("props", {})
+        if props.get("node.name") == target_node_name:
+            return o.get("id")
+    return None
+
+
+def get_sink_volume(sink_id):
+    r = run_cmd(["wpctl", "get-volume", str(sink_id)])
+    if r.returncode != 0:
+        return None
+    m = re.search(r"Volume:\s*([0-9.]+)", r.stdout)
+    return float(m.group(1)) if m else None
+
+
+def move_active_streams(target_sink_name):
+    if not shutil.which("pactl"):
+        return
+    r = run_cmd(["pactl", "list", "short", "sink-inputs"])
+    if r.returncode != 0:
+        return
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if parts and parts[0].isdigit():
+            run_cmd(["pactl", "move-sink-input", parts[0], target_sink_name])
+
+
+def apply_route(plugged: bool):
+    target_name = HEADPHONE_SINK_NAME if plugged else SPEAKER_SINK_NAME
+    sink_id = None
+    for _ in range(5):
+        sink_id = get_sink_info(target_name)
+        if sink_id is not None:
+            break
+        time.sleep(0.5)
+    if sink_id is None:
+        print(f"Sink {target_name} not found", file=sys.stderr)
+        return False
+    run_cmd(["wpctl", "set-default", str(sink_id)])
+    run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
+    vol = get_sink_volume(sink_id)
+    if vol is not None and vol < 0.50:
+        run_cmd(["wpctl", "set-volume", str(sink_id), "0.60"])
+    move_active_streams(target_name)
+    print(f"Jack plugged={plugged} -> default sink {sink_id} ({target_name})")
+    return True
+
+
+def main():
+    running = True
+
+    def stop_handler(signum, frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop_handler)
+    signal.signal(signal.SIGINT, stop_handler)
+
+    numid = find_jack_numid()
+    last_state = read_jack_plugged(numid)
+    apply_route(last_state)
+
+    ev_path = find_jack_event_dev()
+    fd = None
+    if ev_path:
+        try:
+            fd = os.open(ev_path, os.O_RDONLY | os.O_NONBLOCK)
+            print(f"Watching {ev_path} for EV_SW jack events (numid={numid})")
+        except OSError:
+            fd = None
+
+    while running:
+        if fd is not None:
+            rlist, _, _ = select.select([fd], [], [], 2.0)
+            if not rlist:
+                continue
+            changed = False
+            while True:
+                try:
+                    data = os.read(fd, INPUT_EVENT_SIZE)
+                except BlockingIOError:
+                    break
+                except OSError:
+                    os.close(fd)
+                    fd = None
+                    break
+                if len(data) < INPUT_EVENT_SIZE:
+                    break
+                _, _, etype, code, _ = struct.unpack(INPUT_EVENT_FMT, data)
+                if etype == EV_SW and code in (SW_HEADPHONE_INSERT, SW_MICROPHONE_INSERT):
+                    changed = True
+            if changed:
+                time.sleep(0.15)
+                cur = read_jack_plugged(numid)
+                if cur != last_state:
+                    apply_route(cur)
+                    last_state = cur
+        else:
+            time.sleep(1.0)
+            cur = read_jack_plugged(numid)
+            if cur != last_state:
+                apply_route(cur)
+                last_state = cur
+
+    if fd is not None:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    main()

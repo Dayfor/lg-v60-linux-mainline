@@ -1,0 +1,10 @@
+[Unit]
+Description=LG V60 Sensor Proxy Boot Watchdog
+After=iio-sensor-proxy.service hexagonrpcd.service pd-mapper.service tqftpserv.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/v60-sensor-kick
+
+[Install]
+WantedBy=multi-user.target

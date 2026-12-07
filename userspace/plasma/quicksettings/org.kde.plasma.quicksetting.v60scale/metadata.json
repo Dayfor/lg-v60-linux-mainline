@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "V60 Mobian"
+            }
+        ],
+        "Description": "Alterna entre escala móvil (2.65x) y ajuste compacto para apps de escritorio (1.5x)",
+        "Icon": "zoom-fit-best",
+        "Id": "org.kde.plasma.quicksetting.v60scale",
+        "License": "GPL",
+        "Name": "Ajustar Pantalla"
+    }
+}

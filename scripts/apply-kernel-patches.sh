@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -lt 1 ]; then
+    echo "Uso: $0 <ruta-a-linux-qualcomm-sm8250>"
+    exit 1
+fi
+
+KERNEL_DIR="$(realpath "$1")"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [ ! -f "$KERNEL_DIR/Makefile" ]; then
+    echo "ERROR: $KERNEL_DIR no parece un árbol válido del kernel Linux."
+    exit 1
+fi
+
+echo "=== 1. Aplicando parche de cambios existentes sobre mainline ==="
+git -C "$KERNEL_DIR" apply "$REPO_DIR/kernel/patches/0001-lge-timelm-sm8250-mainline.patch"
+
+echo "=== 2. Copiando Device Tree, drivers nuevos y defconfig ==="
+cp "$REPO_DIR/kernel/dts/sm8250-lge-timelm.dts" "$KERNEL_DIR/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts"
+cp "$REPO_DIR/kernel/config/timelm_defconfig" "$KERNEL_DIR/arch/arm64/configs/timelm_defconfig"
+
+cp "$REPO_DIR/kernel/drivers/gpu/drm/panel/panel-lg-sw43103.c" "$KERNEL_DIR/drivers/gpu/drm/panel/"
+cp "$REPO_DIR/kernel/drivers/input/misc/dw7800-haptics.c" "$KERNEL_DIR/drivers/input/misc/"
+cp "$REPO_DIR/kernel/drivers/input/misc/qcom-spmi-haptics.c" "$KERNEL_DIR/drivers/input/misc/"
+cp "$REPO_DIR/kernel/drivers/input/touchscreen/lg-sw42902.c" "$KERNEL_DIR/drivers/input/touchscreen/"
+cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.c" "$KERNEL_DIR/sound/soc/codecs/"
+cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.h" "$KERNEL_DIR/sound/soc/codecs/"
+
+echo "Listo. Ahora puedes compilar con:"
+echo "  make -C \"$KERNEL_DIR\" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig"
+echo "  make -C \"$KERNEL_DIR\" -j\$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs"

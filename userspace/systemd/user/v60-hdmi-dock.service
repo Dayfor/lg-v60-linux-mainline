@@ -1,0 +1,12 @@
+[Unit]
+Description=LG V60 Auto PC Mode on HDMI/DisplayPort Connect
+After=plasma-kwin_wayland.service plasma-plasmashell.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/bin/v60-hdmi-dock watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

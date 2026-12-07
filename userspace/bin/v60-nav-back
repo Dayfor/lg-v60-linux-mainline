@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+import os
+import socket
+import sys
+
+SOCK_PATH = "/run/v60-mouse.sock"
+KWIN_SCRIPT_PATH = "/tmp/v60_active_win.js"
+PLUGIN_NAME = "v60_active_win"
+
+ALT_LEFT_APPS = (
+    "chromium",
+    "brave",
+    "firefox",
+    "librewolf",
+    "vivaldi",
+    "falkon",
+    "angelfish",
+    "dolphin",
+    "nautilus",
+    "org.gnome.nautilus",
+    "thunar",
+    "nemo",
+    "pcmanfm",
+    "konqueror",
+)
+
+
+def get_active_window_class(timeout_ms: int = 180) -> str:
+    try:
+        from gi.repository import Gio, GLib
+    except Exception:
+        return ""
+
+    try:
+        if not os.path.exists(KWIN_SCRIPT_PATH):
+            with open(KWIN_SCRIPT_PATH, "w", encoding="utf-8") as f:
+                f.write(
+                    'var w = workspace.activeWindow;\n'
+                    'callDBus("org.v60.NavBack", "/", "org.v60.NavBack", "ActiveWindow", '
+                    'w ? String(w.resourceClass || "") : "");\n'
+                )
+    except OSError:
+        return ""
+
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    loop = GLib.MainLoop()
+    result = [""]
+
+    node_xml = (
+        '<node>'
+        '  <interface name="org.v60.NavBack">'
+        '    <method name="ActiveWindow">'
+        '      <arg type="s" name="cls" direction="in"/>'
+        '    </method>'
+        '  </interface>'
+        '</node>'
+    )
+    node_info = Gio.DBusNodeInfo.new_for_xml(node_xml)
+
+    def on_method_call(connection, sender, object_path, interface_name, method_name, parameters, invocation):
+        if method_name == "ActiveWindow":
+            result[0] = parameters.unpack()[0]
+        invocation.return_value(None)
+        if loop.is_running():
+            loop.quit()
+
+    reg_id = bus.register_object("/", node_info.interfaces[0], on_method_call, None, None)
+    owner_id = Gio.bus_own_name_on_connection(
+        bus, "org.v60.NavBack", Gio.BusNameOwnerFlags.REPLACE, None, None
+    )
+
+    try:
+        proxy = Gio.DBusProxy.new_sync(
+            bus,
+            Gio.DBusProxyFlags.NONE,
+            None,
+            "org.kde.KWin",
+            "/Scripting",
+            "org.kde.kwin.Scripting",
+            None,
+        )
+        try:
+            proxy.call_sync("unloadScript", GLib.Variant("(s)", (PLUGIN_NAME,)), Gio.DBusCallFlags.NONE, 100, None)
+        except Exception:
+            pass
+        proxy.call_sync(
+            "loadScript",
+            GLib.Variant("(ss)", (KWIN_SCRIPT_PATH, PLUGIN_NAME)),
+            Gio.DBusCallFlags.NONE,
+            100,
+            None,
+        )
+        proxy.call_sync("start", None, Gio.DBusCallFlags.NONE, 100, None)
+        GLib.timeout_add(timeout_ms, lambda: (loop.quit(), False)[1])
+        loop.run()
+        try:
+            proxy.call_sync("unloadScript", GLib.Variant("(s)", (PLUGIN_NAME,)), Gio.DBusCallFlags.NONE, 100, None)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    finally:
+        Gio.bus_unown_name(owner_id)
+        bus.unregister_object(reg_id)
+
+    return result[0]
+
+
+def pick_command(win_class: str) -> bytes:
+    low = win_class.lower().strip()
+    if not low:
+        return b"back\n"
+    if "waydroid" in low:
+        return b"back\n"
+    if any(app in low for app in ALT_LEFT_APPS):
+        return b"back-altleft\n"
+    return b"back-esc\n"
+
+
+def main():
+    win_class = get_active_window_class()
+    cmd = pick_command(win_class)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            s.connect(SOCK_PATH)
+            s.sendall(cmd)
+            resp = s.recv(16).decode(errors="ignore").strip()
+            sys.exit(0 if resp == "ok" else 1)
+    except OSError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

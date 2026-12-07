@@ -1,0 +1,3 @@
+export MESA_VK_WSI_PRESENT_MODE=mailbox
+export MESA_SHADER_CACHE_MAX_SIZE=2G
+export TU_DEBUG=noconform

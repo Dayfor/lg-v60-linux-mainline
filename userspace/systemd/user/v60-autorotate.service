@@ -1,0 +1,12 @@
+[Unit]
+Description=LG V60 Auto Screen Rotation via iio-sensor-proxy
+After=plasma-kwin_wayland.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/bin/v60-autorotate
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

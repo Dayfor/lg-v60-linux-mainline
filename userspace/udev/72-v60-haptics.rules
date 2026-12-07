@@ -1,0 +1,2 @@
+# LG V60 linear haptic motor (Dongwoon DW7800 LRA on I2C15)
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="dw7800-haptics", ENV{FEEDBACKD_TYPE}="vibra", GROUP="feedbackd", MODE="0660", TAG+="uaccess"

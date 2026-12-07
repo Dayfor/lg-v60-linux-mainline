@@ -1,0 +1,9 @@
+#!/bin/sh
+sleep 12
+orient=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy AccelerometerOrientation 2>/dev/null || true)
+case "$orient" in
+    *"undefined"*|"")
+        systemctl restart iio-sensor-proxy.service || true
+        ;;
+esac
+exit 0

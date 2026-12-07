@@ -1,0 +1,40 @@
+#!/bin/sh
+# Sync host Plasma Mobile settings into running Waydroid container and query Android orientation.
+set -e
+
+STATE=$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null || true)
+[ "$STATE" = "RUNNING" ] || exit 0
+
+case "$1" in
+    rotate)
+        case "$2" in
+            0|1|2|3)
+                waydroid shell -- settings put system user_rotation "$2" >/dev/null 2>&1 || true
+                ;;
+        esac
+        ;;
+    autorotate)
+        case "$2" in
+            0|1)
+                waydroid shell -- settings put system accelerometer_rotation "$2" >/dev/null 2>&1 || true
+                ;;
+        esac
+        ;;
+    night)
+        case "$2" in
+            yes|no)
+                waydroid shell -- cmd uimode night "$2" >/dev/null 2>&1 || true
+                ;;
+        esac
+        ;;
+    get-app-rot)
+        waydroid shell -- dumpsys window displays 2>/dev/null | grep -m 1 "mCurrentAppOrientation=" || true
+        ;;
+    watch-rot)
+        exec waydroid shell -- logcat -T 1 -s WindowManager:I ActivityTaskManager:I
+        ;;
+    *)
+        echo "Usage: $0 {rotate <0|1|2|3>|autorotate <0|1>|night <yes|no>|get-app-rot|watch-rot}" >&2
+        exit 2
+        ;;
+esac

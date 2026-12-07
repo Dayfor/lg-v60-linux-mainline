@@ -1,0 +1,51 @@
+#!/bin/sh
+set -u
+
+if ! command -v qmicli >/dev/null 2>&1; then
+    echo "E: qmicli is not installed."
+    exit 0
+fi
+
+NODE=""
+count=0
+while [ -z "$NODE" ] && [ "$count" -lt 35 ]; do
+    if command -v qrtr-lookup >/dev/null 2>&1; then
+        CAND=$(qrtr-lookup 2>/dev/null | awk '$1==11 {print $4; exit}')
+        [ -n "$CAND" ] && NODE="$CAND"
+    fi
+    if [ -z "$NODE" ] && timeout 3 qmicli --silent -d qrtr://3 --uim-noop >/dev/null 2>&1; then
+        NODE="3"
+    fi
+    [ -n "$NODE" ] && break
+    sleep 1
+    count=$((count + 1))
+done
+
+if [ -z "$NODE" ]; then
+    echo "W: No QRTR UIM service available after ${count}s, not blocking ModemManager."
+    exit 0
+fi
+
+echo "I: Using qrtr://$NODE"
+QMICLI="timeout 5 qmicli --silent -d qrtr://$NODE"
+
+QMI_CARDS=$($QMICLI --uim-get-card-status 2>/dev/null || true)
+if ! echo "$QMI_CARDS" | grep -Fq "Card state: 'present'"; then
+    echo "I: No SIM card present on qrtr://$NODE"
+    exit 0
+fi
+
+if ! echo "$QMI_CARDS" | grep -Fq "Primary GW:   session doesn't exist"; then
+    echo "W: Application was already selected."
+    $QMICLI --uim-change-provisioning-session="activate=no,session-type=primary-gw-provisioning" >/dev/null 2>&1 || true
+fi
+
+FIRST_PRESENT_SLOT=$(echo "$QMI_CARDS" | grep "Card state: 'present'" -m1 -B1 | head -n1 | cut -c7-7)
+FIRST_PRESENT_AID=$(echo "$QMI_CARDS" | grep "usim (2)" -m1 -A3 | tail -n1 | awk '{print $1}')
+
+if [ -n "$FIRST_PRESENT_SLOT" ] && [ -n "$FIRST_PRESENT_AID" ]; then
+    echo "I: Selecting $FIRST_PRESENT_AID on slot $FIRST_PRESENT_SLOT"
+    $QMICLI --uim-change-provisioning-session="slot=$FIRST_PRESENT_SLOT,activate=yes,session-type=primary-gw-provisioning,aid=$FIRST_PRESENT_AID" >/dev/null 2>&1 || true
+fi
+
+exit 0
