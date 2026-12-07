@@ -81,11 +81,17 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/udev/60-ufs-writethrough.rules` → `/etc/udev/rules.d/`
   - Repo: `userspace/sysctl.d/99-v60-flush.conf` → `/etc/sysctl.d/`
   - Diagnóstico UFS: `docs/diagnostics/diagnostico_ufs.txt`
-- **Initramfs y empaquetado de `boot.img`:**
-  - Repo: `initramfs/init`, `initramfs/pack-initramfs.sh`
-  - Repo: `scripts/build-bootimg.sh`, `scripts/apply-kernel-patches.sh`, `kernel/config/timelm_defconfig`, `kernel/BASE_COMMIT.txt`
+- **Initramfs, Release ROM y flasheo rápido:**
+  - Repo: `initramfs/init`, `initramfs/pack-initramfs.sh`, `initramfs/build-initramfs.sh`
+  - Repo: `scripts/apply-kernel-patches.sh`, `scripts/build-bootimg.sh`, `scripts/make-vbmeta-dtbo.sh`, `scripts/build-rom-release.sh`, `scripts/flash-rom.sh`
+  - Repo: `kernel/config/timelm_defconfig`, `kernel/BASE_COMMIT.txt`
+  - Guía paso a paso (estilo ROM y desde cero): `docs/INSTALL_GUIDE.md`
 
-## 8. Plasma Mobile 6: Navegación Atrás, Modo Ratón y Teclado
+## 8. Plasma Mobile 6: SDDM, Navegación Atrás, Modo Ratón y Teclado
+- **Autologin SDDM Wayland y sesión Plasma Mobile:**
+  - Repo: `userspace/sddm/10-plasma-mobile.conf` → `/etc/sddm.conf.d/10-plasma-mobile.conf`
+- **Repositorios APT y lista reproducible de paquetes:**
+  - Repo: `userspace/apt/sources.list`, `userspace/apt/sources.list.d/`, `userspace/apt/packages-manual.txt`
 - **Botón Atrás estilo Android y `qmldir`:**
   - Repo: `userspace/bin/v60-nav-back` → `/usr/local/bin/v60-nav-back`
   - Repo: `userspace/plasma/mobileshell/{NavigationPanel.qml.patch,qmldir.patch}` → `/usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/`
