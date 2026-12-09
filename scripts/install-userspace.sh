@@ -117,9 +117,20 @@ if [ -f "$US/systemd/system/ydotoold.service" ]; then
     systemctl enable --now ydotoold.service 2>/dev/null || true
 fi
 
+echo "=== Configurando registro de sensores SLPI (/usr/share/qcom) ==="
+if [ -d /usr/share/qcom/sensors ]; then
+    install -d -m 0755 /usr/share/qcom/sensors/registry/registry /usr/share/qcom/registry/registry
+    if [ -f /usr/share/qcom/sensors/sns_reg_config ] && [ ! -f /usr/share/qcom/sensors/sns_reg.conf ]; then
+        cp -a /usr/share/qcom/sensors/sns_reg_config /usr/share/qcom/sensors/sns_reg.conf
+    fi
+    if id -u fastrpc >/dev/null 2>&1; then
+        chown -R fastrpc:fastrpc /usr/share/qcom
+    fi
+fi
+
 echo "=== Recargando daemons ==="
 systemctl daemon-reload
-udevadm control --reload-rules && udevadm trigger || true
+udevadm control --reload-rules && udevadm trigger --subsystem-match=misc && udevadm trigger || true
 sysctl --system >/dev/null 2>&1 || true
 systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
 

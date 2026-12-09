@@ -103,3 +103,6 @@ systemctl --user enable --now v60-autorotate.service v60-jack-switch.service v60
 - **Botón Atrás estilo Android:** aplica `userspace/plasma/mobileshell/NavigationPanel.qml.patch` y `qmldir.patch` en `/usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/` y reinicia `plasma-plasmashell.service`.
 - **Waydroid:** ejecuta `sudo waydroid init` (con las imágenes de Lineage/Waydroid) y habilita `waydroid-container.service`.
 - **Steam / Box64:** `install-userspace.sh` ya compila `steam_filedialog_fix.so` e instala el wrapper `/usr/local/bin/steam`; instala `box64` (desde el repo APT incluido `userspace/apt/sources.list.d/box64.list`) para ejecutar Steam/juegos x86_64.
+
+### Nota sobre sensores SLPI (`sns_reg.conf`)
+`hexagonrpcd` mapea `/vendor/etc/sensors/sns_reg_config` hacia `/usr/share/qcom/sensors/sns_reg.conf`. Asegúrate de que exista esa copia (`cp -a /usr/share/qcom/sensors/sns_reg_config /usr/share/qcom/sensors/sns_reg.conf`) con propietario `fastrpc:fastrpc` y que el paquete `iio-sensor-proxy` esté compilado con soporte `libssc` (Debian forky `>= 3.9-1`).
