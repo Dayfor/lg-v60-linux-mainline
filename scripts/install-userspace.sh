@@ -77,7 +77,13 @@ install -d -m 0755 /usr/share/applications
 install -m 0644 "$US/applications/system/"*.desktop /usr/share/applications/
 install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" "$US/applications/user/"*.desktop "$TARGET_HOME/.local/share/applications/"
 
-echo "=== Configurando Steam shim y Box64 (si está instalado) ==="
+echo "=== Configurando Steam shim, iconos y Box64 ==="
+if [ -d "$US/icons" ]; then
+    install -d -m 0755 /usr/share/icons/hicolor/scalable/apps
+    install -m 0644 "$US/icons/"*.svg /usr/share/icons/hicolor/scalable/apps/
+    gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+    update-desktop-database /usr/share/applications 2>/dev/null || true
+fi
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.local/lib"
 install -m 0644 -o "$TARGET_USER" -g "$TARGET_USER" "$US/gaming/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/"
 if command -v gcc >/dev/null 2>&1; then
