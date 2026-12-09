@@ -215,3 +215,4 @@ xz-utils
 yq
 zenity
 zlib1g
+ydotool
