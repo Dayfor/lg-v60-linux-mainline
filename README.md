@@ -91,3 +91,7 @@ ninja -C build-arm64
   sudo ./scripts/install-userspace.sh mobian
   systemctl --user enable --now v60-autorotate.service v60-jack-switch.service
   ```
+- *(Opcional)* Instalar el cliente oficial **Steam ARM64 (`steamrtarm64` + FEX)**:
+  ```bash
+  ./scripts/install-steam-arm64.sh
+  ```
