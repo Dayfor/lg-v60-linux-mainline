@@ -77,9 +77,16 @@ ninja -C build-arm64
 *(Si solo generas `boot.img`, omite `--raw-rootfs`, o usa por separado `scripts/build-bootimg.sh` y `scripts/make-vbmeta-dtbo.sh`).*
 
 ### 4. Espacio de usuario y paquetes en Mobian
-- Repositorios APT y lista de paquetes instalados: `userspace/apt/{sources.list,sources.list.d/,packages-manual.txt}`.
-- Configuración SDDM autologin Wayland: `userspace/sddm/10-plasma-mobile.conf`.
-- Instalador automatizado:
+- Copia el repositorio al teléfono con `rsync -a` o `tar` (evita `scp -r` para preservar enlaces simbólicos).
+- Configura APT habilitando multiarch `armhf` (necesario para `libc6:armhf` / Box32) e instala los paquetes:
+  ```bash
+  sudo dpkg --add-architecture armhf
+  sudo cp userspace/apt/sources.list /etc/apt/sources.list
+  sudo cp userspace/apt/sources.list.d/* /etc/apt/sources.list.d/
+  sudo apt update
+  grep -vE '^\s*#|^\s*$' userspace/apt/packages-manual.txt | sudo xargs -r apt install -y
+  ```
+- Aplica la configuración de userspace (udev, ALSA UCM2, SDDM autologin en Plasma Mobile 6, QuickSettings y servicios):
   ```bash
   sudo ./scripts/install-userspace.sh mobian
   systemctl --user enable --now v60-autorotate.service v60-jack-switch.service
