@@ -97,6 +97,26 @@ if command -v box64 >/dev/null 2>&1 || [ -x /usr/local/bin/box64 ]; then
     install -m 0644 "$US/gaming/box64/box64.box64rc" /etc/box64.box64rc
 fi
 
+echo "=== Instalando barra de navegación de 4 botones (Atrás + Cerrar) ==="
+if [ -f "$US/plasma/mobileshell/NavigationPanel.qml" ] && [ -d /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell ]; then
+    cp -n /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/NavigationPanel.qml \
+          /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/NavigationPanel.qml.orig 2>/dev/null || true
+    cp -n /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/qmldir \
+          /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/qmldir.orig 2>/dev/null || true
+    install -m 0644 "$US/plasma/mobileshell/NavigationPanel.qml" /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/
+    sed -i 's|^prefer :/org/kde/plasma/private/mobileshell/|#prefer :/org/kde/plasma/private/mobileshell/|' \
+           /usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/qmldir
+fi
+if [ -f "$US/bin/v60-nav-backd.py" ]; then
+    install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.local/bin"
+    install -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$US/bin/v60-nav-backd.py" "$TARGET_HOME/.local/bin/"
+    sed -i "s|/home/mobian|$TARGET_HOME|g" "$US/systemd/user/v60-nav-back.service" 2>/dev/null || true
+fi
+if [ -f "$US/systemd/system/ydotoold.service" ]; then
+    install -m 0644 "$US/systemd/system/ydotoold.service" /etc/systemd/system/
+    systemctl enable --now ydotoold.service 2>/dev/null || true
+fi
+
 echo "=== Recargando daemons ==="
 systemctl daemon-reload
 udevadm control --reload-rules && udevadm trigger || true
