@@ -97,7 +97,7 @@ Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en 
 Una vez arrancado en Mobian (o dentro de `chroot` antes de empaquetar `rootfs.img`), ejecuta:
 ```bash
 sudo ./scripts/install-userspace.sh mobian
-systemctl --user enable --now v60-autorotate.service v60-jack-switch.service
+systemctl --user enable --now v60-autorotate.service v60-jack-switch.service v60-nav-back.service
 ```
 **Opcionales recomendados:**
 - **Botón Atrás estilo Android:** aplica `userspace/plasma/mobileshell/NavigationPanel.qml.patch` y `qmldir.patch` en `/usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/` y reinicia `plasma-plasmashell.service`.

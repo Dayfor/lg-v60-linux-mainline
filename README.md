@@ -89,7 +89,7 @@ ninja -C build-arm64
 - Aplica la configuración de userspace (udev, ALSA UCM2, SDDM autologin en Plasma Mobile 6, QuickSettings y servicios):
   ```bash
   sudo ./scripts/install-userspace.sh mobian
-  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service
+  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service v60-nav-back.service
   ```
 - *(Opcional)* Instalar el cliente oficial **Steam ARM64 (`steamrtarm64` + FEX)**:
   ```bash
