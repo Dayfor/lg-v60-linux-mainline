@@ -43,10 +43,11 @@ Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en 
    ```bash
    sudo tune2fs -L mobian_root rootfs.raw.img
    ```
-2. Configura las fuentes APT copiando `userspace/apt/sources.list` y `userspace/apt/sources.list.d/*` al rootfs, e instala los paquetes listados en `userspace/apt/packages-manual.txt`:
+2. Habilita la arquitectura `armhf` (requerida por `libc6:armhf`), copia `userspace/apt/sources.list` y `userspace/apt/sources.list.d/*` al rootfs, e instala los paquetes listados en `userspace/apt/packages-manual.txt`:
    ```bash
+   sudo dpkg --add-architecture armhf
    sudo apt update
-   xargs -a userspace/apt/packages-manual.txt sudo apt install -y
+   grep -vE '^\s*#|^\s*$' userspace/apt/packages-manual.txt | sudo xargs -r apt install -y
    ```
 3. Copia tus blobs de firmware según `docs/FIRMWARE_MANIFEST.txt`.
 4. Configura `/etc/fstab` apuntando por `UUID` a `/dev/sda28` (no uses `LABEL=nuraos` de microSD) y configura swap (`/swapfile` + `zram0`).

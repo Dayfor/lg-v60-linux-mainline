@@ -103,3 +103,23 @@ echo ""
 echo "Parches opcionales de Plasma Mobile QML (requieren revisar en updates de Qt/Plasma):"
 echo "  $US/plasma/mobileshell/NavigationPanel.qml.patch"
 echo "  $US/plasma/mobileshell/qmldir.patch"
+
+# --- Asegurar SDDM + Plasma Mobile 6 sobre Phosh/Phrog/GDM ---
+if [ -f /etc/sddm.conf.d/10-plasma-mobile.conf ] && command -v sddm >/dev/null 2>&1; then
+    echo "=== Configurando SDDM como gestor de pantalla por defecto ==="
+    systemctl disable phosh greetd gdm3 2>/dev/null || true
+    systemctl mask phosh greetd gdm3 2>/dev/null || true
+    echo "/usr/bin/sddm" > /etc/X11/default-display-manager
+    ln -sf /usr/lib/systemd/system/sddm.service /etc/systemd/system/display-manager.service
+    systemctl unmask sddm 2>/dev/null || true
+    systemctl enable sddm 2>/dev/null || true
+fi
+
+# --- Recrear enlaces simbólicos del teclado Plasma Mobile ---
+KB_ES="/usr/share/plasma/keyboard/org.kde.plasma.keyboard/layouts/es_ES"
+if [ -d "$KB_ES" ]; then
+    ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/dialpad.fallback "$KB_ES/dialpad.fallback" 2>/dev/null || true
+    ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/digits.fallback "$KB_ES/digits.fallback" 2>/dev/null || true
+    ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/handwriting.qml "$KB_ES/handwriting.qml" 2>/dev/null || true
+    ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/numbers.fallback "$KB_ES/numbers.fallback" 2>/dev/null || true
+fi
