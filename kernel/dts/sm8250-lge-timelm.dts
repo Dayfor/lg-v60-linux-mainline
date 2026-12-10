@@ -187,6 +187,29 @@
 		energy-full-design-microwatt-hours = <19350000>;
 		voltage-min-design-microvolt = <3400000>;
 		voltage-max-design-microvolt = <4450000>;
+		factory-internal-resistance-micro-ohms = <95000>;
+		ocv-capacity-celsius = <25>;
+		ocv-capacity-table-0 = <4420000 100>,
+				       <4355000 95>,
+				       <4295000 90>,
+				       <4240000 85>,
+				       <4185000 80>,
+				       <4135000 75>,
+				       <4085000 70>,
+				       <4040000 65>,
+				       <3995000 60>,
+				       <3950000 55>,
+				       <3905000 50>,
+				       <3865000 45>,
+				       <3830000 40>,
+				       <3800000 35>,
+				       <3775000 30>,
+				       <3755000 25>,
+				       <3735000 20>,
+				       <3710000 15>,
+				       <3675000 10>,
+				       <3600000 5>,
+				       <3400000 0>;
 	};
 
 	wcd938x: audio-codec {
