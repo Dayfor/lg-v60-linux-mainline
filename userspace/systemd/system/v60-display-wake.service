@@ -6,7 +6,7 @@ Wants=sddm.service
 [Service]
 Type=oneshot
 ExecStartPre=/bin/sleep 2
-ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do [ -f "$b/max_brightness" ] && cat "$b/max_brightness" > "$b/brightness"; done'
+ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do [ -f "$b/max_brightness" ] && echo $(( $(cat "$b/max_brightness") * 45 / 100 )) > "$b/brightness"; done'
 ExecStart=/bin/sh -c 'for c in /sys/class/drm/card*-DSI-*/status; do [ -f "$c" ] && echo detect > "$c" 2>/dev/null || true; done'
 
 [Install]

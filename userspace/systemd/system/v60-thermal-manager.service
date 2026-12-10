@@ -1,10 +1,10 @@
 [Unit]
-Description=Control termico dinamico de carga para LG V60 (PM8150B)
+Description=Gestor termico unificado (CPU + Carga PM8150B) para LG V60
 After=multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/v60-thermal-charge.sh
+ExecStart=/usr/local/bin/v60-thermal-manager.sh
 Restart=always
 RestartSec=5
 
