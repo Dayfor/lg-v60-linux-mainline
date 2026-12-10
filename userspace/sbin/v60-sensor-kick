@@ -1,9 +1,13 @@
 #!/bin/sh
-sleep 12
-orient=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy AccelerometerOrientation 2>/dev/null || true)
-case "$orient" in
-    *"undefined"*|"")
-        systemctl restart iio-sensor-proxy.service || true
-        ;;
-esac
+for i in $(seq 1 6); do
+    sleep 5
+    has_accel=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null || true)
+    orient=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy AccelerometerOrientation 2>/dev/null || true)
+    if [ "$has_accel" = "b true" ] && [ "$orient" != 's "undefined"' ] && [ -n "$orient" ]; then
+        exit 0
+    fi
+    systemctl restart hexagonrpcd.service 2>/dev/null || true
+    sleep 2
+    systemctl restart iio-sensor-proxy.service 2>/dev/null || true
+done
 exit 0
