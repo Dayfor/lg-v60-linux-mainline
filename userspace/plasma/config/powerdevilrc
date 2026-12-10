@@ -11,10 +11,10 @@ AutoSuspendIdleTimeoutSec=1800
 DimDisplayIdleTimeoutSec=0
 DimDisplayWhenIdle=false
 TurnOffDisplayIdleTimeoutSec=300
-TurnOffDisplayWhenIdle=true
+TurnOffDisplayWhenIdle=false
 
 [Battery][SuspendAndShutdown]
-AutoSuspendAction=1
+AutoSuspendAction=0
 AutoSuspendIdleTimeoutSec=1800
 
 [LowBattery][Display]
@@ -24,3 +24,4 @@ TurnOffDisplayIdleTimeoutSec=300
 
 [LowBattery][SuspendAndShutdown]
 AutoSuspendIdleTimeoutSec=1800
+

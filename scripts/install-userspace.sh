@@ -24,7 +24,7 @@ done
 
 echo "=== Instalando unidades systemd y drop-ins ==="
 install -m 0644 "$US/systemd/system/"*.service /etc/systemd/system/
-for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d qcom-modem-setup.service.d; do
+for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d qcom-modem-setup.service.d sddm.service.d; do
     install -d -m 0755 "/etc/systemd/system/$d"
     install -m 0644 "$US/systemd/system/$d/override.conf" "/etc/systemd/system/$d/"
 done
@@ -89,6 +89,11 @@ install -m 0644 "$US/sddm/10-plasma-mobile.conf" /etc/sddm.conf.d/10-plasma-mobi
 
 install -d -m 0700 -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.config"
 install -m 0600 -o "$TARGET_USER" -g "$TARGET_USER" "$US/plasma/config/powerdevilrc" "$TARGET_HOME/.config/powerdevilrc"
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    su - "$TARGET_USER" -c 'kwriteconfig6 --file powerdevilrc --group Battery --group Display --key DimDisplayWhenIdle false' 2>/dev/null || true
+    su - "$TARGET_USER" -c 'kwriteconfig6 --file powerdevilrc --group Battery --group Display --key TurnOffDisplayWhenIdle false' 2>/dev/null || true
+    su - "$TARGET_USER" -c 'kwriteconfig6 --file powerdevilrc --group Battery --group SuspendAndShutdown --key AutoSuspendAction 0' 2>/dev/null || true
+fi
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" \
     "$TARGET_HOME/.config/environment.d" \
@@ -169,6 +174,7 @@ swapoff /dev/zram0 2>/dev/null || true
 systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
 systemctl start dev-zram0.swap 2>/dev/null || true
 systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
+systemctl enable v60-display-wake.service || true
 
 echo "Instalación completada. Habilita los servicios de sesión de usuario como '$TARGET_USER':"
 echo "  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service"
