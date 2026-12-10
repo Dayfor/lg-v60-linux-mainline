@@ -1,0 +1,13 @@
+[Unit]
+Description=Despertar panel LG SW43103 en arranque con bateria
+After=sddm.service graphical.target
+Wants=sddm.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 2
+ExecStart=/bin/sh -c 'for b in /sys/class/backlight/*; do [ -f "$b/max_brightness" ] && cat "$b/max_brightness" > "$b/brightness"; done'
+ExecStart=/bin/sh -c 'for c in /sys/class/drm/card*-DSI-*/status; do [ -f "$c" ] && echo detect > "$c" 2>/dev/null || true; done'
+
+[Install]
+WantedBy=graphical.target
