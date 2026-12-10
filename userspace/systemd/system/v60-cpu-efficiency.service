@@ -1,0 +1,10 @@
+[Unit]
+Description=Optimizacion termica de CPU schedutil para LG V60
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for p in /sys/devices/system/cpu/cpufreq/policy*/schedutil/rate_limit_us; do [ -f "$p" ] && echo 10000 > "$p"; done'
+
+[Install]
+WantedBy=multi-user.target
