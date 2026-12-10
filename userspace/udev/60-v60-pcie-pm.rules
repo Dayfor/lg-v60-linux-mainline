@@ -1,1 +1,6 @@
-ACTION=="add", SUBSYSTEM=="pci", TEST=="power/control", ATTR{power/control}="auto"
+# Mantener encendido el bus PCIe del QCA6390 (Wi-Fi/BT) para evitar caidas de firmware
+ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0000:00:00.0", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0000:01:00.0", ATTR{power/control}="on"
+# Permitir ahorro de energia solo en el controlador PCIe del modem 5G (0002)
+ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0002:00:00.0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0002:01:00.0", ATTR{power/control}="auto"

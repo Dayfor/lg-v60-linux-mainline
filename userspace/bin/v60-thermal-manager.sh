@@ -4,7 +4,6 @@ CHG_MAX="/sys/class/power_supply/pm8150b-charger/current_max"
 CHG_ONLINE="/sys/class/power_supply/pm8150b-charger/online"
 BATT_TEMP="/sys/class/power_supply/qcom-battery/temp"
 
-[ -x /usr/sbin/iw ] && /usr/sbin/iw dev wlan0 set power_save on 2>/dev/null || true
 
 set_cpu_max() {
     S_MAX="$1"
