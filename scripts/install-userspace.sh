@@ -13,7 +13,7 @@ US="$REPO_DIR/userspace"
 
 echo "=== Instalando binarios y scripts en /usr/local ==="
 install -d -m 0755 /usr/local/bin /usr/local/sbin
-for f in v60-app-manager.py v60-autorotate v60-autorotate-ctl v60-hdmi-dock v60-jack-switch v60-modem-setup v60-mouse-ctl v60-nav-back v60-nav-config.py v60-perf v60-scale steam; do
+for f in v60-app-manager.py v60-autorotate v60-autorotate-ctl v60-hdmi-dock v60-jack-switch v60-modem-setup v60-mouse-ctl v60-nav-back v60-nav-config.py v60-perf v60-scale v60-thermal-charge.sh steam; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
 install -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$US/bin/mouse_touch.py" "$TARGET_HOME/mouse_touch.py"
@@ -173,7 +173,7 @@ systemctl start dev-zram0.swap 2>/dev/null || true
 swapoff /dev/zram0 2>/dev/null || true
 systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
 systemctl start dev-zram0.swap 2>/dev/null || true
-systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
+systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service v60-thermal-charge.service || true
 systemctl enable v60-display-wake.service || true
 
 echo "Instalación completada. Habilita los servicios de sesión de usuario como '$TARGET_USER':"
