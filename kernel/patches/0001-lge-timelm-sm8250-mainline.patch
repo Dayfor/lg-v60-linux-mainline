@@ -27,6 +27,182 @@ index a1a703520..a5a6e569c 100644
  		pm8150b_vbus: usb-vbus-regulator@1100 {
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
+index cebbb2da2..f4845f76e 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
+@@ -10,7 +10,6 @@
+ #include <dt-bindings/clock/qcom,dispcc-sm8250.h>
+ #include <dt-bindings/clock/qcom,gcc-sm8250.h>
+ #include <dt-bindings/gpio/gpio.h>
+-#include <dt-bindings/interconnect/qcom,sm8250.h>
+ #include <dt-bindings/usb/pd.h>
+ #include <dt-bindings/input/input.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
+@@ -188,6 +187,29 @@ battery: battery {
+ 		energy-full-design-microwatt-hours = <19350000>;
+ 		voltage-min-design-microvolt = <3400000>;
+ 		voltage-max-design-microvolt = <4450000>;
++		factory-internal-resistance-micro-ohms = <95000>;
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4420000 100>,
++				       <4355000 95>,
++				       <4295000 90>,
++				       <4240000 85>,
++				       <4185000 80>,
++				       <4135000 75>,
++				       <4085000 70>,
++				       <4040000 65>,
++				       <3995000 60>,
++				       <3950000 55>,
++				       <3905000 50>,
++				       <3865000 45>,
++				       <3830000 40>,
++				       <3800000 35>,
++				       <3775000 30>,
++				       <3755000 25>,
++				       <3735000 20>,
++				       <3710000 15>,
++				       <3675000 10>,
++				       <3600000 5>,
++				       <3400000 0>;
+ 	};
+ 
+ 	wcd938x: audio-codec {
+@@ -537,8 +559,7 @@ &ufs_mem_phy {
+ /* MicroSD Card */
+ &sdhc_2 {
+ 	status = "okay";
+-	bus-width = <4>;
+-	broken-cd;
++	cd-gpios = <&tlmm 77 GPIO_ACTIVE_LOW>;
+ 	pinctrl-names = "default", "sleep";
+ 	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
+ 	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
+@@ -686,19 +707,19 @@ data-pins {
+ 	sdc2_sleep_state: sdc2-sleep-state {
+ 		clk-pins {
+ 			pins = "sdc2_clk";
+-			drive-strength = <16>;
++			drive-strength = <2>;
+ 			bias-disable;
+ 		};
+ 
+ 		cmd-pins {
+ 			pins = "sdc2_cmd";
+-			drive-strength = <16>;
++			drive-strength = <2>;
+ 			bias-pull-up;
+ 		};
+ 
+ 		data-pins {
+ 			pins = "sdc2_data";
+-			drive-strength = <16>;
++			drive-strength = <2>;
+ 			bias-pull-up;
+ 		};
+ 	};
+@@ -886,15 +907,13 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
+ 	};
+ };
+ 
+-/* Adreno 650 GPU + GMU + ZAP Shader + DDR/LLCC Interconnects */
++/* Adreno 650 GPU + GMU + ZAP Shader */
+ &gmu {
+ 	status = "okay";
+ };
+ 
+ &gpu {
+ 	status = "okay";
+-	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
+-	interconnect-names = "gfx-mem";
+ };
+ 
+ &gpu_zap_shader {
+@@ -902,53 +921,61 @@ &gpu_zap_shader {
+ };
+ 
+ &gpu_opp_table {
+-	opp-670000000 {
+-		opp-hz = /bits/ 64 <670000000>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
++	/delete-node/ opp-490000000;
++	/delete-node/ opp-441600000;
++
++	opp-870000000 {
++		opp-hz = /bits/ 64 <870000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <8171875>;
+ 	};
+ 
+-	opp-587000000 {
+-		opp-hz = /bits/ 64 <587000000>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
++	opp-855000000 {
++		opp-hz = /bits/ 64 <855000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <8171875>;
+ 	};
+ 
+-	opp-525000000 {
+-		opp-hz = /bits/ 64 <525000000>;
++	opp-800000000 {
++		opp-hz = /bits/ 64 <800000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
++		opp-supported-hw = <0xf>;
++	};
++
++	opp-670000000 {
++		opp-hz = /bits/ 64 <670000000>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <7046875>;
+ 	};
+ 
+-	opp-490000000 {
+-		opp-hz = /bits/ 64 <490000000>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
++	opp-587000000 {
++		opp-hz = /bits/ 64 <587000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <6074218>;
+ 	};
+ 
+-	opp-441600000 {
+-		opp-hz = /bits/ 64 <441600000>;
++	opp-525000000 {
++		opp-hz = /bits/ 64 <525000000>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <5285156>;
+ 	};
+ 
+ 	opp-400000000 {
+ 		opp-hz = /bits/ 64 <400000000>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
++		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <3972656>;
+ 	};
+ 
+ 	opp-305000000 {
+ 		opp-hz = /bits/ 64 <305000000>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
++		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
++		opp-supported-hw = <0xf>;
++	};
++
++	opp-150000000 {
++		opp-hz = /bits/ 64 <150000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_RETENTION>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <2136718>;
+ 	};
+ };
+ 
 diff --git a/drivers/bus/mhi/host/sahara.c b/drivers/bus/mhi/host/sahara.c
 index 106ec0422..834ee88c9 100644
 --- a/drivers/bus/mhi/host/sahara.c
@@ -175,10 +351,34 @@ index cdcfad2e8..0c9059757 100644
  
  static int qmp_combo_usb_power_off(struct phy *phy)
 diff --git a/drivers/power/supply/qcom_fg.c b/drivers/power/supply/qcom_fg.c
-index 73278ca5a..1a7fc93a7 100644
+index 73278ca5a..4f6f575c1 100644
 --- a/drivers/power/supply/qcom_fg.c
 +++ b/drivers/power/supply/qcom_fg.c
-@@ -866,7 +866,10 @@ static enum power_supply_property qcom_fg_props[] = {
+@@ -487,7 +487,22 @@ static int qcom_fg_sram_write(struct qcom_fg_chip *chip,
+ static int qcom_fg_get_capacity(struct qcom_fg_chip *chip, int *val)
+ {
+ 	u8 cap[2];
+-	int ret;
++	int ret, v_uv = 0, i_ua = 0, temp = 250, r_uohm, ocv_uv;
++
++	if (chip->batt_info && chip->batt_info->ocv_table[0] &&
++	    chip->ops && chip->ops->get_voltage && chip->ops->get_current) {
++		if (!chip->ops->get_voltage(chip, &v_uv) &&
++		    !chip->ops->get_current(chip, &i_ua)) {
++			if (chip->ops->get_temperature)
++				chip->ops->get_temperature(chip, &temp);
++			r_uohm = chip->batt_info->factory_internal_resistance_uohm > 0 ?
++				 chip->batt_info->factory_internal_resistance_uohm : 95000;
++			ocv_uv = v_uv - (int)div_s64((s64)i_ua * r_uohm, 1000000);
++			*val = power_supply_batinfo_ocv2cap(chip->batt_info, ocv_uv, temp / 10);
++			*val = clamp_val(*val, 0, 100);
++			return 0;
++		}
++	}
+ 
+ 	ret = qcom_fg_read(chip, cap, BATT_MONOTONIC_SOC, 2);
+ 	if (ret) {
+@@ -866,7 +881,10 @@ static enum power_supply_property qcom_fg_props[] = {
  	POWER_SUPPLY_PROP_VOLTAGE_NOW,
  	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
  	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
@@ -189,7 +389,7 @@ index 73278ca5a..1a7fc93a7 100644
  	POWER_SUPPLY_PROP_PRESENT,
  	POWER_SUPPLY_PROP_TEMP,
  	POWER_SUPPLY_PROP_TEMP_MIN,
-@@ -880,6 +883,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -880,6 +898,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
  		union power_supply_propval *val)
  {
  	struct qcom_fg_chip *chip = power_supply_get_drvdata(psy);
@@ -197,7 +397,7 @@ index 73278ca5a..1a7fc93a7 100644
  	int temp, ret = 0;
  
  	dev_dbg(chip->dev, "Getting property: %d", psp);
-@@ -887,37 +891,53 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -887,38 +906,54 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	switch (psp) {
  	case POWER_SUPPLY_PROP_STATUS:
  		/* Get status from charger if available */
@@ -256,12 +456,12 @@ index 73278ca5a..1a7fc93a7 100644
 +		if (ret) {
 +			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
 +			break;
- 		}
++		}
 +		if (temp == 100) {
 +			val->intval = POWER_SUPPLY_STATUS_FULL;
 +			break;
-+		}
-+
+ 		}
+ 
 +		ret = chip->ops->get_current(chip, &temp);
 +		if (ret) {
 +			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
@@ -273,10 +473,11 @@ index 73278ca5a..1a7fc93a7 100644
 +			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
 +		else
 +			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
- 
++
  		break;
  	case POWER_SUPPLY_PROP_TECHNOLOGY:
-@@ -938,9 +958,20 @@ static int qcom_fg_get_property(struct power_supply *psy,
+ 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
+@@ -938,9 +973,20 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	case POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN:
  		val->intval = chip->batt_info->voltage_max_design_uv;
  		break;
@@ -297,7 +498,7 @@ index 73278ca5a..1a7fc93a7 100644
  	case POWER_SUPPLY_PROP_PRESENT:
  		val->intval = 1;
  		break;
-@@ -1116,8 +1147,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
+@@ -1116,8 +1162,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
  				POWER_SUPPLY_PROP_STATUS, &propval);
  		if (ret)
  			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
@@ -308,7 +509,7 @@ index 73278ca5a..1a7fc93a7 100644
  
  		power_supply_changed(chip->batt_psy);
  
-@@ -1206,6 +1237,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1206,6 +1252,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -327,7 +528,7 @@ index 73278ca5a..1a7fc93a7 100644
  	supply_config.drv_data = chip;
  	supply_config.fwnode = pdev->dev.fwnode;
  
-@@ -1309,15 +1352,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1309,15 +1367,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -352,7 +553,7 @@ index 73278ca5a..1a7fc93a7 100644
  		INIT_DELAYED_WORK(&chip->status_changed_work,
  			qcom_fg_status_changed_worker);
  
-@@ -1337,9 +1381,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
+@@ -1337,9 +1396,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
  {
  	struct qcom_fg_chip *chip = platform_get_drvdata(pdev);
  
