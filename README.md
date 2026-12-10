@@ -116,3 +116,12 @@ El script `scripts/install-userspace.sh` despliega automáticamente esta configu
 - `vm.page-cluster = 0` — Elimina la lectura anticipada (*read-ahead*) innecesaria, ideal para bloques comprimidos en RAM sin latencia mecánica.
 - `vm.watermark_boost_factor = 0` y `vm.watermark_scale_factor = 125` — Evita micro-tirones (*stuttering*) al reclamar memoria de forma progresiva bajo picos de carga.
 - `vm.vfs_cache_pressure = 200` — Libera rápidamente la caché de inodos y directorios generada por FEX-Emu y Steam al leer miles de librerías `x86_64`.
+
+---
+
+## Utilidades Gráficas de Espacio de Usuario (PyQt6)
+
+El instalador `scripts/install-userspace.sh` despliega automáticamente dos herramientas nativas diseñadas para el uso táctil en **Plasma Mobile 6 / Phosh**:
+
+- **Gestor de Apps V60 (`v60-app-manager.py`)**: Control de procesos y consumo de RAM en tiempo real, cierre limpio/forzado, limpieza de caché y restablecimiento de datos (`dconf` + Flatpak), gestión de permisos Flatpak en vivo y aislamiento de `compatdata`/`shadercache` por AppID para juegos de Steam sin comprometer paquetes críticos del sistema.
+- **Barra de Navegación y Botones Atrás (`v60-nav-config.py` + `v60-nav-backd.py`)**: Demonio en segundo plano (`v60-nav-back.service`) y panel táctil para configurar la barra virtual de 4 botones (Atrás, Inicio, Recientes y Cerrar).

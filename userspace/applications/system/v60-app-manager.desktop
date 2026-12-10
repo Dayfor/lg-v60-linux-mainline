@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Gestor de Apps V60
+Comment=Control completo de procesos, RAM, caché, datos, permisos y juegos en Mobian
+Exec=/usr/local/bin/v60-app-manager.py
+Icon=preferences-system-apps
+Terminal=false
+Categories=System;Settings;

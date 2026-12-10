@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Botón Atrás V60
+Comment=Configura el botón Atrás global y por aplicación
+Exec=/usr/local/bin/v60-nav-config.py
+Icon=go-previous
+Terminal=false
+Type=Application
+Categories=Settings;System;

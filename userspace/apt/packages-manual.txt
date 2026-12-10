@@ -218,3 +218,4 @@ ydotool
 yq
 zenity
 zlib1g
+python3-pyqt6
