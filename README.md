@@ -95,3 +95,24 @@ ninja -C build-arm64
   ```bash
   ./scripts/install-steam-arm64.sh
   ```
+
+---
+
+## Gestión de Memoria para Gaming (`steamrtarm64` + FEX-Emu)
+
+Dado que el **LG V60 ThinQ 5G (Qualcomm Snapdragon 865 Kryo 585 / SM8250)** cuenta con **8 GB de RAM LPDDR5**, ejecutar el cliente oficial de Steam y juegos `x86_64` traducidos mediante **FEX-Emu** requiere una jerarquía de memoria escalonada para evitar cierres por falta de memoria (`OOM`) sin degradar el almacenamiento UFS ni provocar tirones:
+
+| Nivel | Dispositivo / Recurso | Capacidad | Algoritmo / Parámetros | Prioridad | Función |
+|---|---|---|---|---|---|
+| **1** | **RAM Física (LPDDR5)** | 8 GB | Acceso directo | — | Juego activo, KWin Wayland y traducción FEX |
+| **2** | **ZRAM (`/dev/zram0`)** | ~11.1 GB (`1.5x` RAM) | Compresión `zstd` (`systemd-zram-generator`) | `100` | Compresión ultrarrápida en RAM antes de tocar disco |
+| **3** | **Swapfile (`/swapfile-ufs`)** | 8 GB | Archivo contiguo en UFS (`/dev/sda28`) | `10` | Respaldo de emergencia para títulos AAA pesados |
+
+### Ajustes del Kernel (`sysctl.d/99-zram-steam.conf`)
+
+El script `scripts/install-userspace.sh` despliega automáticamente esta configuración junto con los siguientes parámetros de kernel optimizados para ZRAM y cargas de trabajo con FEX:
+
+- `vm.swappiness = 180` — Prioriza el intercambio hacia la ZRAM comprimida (`zstd`) frente a la expulsión agresiva de caché activa.
+- `vm.page-cluster = 0` — Elimina la lectura anticipada (*read-ahead*) innecesaria, ideal para bloques comprimidos en RAM sin latencia mecánica.
+- `vm.watermark_boost_factor = 0` y `vm.watermark_scale_factor = 125` — Evita micro-tirones (*stuttering*) al reclamar memoria de forma progresiva bajo picos de carga.
+- `vm.vfs_cache_pressure = 200` — Libera rápidamente la caché de inodos y directorios generada por FEX-Emu y Steam al leer miles de librerías `x86_64`.

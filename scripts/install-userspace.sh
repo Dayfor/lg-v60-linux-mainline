@@ -38,6 +38,36 @@ install -m 0644 "$US/polkit/"*.rules /etc/polkit-1/rules.d/
 install -d -m 0755 /etc/modules-load.d /etc/sysctl.d /etc/NetworkManager/conf.d
 install -m 0644 "$US/modules-load.d/"*.conf /etc/modules-load.d/
 install -m 0644 "$US/sysctl.d/"*.conf /etc/sysctl.d/
+
+echo "=== Configurando ZRAM (1.5x RAM zstd) y swapfile secundario UFS (8 GB) ==="
+if [ -d "$US/systemd/zram-generator.conf.d" ]; then
+    install -d -m 0755 /etc/systemd/zram-generator.conf.d
+    install -m 0644 "$US/systemd/zram-generator.conf.d/"*.conf /etc/systemd/zram-generator.conf.d/
+fi
+if [ ! -f /swapfile-ufs ]; then
+    dd if=/dev/zero of=/swapfile-ufs bs=1M count=8192 status=progress
+    chmod 600 /swapfile-ufs
+    mkswap /swapfile-ufs
+fi
+if ! grep -q "/swapfile-ufs" /etc/fstab; then
+    echo '/swapfile-ufs none swap sw,pri=10 0 0' >> /etc/fstab
+fi
+swapon -p 10 /swapfile-ufs 2>/dev/null || true
+
+echo "=== Configurando ZRAM (1.5x RAM zstd) y swapfile secundario UFS (8 GB) ==="
+if [ -d "$US/systemd/zram-generator.conf.d" ]; then
+    install -d -m 0755 /etc/systemd/zram-generator.conf.d
+    install -m 0644 "$US/systemd/zram-generator.conf.d/"*.conf /etc/systemd/zram-generator.conf.d/
+fi
+if [ ! -f /swapfile-ufs ]; then
+    dd if=/dev/zero of=/swapfile-ufs bs=1M count=8192 status=progress
+    chmod 600 /swapfile-ufs
+    mkswap /swapfile-ufs
+fi
+if ! grep -q "/swapfile-ufs" /etc/fstab; then
+    echo '/swapfile-ufs none swap sw,pri=10 0 0' >> /etc/fstab
+fi
+swapon -p 10 /swapfile-ufs 2>/dev/null || true
 install -m 0644 "$US/networkmanager/"*.conf /etc/NetworkManager/conf.d/
 install -m 0644 "$US/profile.d/"*.sh /etc/profile.d/
 
@@ -132,6 +162,12 @@ echo "=== Recargando daemons ==="
 systemctl daemon-reload
 udevadm control --reload-rules && udevadm trigger --subsystem-match=misc && udevadm trigger || true
 sysctl --system >/dev/null 2>&1 || true
+swapoff /dev/zram0 2>/dev/null || true
+systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
+systemctl start dev-zram0.swap 2>/dev/null || true
+swapoff /dev/zram0 2>/dev/null || true
+systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
+systemctl start dev-zram0.swap 2>/dev/null || true
 systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-mouse.service || true
 
 echo "Instalación completada. Habilita los servicios de sesión de usuario como '$TARGET_USER':"
