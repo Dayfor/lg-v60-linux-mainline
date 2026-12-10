@@ -1,0 +1,2 @@
+ACTION=="add", SUBSYSTEM=="tty", KERNEL=="ttyHS*", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="bluetooth", ATTR{power/control}="on"

@@ -28,7 +28,7 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 | SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` + `60-ufs-writethrough.rules` | Funcional (root en UFS `/dev/sda28`) |
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
 | Pantalla táctil (`sw42902`) | `lg-sw42902.c` | Funcional |
-| Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` | Funcional (`wifi.powersave = 3`) |
+| Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` | Funcional (`wifi.powersave = 2` + aislamiento PCIe/UART para estabilidad) |
 | Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V) + `qcom_fg.c` | Funcional (5V/9V USB-PD y reporte en `upower`) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo & Jack 3.5 mm | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `conf.d/sm8250`) | Altavoces funcionales; Quad DAC/jack en ajuste |

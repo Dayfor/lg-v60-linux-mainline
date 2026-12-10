@@ -205,3 +205,7 @@ if [ -d "$KB_ES" ]; then
     ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/handwriting.qml "$KB_ES/handwriting.qml" 2>/dev/null || true
     ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/numbers.fallback "$KB_ES/numbers.fallback" 2>/dev/null || true
 fi
+
+# Estabilidad Wi-Fi / Bluetooth (QCA6390)
+rm -f /etc/NetworkManager/conf.d/90-v60-wifi-powersave.conf
+install -Dm644 "$REPO_DIR/userspace/udev/60-v60-bt-stability.rules" "/etc/udev/rules.d/60-v60-bt-stability.rules"
