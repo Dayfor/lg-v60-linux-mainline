@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="ae01000.display-controller|ae90000.displayport-controller|88e8000.phy", TEST=="power/control", ATTR{power/control}="on"

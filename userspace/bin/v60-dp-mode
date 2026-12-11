@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Safe resolution & refresh-rate switcher for DP-1 on LG V60."""
+
+import os
+import re
+import subprocess
+import sys
+import time
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+PRESETS = {
+    "4k30": (3840, 2160, 30.0, "2"),
+    "2k60": (2560, 1440, 60.0, "1.25"),
+    "1080p60": (1920, 1080, 60.0, "1"),
+    "1080p59": (1920, 1080, 59.94, "1"),
+    "1080p30": (1920, 1080, 30.0, "1"),
+    "900p60": (1600, 900, 60.0, "1"),
+    "720p60": (1280, 720, 60.0, "1"),
+}
+
+def session_env():
+    env = dict(os.environ)
+    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    return env
+
+def run_kscreen(args):
+    return subprocess.run(["kscreen-doctor"] + args, env=session_env(), capture_output=True, text=True, timeout=8.0)
+
+def get_dp_modes():
+    r = run_kscreen(["-o"])
+    if r.returncode != 0:
+        return None, []
+    clean = ANSI_RE.sub("", r.stdout)
+    dp_name = None
+    modes = []
+    in_dp = False
+    for line in clean.splitlines():
+        m = re.match(r"^Output:\s+\d+\s+(DP-\S+)\s+", line)
+        if m:
+            dp_name = m.group(1)
+            in_dp = True
+            continue
+        if re.match(r"^Output:\s+\d+\s+", line):
+            in_dp = False
+            continue
+        if in_dp and line.strip().startswith("Modes:"):
+            for mm in re.finditer(r"(\d+):(\d+)x(\d+)@([0-9.]+)", line):
+                modes.append((mm.group(1), int(mm.group(2)), int(mm.group(3)), float(mm.group(4))))
+    return dp_name, modes
+
+def main():
+    if len(sys.argv) < 2:
+        print("Uso: v60-dp-mode <4k30|2k60|1080p60|1080p59|900p60|720p60|ANCHOхALTO@HZ> [escala]", file=sys.stderr)
+        raise SystemExit(1)
+
+    arg = sys.argv[1].strip().lower()
+    user_scale = sys.argv[2].strip() if len(sys.argv) > 2 else None
+
+    dp_name, modes = get_dp_modes()
+    if not dp_name:
+        print("No se detecto salida DP-1 conectada.", file=sys.stderr)
+        raise SystemExit(1)
+
+    if not modes:
+        run_kscreen([f"output.{dp_name}.enable"])
+        time.sleep(1.0)
+        dp_name, modes = get_dp_modes()
+
+    if arg == "list":
+        for mid, w, h, hz in modes:
+            print(f"ID {mid}: {w}x{h}@{hz:.2f}")
+        return
+
+    if arg in PRESETS:
+        tw, th, thz, def_scale = PRESETS[arg]
+        scale = user_scale or def_scale
+    else:
+        m = re.match(r"^(\d+)x(\d+)(?:@([0-9.]+))?$", arg)
+        if not m:
+            print(f"Formato no reconocido: {arg}", file=sys.stderr)
+            raise SystemExit(1)
+        tw, th = int(m.group(1)), int(m.group(2))
+        thz = float(m.group(3)) if m.group(3) else 60.0
+        scale = user_scale or ("2" if tw >= 3840 else ("1.25" if tw >= 2560 else "1"))
+
+    if tw >= 3840 and thz > 31.0:
+        print("Aviso: 4K@60Hz excede el ancho de banda de 2 carriles; usa 4k30 (3840x2160@30).", file=sys.stderr)
+        raise SystemExit(1)
+
+    best_id = None
+    best_diff = 999.0
+    matched_label = ""
+    for mid, w, h, hz in modes:
+        if w == tw and h == th:
+            diff = abs(hz - thz)
+            if diff < best_diff:
+                best_diff = diff
+                best_id = mid
+                matched_label = f"{w}x{h}@{hz:.2f}"
+
+    if not best_id:
+        print(f"Modo {tw}x{th}@{thz} no disponible en el EDID de {dp_name}.", file=sys.stderr)
+        raise SystemExit(1)
+
+    res = run_kscreen([
+        f"output.{dp_name}.enable",
+        f"output.{dp_name}.mode.{best_id}",
+        f"output.{dp_name}.scale.{scale}",
+        f"output.{dp_name}.position.1640,0",
+        "output.DSI-1.rotation.right",
+        "output.DSI-1.position.0,0",
+        f"output.{dp_name}.priority.1",
+        "output.DSI-1.priority.2",
+    ])
+    if res.returncode != 0:
+        print(f"Error aplicando modo: {res.stderr.strip()}", file=sys.stderr)
+        raise SystemExit(1)
+
+    print(f"OK: {dp_name} configurado a {matched_label} (ID {best_id}, escala={scale})")
+
+if __name__ == "__main__":
+    main()
