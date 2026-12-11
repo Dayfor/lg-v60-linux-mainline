@@ -1,0 +1,1 @@
+mobian ALL=(root) NOPASSWD: /bin/systemctl start iio-sensor-proxy.service, /bin/systemctl stop iio-sensor-proxy.service, /usr/bin/systemctl start iio-sensor-proxy.service, /usr/bin/systemctl stop iio-sensor-proxy.service

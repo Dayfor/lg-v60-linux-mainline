@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..f4845f76e 100644
+index cebbb2da2..5a8b35e6d 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,7 +10,6 @@
@@ -45,26 +45,26 @@ index cebbb2da2..f4845f76e 100644
  		voltage-max-design-microvolt = <4450000>;
 +		factory-internal-resistance-micro-ohms = <95000>;
 +		ocv-capacity-celsius = <25>;
-+		ocv-capacity-table-0 = <4420000 100>,
-+				       <4355000 95>,
-+				       <4295000 90>,
-+				       <4240000 85>,
-+				       <4185000 80>,
-+				       <4135000 75>,
-+				       <4085000 70>,
-+				       <4040000 65>,
-+				       <3995000 60>,
-+				       <3950000 55>,
-+				       <3905000 50>,
-+				       <3865000 45>,
-+				       <3830000 40>,
-+				       <3800000 35>,
-+				       <3775000 30>,
-+				       <3755000 25>,
-+				       <3735000 20>,
-+				       <3710000 15>,
-+				       <3675000 10>,
-+				       <3600000 5>,
++		ocv-capacity-table-0 = <4400000 100>,
++				       <4320000 95>,
++				       <4250000 90>,
++				       <4185000 85>,
++				       <4125000 80>,
++				       <4070000 75>,
++				       <4015000 70>,
++				       <3965000 65>,
++				       <3920000 60>,
++				       <3880000 55>,
++				       <3845000 50>,
++				       <3815000 45>,
++				       <3790000 40>,
++				       <3768000 35>,
++				       <3748000 30>,
++				       <3728000 25>,
++				       <3708000 20>,
++				       <3685000 15>,
++				       <3650000 10>,
++				       <3580000 5>,
 +				       <3400000 0>;
  	};
  
@@ -1199,6 +1199,19 @@ index 291c43448..445e73eba 100644
  }
  
  static int ufs_qcom_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
+diff --git a/drivers/usb/typec/tcpm/tcpm.c b/drivers/usb/typec/tcpm/tcpm.c
+index 89eec20a2..18882aaeb 100644
+--- a/drivers/usb/typec/tcpm/tcpm.c
++++ b/drivers/usb/typec/tcpm/tcpm.c
+@@ -2035,6 +2035,8 @@ static void tcpm_register_partner_altmodes(struct tcpm_port *port)
+ 		return;
+ 
+ 	for (i = 0; i < modep->altmodes; i++) {
++		if (port->partner_altmode[i])
++			continue;
+ 		altmode = typec_partner_register_altmode(port->partner,
+ 						&modep->altmode_desc[i]);
+ 		if (IS_ERR(altmode)) {
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
 index c19a0d572..89d255741 100644
 --- a/sound/soc/codecs/Kconfig

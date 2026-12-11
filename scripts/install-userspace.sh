@@ -209,3 +209,10 @@ fi
 # Estabilidad Wi-Fi / Bluetooth (QCA6390)
 rm -f /etc/NetworkManager/conf.d/90-v60-wifi-powersave.conf
 install -Dm644 "$REPO_DIR/userspace/udev/60-v60-bt-stability.rules" "/etc/udev/rules.d/60-v60-bt-stability.rules"
+
+# Reglas udev DisplayPort / Hubs y sudoers de sensores para Modo PC
+install -d /etc/udev/rules.d /etc/sudoers.d
+install -m 0644 "$REPO_ROOT/userspace/udev/"*.rules /etc/udev/rules.d/ 2>/dev/null || true
+if [ -f "$REPO_ROOT/userspace/sudoers/v60-sensor-dock" ]; then
+    install -m 0440 "$REPO_ROOT/userspace/sudoers/v60-sensor-dock" /etc/sudoers.d/v60-sensor-dock
+fi
