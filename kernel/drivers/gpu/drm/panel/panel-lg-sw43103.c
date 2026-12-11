@@ -197,6 +197,11 @@ static int sw43103_backlight_update_status(struct backlight_device *bl)
 	u8 payload[2] = { brightness >> 8, brightness & 0xff };
 	int ret;
 
+	if (backlight_is_blank(bl) ||
+	    
+	    bl->props.state & (BL_CORE_SUSPENDED | BL_CORE_FBBLANK))
+		return 0;
+
 	ret = mipi_dsi_dcs_write(dsi, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
 				 payload, sizeof(payload));
 	return ret < 0 ? ret : 0;
@@ -210,7 +215,7 @@ static int sw43103_backlight_init(struct sw43103_panel *ctx)
 {
 	struct device *dev = &ctx->link->dev;
 	const struct backlight_properties props = {
-		.type = BACKLIGHT_PLATFORM,
+		.type = BACKLIGHT_RAW,
 		.brightness = 1200,
 		.max_brightness = 2047,
 	};

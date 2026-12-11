@@ -163,6 +163,7 @@ if [ -d /usr/share/qcom/sensors ]; then
     fi
 fi
 
+sudo -u "$TARGET_USER" kwriteconfig6 --file kwinrc --group Wayland --key AutoRotate false 2>/dev/null || true
 echo "=== Recargando daemons ==="
 systemctl daemon-reload
 udevadm control --reload-rules && udevadm trigger --subsystem-match=misc && udevadm trigger || true
