@@ -1315,6 +1315,31 @@ index a923abd6f..66f4913f4 100644
  	/* Initialise charger state */
  	schedule_delayed_work(&chip->status_change_work, 0);
  
+diff --git a/drivers/thermal/qcom/qcom-spmi-adc-tm5.c b/drivers/thermal/qcom/qcom-spmi-adc-tm5.c
+index d7f2e6ca9..89f4d3854 100644
+--- a/drivers/thermal/qcom/qcom-spmi-adc-tm5.c
++++ b/drivers/thermal/qcom/qcom-spmi-adc-tm5.c
+@@ -360,19 +360,11 @@ static irqreturn_t adc_tm5_gen2_isr(int irq, void *data)
+ static int adc_tm5_get_temp(struct thermal_zone_device *tz, int *temp)
+ {
+ 	struct adc_tm5_channel *channel = thermal_zone_device_priv(tz);
+-	int ret;
+ 
+ 	if (!channel || !channel->iio)
+ 		return -EINVAL;
+ 
+-	ret = iio_read_channel_processed(channel->iio, temp);
+-	if (ret < 0)
+-		return ret;
+-
+-	if (ret != IIO_VAL_INT)
+-		return -EINVAL;
+-
+-	return 0;
++	return iio_read_channel_processed(channel->iio, temp);
+ }
+ 
+ static int adc_tm5_disable_channel(struct adc_tm5_channel *channel)
 diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
 index a41b56dbf..e04be0b6f 100644
 --- a/drivers/ufs/core/ufshcd.c
