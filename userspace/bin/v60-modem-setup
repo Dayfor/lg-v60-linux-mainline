@@ -8,18 +8,20 @@ fi
 
 NODE=""
 count=0
-while [ -z "$NODE" ] && [ "$count" -lt 35 ]; do
-    if command -v qrtr-lookup >/dev/null 2>&1; then
+if command -v qrtr-lookup >/dev/null 2>&1; then
+    while [ -z "$NODE" ] && [ "$count" -lt 15 ]; do
         CAND=$(qrtr-lookup 2>/dev/null | awk '$1==11 {print $4; exit}')
-        [ -n "$CAND" ] && NODE="$CAND"
-    fi
-    if [ -z "$NODE" ] && timeout 3 qmicli --silent -d qrtr://3 --uim-noop >/dev/null 2>&1; then
-        NODE="3"
-    fi
-    [ -n "$NODE" ] && break
-    sleep 1
-    count=$((count + 1))
-done
+        if [ -n "$CAND" ]; then
+            NODE="$CAND"
+            break
+        fi
+        sleep 1
+        count=$((count + 1))
+    done
+fi
+if [ -z "$NODE" ] && timeout 3 qmicli --silent -d qrtr://3 --uim-noop >/dev/null 2>&1; then
+    NODE="3"
+fi
 
 if [ -z "$NODE" ]; then
     echo "W: No QRTR UIM service available after ${count}s, not blocking ModemManager."

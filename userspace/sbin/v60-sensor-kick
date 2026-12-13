@@ -1,13 +1,14 @@
 #!/bin/sh
-for i in $(seq 1 6); do
-    sleep 5
+sleep 2
+for i in 1 2 3 4; do
     has_accel=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null || true)
-    orient=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy AccelerometerOrientation 2>/dev/null || true)
-    if [ "$has_accel" = "b true" ] && [ "$orient" != 's "undefined"' ] && [ -n "$orient" ]; then
+    if [ "$has_accel" = "b true" ]; then
         exit 0
     fi
+    [ "$i" -eq 4 ] && break
     systemctl restart hexagonrpcd.service 2>/dev/null || true
     sleep 2
     systemctl restart iio-sensor-proxy.service 2>/dev/null || true
+    sleep 3
 done
 exit 0
