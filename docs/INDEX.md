@@ -4,10 +4,10 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ---
 
-## 1. Carga, batería USB-PD y Fuel Gauge (`PM8150B`)
-- **Parches del kernel (`drivers/power/supply/qcom_pm8150b_charger.c`, `qcom_fg.c`):**
-  - Repo: `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`, `kernel/dts/sm8250-lge-timelm.dts`
-  - Qué resuelve: rango continuo `5V–12V` (`0x0c`), modo `SW_OVERRIDE_HC_MODE` (`CMD_ICL_OVERRIDE = 0`) para superar 500 mA, lectura de contratos `tcpm-source-psy-*` (`USB-PD`), limpieza de reintentos APSD, exposición de `CHARGE_FULL`/`CHARGE_NOW`/`ENERGY_FULL_DESIGN` para `upower`.
+## 1. Carga, batería USB-PD, carga inalámbrica Qi y Fuel Gauge (`PM8150B` / `IDT P9222`)
+- **Parches del kernel (`drivers/power/supply/qcom_pm8150b_charger.c`, `qcom_fg.c`, `idtp9222_charger.c`):**
+  - Repo: `kernel/drivers/power/supply/idtp9222_charger.c`, `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`, `kernel/dts/sm8250-lge-timelm.dts`
+  - Qué resuelve: rango continuo `5V–12V` (`0x0c`), modo `SW_OVERRIDE_HC_MODE` (`CMD_ICL_OVERRIDE = 0`) para superar 500 mA, lectura de contratos `tcpm-source-psy-*` (`USB-PD`), desbloqueo `DCIN` (`0x440`), receptor inalámbrico Qi `IDT P9222` en `&i2c4` (`power_supply/wireless`), exposición de `CHARGE_FULL`/`CHARGE_NOW`/`ENERGY_FULL_DESIGN` para `upower` y switches Hall Dual Screen (`SW_LID`, `SW_TABLET_MODE`, `SW_DOCK`).
 - **Protección térmica de carga y rendimiento en userspace:**
   - Repo: `userspace/bin/v60-thermal-manager.sh` → Sistema: `/usr/local/bin/v60-thermal-manager.sh`
   - Respeta la negociación USB-C TCPM (sin forzar 2.2 A hacia arriba) y solo limita corriente por temperatura alta de batería (`>= 38°C` / `>= 41°C`).

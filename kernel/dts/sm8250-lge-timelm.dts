@@ -182,6 +182,42 @@
 		};
 	};
 
+	gpio-keys-cover {
+		compatible = "gpio-keys";
+		label = "LG V60 Cover Switches";
+		pinctrl-names = "default";
+		pinctrl-0 = <&ds3_smart_cover_default
+			     &ds3_cover_back_default
+			     &ds3_cover_attach_default>;
+
+		switch-smart-cover {
+			label = "Dual Screen Smart Cover";
+			gpios = <&tlmm 126 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+			debounce-interval = <15>;
+			wakeup-source;
+		};
+
+		switch-cover-back {
+			label = "Dual Screen Folded Back";
+			gpios = <&tlmm 134 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_TABLET_MODE>;
+			debounce-interval = <15>;
+			wakeup-source;
+		};
+
+		switch-cover-attach {
+			label = "Dual Screen Cover Attach";
+			gpios = <&tlmm 121 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_DOCK>;
+			debounce-interval = <200>;
+			wakeup-source;
+		};
+	};
+
 	battery: battery {
 		compatible = "simple-battery";
 		charge-full-design-microamp-hours = <5000000>;
@@ -968,6 +1004,46 @@
 		drive-strength = <2>;
 		bias-disable;
 	};
+
+	wlc_idtfault_default: wlc-idtfault-default-state {
+		pins = "gpio83";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	wlc_detached_default: wlc-detached-default-state {
+		pins = "gpio11";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	ds3_smart_cover_default: ds3-smart-cover-default-state {
+		pins = "gpio126";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	ds3_cover_back_default: ds3-cover-back-default-state {
+		pins = "gpio134";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	ds3_cover_attach_default: ds3-cover-attach-default-state {
+		pins = "gpio121";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
 };
 
 /* Adreno 650 GPU + GMU + ZAP Shader */
@@ -1262,6 +1338,26 @@
 		interrupts-extended = <&tlmm 111 IRQ_TYPE_EDGE_RISING>;
 		enable-gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
 		firmware-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&i2c4 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	wireless-charger@61 {
+		compatible = "idt,p9222-charger";
+		reg = <0x61>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&wlc_idtfault_default &wlc_detached_default>;
+		fault-gpios = <&tlmm 83 GPIO_ACTIVE_LOW>;
+		detached-gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
+		disable-gpios = <&pm8150b_gpios 2 GPIO_ACTIVE_HIGH>;
+		idt,fod-epp = [ 79 05 ];
+		idt,bpp-current-ua = <750000>;
+		idt,epp-current-ua = <800000>;
+		idt,bpp-voltage-uv = <6000000>;
+		idt,epp-voltage-uv = <9000000>;
 	};
 };
 

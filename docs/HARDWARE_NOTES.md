@@ -12,6 +12,7 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 - Al desconectar el cable, se debe restablecer el límite seguro de `500 mA` para evitar caídas instantáneas de VBUS al reconectar.
 - `qcom_pm8150b_charger.c` se suscribe a las notificaciones `tcpm-source-psy-*` para aplicar los contratos USB-PD (`5V` hasta `2.0 A`, `9V` hasta `2.5 A`) y no mapear `INHIBIT_CHARGE` como `Full`.
 - `qcom_fg.c` expone `CHARGE_FULL`, `CHARGE_NOW` y `ENERGY_FULL_DESIGN` para que `upower` calcule consumo real en vatios y tiempo restante.
+- **`DCIN` y carga inalámbrica Qi (`IDT P9222` en `&i2c4` `@0x61`)**: `qcom_pm8150b_charger.c` desactiva `DCIN_SUSPEND_BIT` en `DCIN_CMD_IL` (`0x440`) al inicializar, y el controlador mainline [`idtp9222_charger.c`](../kernel/drivers/power/supply/idtp9222_charger.c) expone `/sys/class/power_supply/wireless` usando `detached-gpios` (`tlmm 11`), `fault-gpios` (`tlmm 83`), `disable-gpios` (`pm8150b_gpios 2`) y sondeo I2C de un solo intento cuando está en base para evitar errores cuando está fuera del cargador.
 - **`v60-thermal-manager.sh`**: nunca debe forzar `2200000` (2.2 A) hacia arriba en `pm8150b-charger/current_max` sobre cargadores estándar, ya que provoca caídas de VBUS y reconexiones cíclicas con TCPM; debe respetar la negociación activa y solo reducir `current_max` si la batería alcanza `>= 38°C` (`1.5 A`) o `>= 41°C` (`0.9 A`).
 
 ## 3. Estabilidad Wi-Fi (`ath11k`), Módem PCIe (`SDX55M`) y GPU/Batería
@@ -38,3 +39,7 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 - `initramfs` arranca buscando primero `LABEL=mobian_root` y `/dev/sda28` (UFS interno).
 - `/etc/fstab` en el sistema debe apuntar por `UUID` a `/dev/sda28` (nunca dejar `LABEL=nuraos` de la microSD) para poder extraer o formatear la microSD libremente.
 - No forzar `write through` en `/sys/block/sda/queue/write_cache` (`60-ufs-writethrough.rules` eliminada): el modo `write back` nativo junto con `sysctl.d/99-v60-flush.conf` (`swappiness = 40`, `vfs_cache_pressure = 50`, `dirty_writeback_centisecs = 500`) evita tirones y sobrecarga de I/O.
+
+## 7. Switches Hall (Dual Screen) y Cámaras
+- **Switches Hall / Dual Screen (`gpio-keys-cover`)**: declarados en `sm8250-lge-timelm.dts` con entradas `EV_SW` estándar (`SW_LID` GPIO 126, `SW_TABLET_MODE` GPIO 134, `SW_DOCK` GPIO 121) y pull-ups internos (`1` = reposo abierto/desacoplado).
+- **Cámara gran angular trasera (`s5k3m5`)**: operativa sobre `&cci0_i2c1` (`@0x10`) + `camss` (`4200x3120` @ 30.2 fps verificados con `libcamera` / `cam -c 1 --capture=2` en Adreno `FD650`).
