@@ -44,7 +44,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/`
   - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
 - **Perfil ALSA UCM2:**
-  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf}` → `/usr/share/alsa/ucm2/LG/timelm/`
+  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/`
   - Repo (symlink): `userspace/alsa-ucm2/conf.d/sm8250/LG V60 ThinQ.conf` → `/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf`
 - **Conmutador de jack 3.5 mm:**
   - Repo: `userspace/bin/v60-jack-switch` → `/usr/local/bin/`
@@ -77,10 +77,12 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/input/misc/{dw7800-haptics.c,qcom-spmi-haptics.c}`
   - Repo: `userspace/modules-load.d/haptics.conf`, `userspace/udev/72-v60-haptics.rules`
 
-## 7. Cámaras y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
-- **Sensores V4L2 CCI y Device Tree:**
-  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5k3m5.c` ya en mainline)
-  - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0`, `&cci0_i2c1`, `&cci1_i2c0`, `vreg_l1c_1p8`)
+## 7. Cámaras, VCM autofoco, Flash y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
+- **Sensores V4L2 CCI, actuadores VCM y parche CSIPHY/Flash:**
+  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5k3m5.c`, `lc898217xc.c`, `dw9807-vcm.c` en mainline; `lc898217xc.c` ampliado en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch` con `onnn,lc898219xi` y `camss-csiphy.c` con soporte `300 MHz` timer para C-PHY)
+  - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0` `s5kgw1` + `vcm_rear_main` `lc898219xi`, `&cci0_i2c1` `s5k3m5`, `&cci1_i2c0` `s5k3j1` + `vcm_front` `dw9800`/`dw9807-vcm`, `&pm8150l_flash` `led_flash_0`, `vreg_l1c_1p8`, `vreg_cam_rear_n_afvdd`)
+- **Perfiles de calibración `libcamera` SoftISP (`BlackLevel` / AWB / AGC):**
+  - Repo: `userspace/libcamera/ipa/simple/{s5kgw1.yaml,s5k3m5.yaml,s5k3j1.yaml}` → `/usr/share/libcamera/ipa/simple/`
 
 ## 8. Almacenamiento UFS, Initramfs y Arranque
 - **Ajustes I/O y memoria balanceados:**
@@ -110,7 +112,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 - **Monitor V60 (`telemetry`):**
   - Repo: `userspace/bin/v60-telemetry.py`, `userspace/applications/system/v60-telemetry.desktop`
 - **Navegación V60 y barra Android 4 botones (`nav`):**
-  - Repo: `userspace/bin/{v60-nav-config.py,v60-nav-back,v60-nav-backd.py}`, `userspace/systemd/user/v60-nav-back.service`, `userspace/systemd/system/ydotoold.service`, `userspace/plasma/mobileshell/{NavigationPanel.qml,Panel.qml,AppLaunch.qml}`, `userspace/applications/system/v60-nav-config.desktop`
+  - Repo: `userspace/bin/{v60-nav-config.py,v60-nav-back,v60-nav-backd.py}`, `userspace/systemd/user/v60-nav-back.service`, `userspace/systemd/system/ydotoold.service`, `userspace/plasma/mobileshell/{Constants.qml,NavigationPanel.qml,Panel.qml,AppLaunch.qml}`, `userspace/applications/system/v60-nav-config.desktop`
 - **Gestor de Apps V60 y Compactador de Ventanas (`app-manager`):**
   - Repo: `userspace/bin/{v60-app-manager.py,v60-phoc-ctl,v60-phoc-exec,v60-phoc-fitd.py}`, `userspace/systemd/user/v60-phoc-fit.service`, `userspace/applications/system/v60-app-manager.desktop`
 - **Modo Ratón V60 (`mouse`):**
