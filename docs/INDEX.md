@@ -10,7 +10,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Qué resuelve: rango continuo `5V–12V` (`0x0c`), modo `SW_OVERRIDE_HC_MODE` (`CMD_ICL_OVERRIDE = 0`) para superar 500 mA, lectura de contratos `tcpm-source-psy-*` (`USB-PD`), desbloqueo `DCIN` (`0x440`), receptor inalámbrico Qi `IDT P9222` en `&i2c4` (`power_supply/wireless`), exposición de `CHARGE_FULL`/`CHARGE_NOW`/`ENERGY_FULL_DESIGN` para `upower` y switches Hall Dual Screen (`SW_LID`, `SW_TABLET_MODE`, `SW_DOCK`).
 - **Protección térmica de carga y rendimiento en userspace:**
   - Repo: `userspace/bin/v60-thermal-manager.sh` → Sistema: `/usr/local/bin/v60-thermal-manager.sh`
-  - Respeta la negociación USB-C TCPM (sin forzar 2.2 A hacia arriba) y solo limita corriente por temperatura alta de batería (`>= 38°C` / `>= 41°C`).
+  - Respeta la negociación USB-C TCPM (sin forzar 2.2 A hacia arriba), limita la corriente de carga por temperatura de batería (`>= 38°C / >= 41°C / >= 45°C`) y aplica escalado térmico de CPU para `SOC`, batería y `skin-thermal`.
 - **Notas y diagnóstico histórico:**
   - `docs/HARDWARE_NOTES.md` (sección 2)
   - `docs/diagnostics/diagnostico_carga.txt`
