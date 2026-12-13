@@ -173,6 +173,10 @@ if [ -d "$US/libcamera/ipa/simple" ]; then
     install -d -m 0755 /usr/share/libcamera/ipa/simple
     install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
 fi
+if [ -d "$US/wireplumber/wireplumber.conf.d" ]; then
+    install -d -m 0755 /etc/wireplumber/wireplumber.conf.d
+    install -m 0644 "$US/wireplumber/wireplumber.conf.d/"*.conf /etc/wireplumber/wireplumber.conf.d/
+fi
 
 echo "=== 7. Instalando Quick Settings de hardware (rotación y escala) ==="
 install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui

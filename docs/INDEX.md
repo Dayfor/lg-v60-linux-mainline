@@ -41,7 +41,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 4. Audio, Altavoces estéreo (`TFA987x`), Quad DAC (`ES9218P`) y Jack 3.5 mm
 - **Drivers y parches ASoC:**
-  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/`
+  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` para evitar `-EPERM` en `alsamixer`/`spa.alsa` y calibración `ESS_0103`)
   - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
 - **Perfil ALSA UCM2:**
   - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/`
@@ -65,10 +65,11 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/systemd/user/v60-autorotate.service` → `~/.config/systemd/user/`
   - Repo: `userspace/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml` → `/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/`
 
-## 6. Wi-Fi (`ath11k`), Bluetooth (`QCA6390`), USB y Módem 5G (`SDX55M`)
-- **Wi-Fi / Bluetooth / PCIe / USB:**
+## 6. Wi-Fi (`ath11k`), Bluetooth (`QCA6390`), NFC (`NXP NCI`), USB y Módem 5G (`SDX55M`)
+- **Wi-Fi / Bluetooth / NFC / PCIe / USB:**
   - Repo: `userspace/networkmanager/10-v60-usb.conf`, `80-v60-wifi-powersave.conf` (`wifi.powersave = 2`) → `/etc/NetworkManager/conf.d/`
   - Repo: `userspace/udev/{60-v60-pcie-pm.rules,60-v60-bt-stability.rules,99-qca6390-bt-nosuspend.rules}` → `/etc/udev/rules.d/`
+  - NFC (`nfc0`): `kernel/dts/sm8250-lge-timelm.dts` (`&i2c1` `nfc@28` `nxp,nxp-nci-i2c`, módulos `nfc`/`nci`/`nxp_nci`).
 - **Módem 5G (`SDX55M`):**
   - Parches `mhi/host/sahara.c` y DTS en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
   - Repo: `userspace/bin/v60-modem-setup`, `userspace/systemd/system/qcom-modem-setup.service.d/override.conf`
@@ -81,8 +82,9 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 - **Sensores V4L2 CCI, actuadores VCM, OIS y parches CSIPHY/Flash:**
   - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5kgw1.c` incluye OIS hardware `lc898124ep3` `@0x3e` y 3 modos a 30 fps base; `s5k3m5.c`, `lc898217xc.c` ampliado con `onnn,lc898219xi`, `dw9807-vcm.c` con fix `pm_runtime`/`dw9800` y `camss-csiphy.c` con timer `300 MHz` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`)
   - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0` `s5kgw1` + `vcm_rear_main` `lc898219xi` + `vmvdd`/`vaf`, `&cci0_i2c1` `s5k3m5`, `&cci1_i2c0` `s5k3j1` + `vcm_front` `dw9800`/`dw9807-vcm`, `&pm8150l_flash` `led_flash_0`, `vreg_l1c_1p8`, `vreg_cam_rear_n_afvdd`, `vreg_cam_rear_n_mvdd`)
-- **Perfiles de calibración `libcamera` SoftISP (`BlackLevel` / AWB / CCM / AGC):**
+- **Perfiles de calibración `libcamera` SoftISP y WirePlumber:**
   - Repo: `userspace/libcamera/ipa/simple/{s5kgw1.yaml,s5k3m5.yaml,s5k3j1.yaml}` → `/usr/share/libcamera/ipa/simple/` (incluye `BlackLevel: 4096` y matrices 3x3 CCM multi-CCT de fábrica).
+  - Repo: `userspace/wireplumber/wireplumber.conf.d/51-v60-cameras.conf` → `/etc/wireplumber/wireplumber.conf.d/` (oculta nodos V4L2 crudos `platform-ac6a000.camss` preservando Venus y nombra/prioriza las 3 cámaras `libcamera`).
 
 ## 8. Almacenamiento UFS, Initramfs y Arranque
 - **Ajustes I/O y memoria balanceados:**
