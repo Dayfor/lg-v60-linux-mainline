@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..ec021c63b 100644
+index cebbb2da2..e9db2a733 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -695,7 +695,7 @@ index cebbb2da2..ec021c63b 100644
 +		lens-focus = <&vcm_front>;
 +
 +		orientation = <0>;
-+		rotation = <270>;
++		rotation = <90>;
 +
 +		port {
 +			s5k3j1_out: endpoint {

@@ -33,9 +33,9 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 | Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V, `DCIN` habilitado) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
 | Carga inalámbrica Qi (`IDT P9222`) | `idtp9222_charger.c` (`&i2c4` `@0x61`, BPP/EPP + FOD, GPIOs `11`/`83`/`pm8150b_2`) | Soportado en kernel/DTS (`power_supply/wireless`) |
 | Switches Hall / Funda Dual Screen | `gpio-keys-cover` (`SW_LID` GPIO 126, `SW_TABLET_MODE` GPIO 134, `SW_DOCK` GPIO 121) | Soportado en DTS |
-| Cámara trasera gran angular (`s5k3m5`) | `samsung,s5k3m5` en `&cci0_i2c1` + `camss` + `libcamera` SoftISP (`FD650` + `s5k3m5.yaml`) | Funcional (`4200x3120` @ 30.0 fps con `cam`) |
-| Cámara trasera principal 64/16 MP (`s5kgw1`) | `s5kgw1.c` (`@0x3d`, C-PHY 3 tríos `1.248 Gbps`, 16 MP binned, ganancia 1/32x) + VCM `lc898219xi` (`@0x72`) + Flash V4L2 (`led_flash_0`) + `s5kgw1.yaml` | Funcional (`4616x3468` @ 30.0 fps con `cam` + AF/Flash en DTS) |
-| Cámara frontal 10 MP (`s5k3j1`) | `s5k3j1.c` (`@0x2d`, D-PHY 4 carriles `905.6 Mbps`, ganancia 1/32x) + VCM `dw9800` (`dw9807-vcm` `@0x0c`) + `s5k3j1.yaml` | Funcional (`3640x2736` @ 29.9 fps con `cam` + AF en DTS) |
+| Cámara trasera gran angular (`s5k3m5`) | `samsung,s5k3m5` en `&cci0_i2c1` + `camss` + `libcamera` SoftISP (`FD650` + `s5k3m5.yaml` con CCM fábrica) | Funcional (`4200x3120` @ 30 fps con `cam` + matriz color 3x3) |
+| Cámara trasera principal 64/16 MP (`s5kgw1`) | `s5kgw1.c` (`@0x3d`, C-PHY 3 tríos `1.248 Gbps`, 4 modos: `4624x3468@30`, `4624x2600@60`, `2320x1304@120`, `1920x1080@240`, ganancia 1/32x) + VCM `lc898219xi` + Flash V4L2 + `s5kgw1.yaml` (CCM) | Funcional (4 modos Bayer + AF/Flash en DTS + CCM) |
+| Cámara frontal 10 MP (`s5k3j1`) | `s5k3j1.c` (`@0x2d`, D-PHY 4 carriles `905.6 Mbps`, modos `3648x2736@30` y `3648x2052@30`, `rotation = <90>`) + VCM `dw9800` + `s5k3j1.yaml` (CCM) | Funcional (orientación correcta + 2 modos + AF + CCM) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` mic) | Altavoces, audio DisplayPort y perfiles Quad DAC/mic listos |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |

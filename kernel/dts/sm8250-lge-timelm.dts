@@ -1589,7 +1589,7 @@
 		lens-focus = <&vcm_front>;
 
 		orientation = <0>;
-		rotation = <270>;
+		rotation = <90>;
 
 		port {
 			s5k3j1_out: endpoint {
