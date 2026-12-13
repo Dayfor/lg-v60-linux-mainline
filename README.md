@@ -30,7 +30,10 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
 | Pantalla táctil (`sw42902`) y Stylus Wacom AES | `lg-sw42902.c` (`BTN_TOOL_PEN`, presión 4096, inclinación) | Funcional (táctil + lápiz AES) |
 | Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` (`wifi.powersave = 2`, `iw power_save off`, PCIe `on`) | Funcional y estable |
-| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
+| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V, `DCIN` habilitado) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
+| Carga inalámbrica Qi (`IDT P9222`) | `idtp9222_charger.c` (`&i2c4` `@0x61`, BPP/EPP + FOD, GPIOs `11`/`83`/`pm8150b_2`) | Soportado en kernel/DTS (`power_supply/wireless`) |
+| Switches Hall / Funda Dual Screen | `gpio-keys-cover` (`SW_LID` GPIO 126, `SW_TABLET_MODE` GPIO 134, `SW_DOCK` GPIO 121) | Soportado en DTS |
+| Cámara trasera gran angular (`s5k3m5`) | `samsung,s5k3m5` en `&cci0_i2c1` + `camss` + `libcamera` SoftISP (`FD650`) | Funcional (`4200x3120` @ 30.2 fps con `cam`) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` mic) | Altavoces, audio DisplayPort y perfiles Quad DAC/mic listos |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |

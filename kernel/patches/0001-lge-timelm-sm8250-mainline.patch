@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..f871334cb 100644
+index cebbb2da2..9e6311e07 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -42,7 +42,49 @@ index cebbb2da2..f871334cb 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/leds/common.h>
  #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
-@@ -188,6 +188,29 @@ battery: battery {
+@@ -182,12 +182,71 @@ key-assistant {
+ 		};
+ 	};
+ 
++	gpio-keys-cover {
++		compatible = "gpio-keys";
++		label = "LG V60 Cover Switches";
++		pinctrl-names = "default";
++		pinctrl-0 = <&ds3_smart_cover_default
++			     &ds3_cover_back_default
++			     &ds3_cover_attach_default>;
++
++		switch-smart-cover {
++			label = "Dual Screen Smart Cover";
++			gpios = <&tlmm 126 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_LID>;
++			debounce-interval = <15>;
++			wakeup-source;
++		};
++
++		switch-cover-back {
++			label = "Dual Screen Folded Back";
++			gpios = <&tlmm 134 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_TABLET_MODE>;
++			debounce-interval = <15>;
++			wakeup-source;
++		};
++
++		switch-cover-attach {
++			label = "Dual Screen Cover Attach";
++			gpios = <&tlmm 121 GPIO_ACTIVE_LOW>;
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_DOCK>;
++			debounce-interval = <200>;
++			wakeup-source;
++		};
++	};
++
+ 	battery: battery {
+ 		compatible = "simple-battery";
+ 		charge-full-design-microamp-hours = <5000000>;
  		energy-full-design-microwatt-hours = <19350000>;
  		voltage-min-design-microvolt = <3400000>;
  		voltage-max-design-microvolt = <4450000>;
@@ -72,7 +114,7 @@ index cebbb2da2..f871334cb 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +314,68 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +350,68 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -141,7 +183,7 @@ index cebbb2da2..f871334cb 100644
  };
  
  &apps_rsc {
-@@ -537,8 +622,7 @@ &ufs_mem_phy {
+@@ -537,8 +658,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -151,7 +193,7 @@ index cebbb2da2..f871334cb 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +770,19 @@ data-pins {
+@@ -686,19 +806,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -174,8 +216,50 @@ index cebbb2da2..f871334cb 100644
  			bias-pull-up;
  		};
  	};
-@@ -886,15 +970,13 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
+@@ -884,17 +1004,55 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
+ 		drive-strength = <2>;
+ 		bias-disable;
  	};
++
++	wlc_idtfault_default: wlc-idtfault-default-state {
++		pins = "gpio83";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	wlc_detached_default: wlc-detached-default-state {
++		pins = "gpio11";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	ds3_smart_cover_default: ds3-smart-cover-default-state {
++		pins = "gpio126";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	ds3_cover_back_default: ds3-cover-back-default-state {
++		pins = "gpio134";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	ds3_cover_attach_default: ds3-cover-attach-default-state {
++		pins = "gpio121";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
  };
  
 -/* Adreno 650 GPU + GMU + ZAP Shader + DDR/LLCC Interconnects */
@@ -191,7 +275,7 @@ index cebbb2da2..f871334cb 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +984,61 @@ &gpu_zap_shader {
+@@ -902,53 +1060,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -275,7 +359,7 @@ index cebbb2da2..f871334cb 100644
  	};
  };
  
-@@ -1029,6 +1119,7 @@ touchscreen@28 {
+@@ -1029,6 +1195,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -283,7 +367,7 @@ index cebbb2da2..f871334cb 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1145,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1221,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -379,7 +463,34 @@ index cebbb2da2..f871334cb 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1096,6 +1276,9 @@ &intc {
+@@ -1085,6 +1341,26 @@ nfc@28 {
+ 	};
+ };
+ 
++&i2c4 {
++	clock-frequency = <400000>;
++	status = "okay";
++
++	wireless-charger@61 {
++		compatible = "idt,p9222-charger";
++		reg = <0x61>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&wlc_idtfault_default &wlc_detached_default>;
++		fault-gpios = <&tlmm 83 GPIO_ACTIVE_LOW>;
++		detached-gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
++		disable-gpios = <&pm8150b_gpios 2 GPIO_ACTIVE_HIGH>;
++		idt,fod-epp = [ 79 05 ];
++		idt,bpp-current-ua = <750000>;
++		idt,epp-current-ua = <800000>;
++		idt,bpp-voltage-uv = <6000000>;
++		idt,epp-voltage-uv = <9000000>;
++	};
++};
++
+ &intc {
+ 	/*
+ 	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
+@@ -1096,6 +1372,9 @@ &intc {
  };
  
  &pcie2 {
@@ -389,7 +500,7 @@ index cebbb2da2..f871334cb 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1402,6 +1585,14 @@ cpu {
+@@ -1402,6 +1681,14 @@ cpu {
  		};
  	};
  
@@ -551,6 +662,37 @@ index cdcfad2e8..0c9059757 100644
  }
  
  static int qmp_combo_usb_power_off(struct phy *phy)
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index 46ecc1e2e..df6cabaeb 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1212,4 +1212,14 @@ config BATTERY_QCOM_FG
+ 	  adds support for battery fuel gauging and state of charge of
+ 	  battery connected to the fuel gauge.
+ 
++config CHARGER_IDTP9222
++	tristate "IDT P9222 Qi wireless power receiver driver"
++	depends on I2C && GPIOLIB
++	help
++	  Say Y or M here to enable support for the IDT P9222 Qi wireless
++	  power receiver IC used on devices such as the LG V60 ThinQ.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called idtp9222_charger.
++
+ endif # POWER_SUPPLY
+diff --git a/drivers/power/supply/Makefile b/drivers/power/supply/Makefile
+index d3be3a0ac..8e1f5643f 100644
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -132,6 +132,7 @@ obj-$(CONFIG_BATTERY_CHARGER_SURFACE_RT) += surface-rt-ec.o
+ obj-$(CONFIG_BATTERY_UG3105)	+= ug3105_battery.o
+ obj-$(CONFIG_CHARGER_QCOM_SMB2)	+= qcom_smbx.o
+ obj-$(CONFIG_CHARGER_QCOM_SMB5)	+= qcom_pm8150b_charger.o
++obj-$(CONFIG_CHARGER_IDTP9222)	+= idtp9222_charger.o
+ obj-$(CONFIG_FUEL_GAUGE_MM8013)	+= mm8013.o
+ obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
+ obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
 diff --git a/drivers/power/supply/qcom_fg.c b/drivers/power/supply/qcom_fg.c
 index 73278ca5a..ab51e5358 100644
 --- a/drivers/power/supply/qcom_fg.c
@@ -794,7 +936,7 @@ index 73278ca5a..ab51e5358 100644
  
  	return;
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index a923abd6f..66f4913f4 100644
+index a923abd6f..b4e4b7801 100644
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -145,6 +145,8 @@
@@ -1203,8 +1345,11 @@ index a923abd6f..66f4913f4 100644
  		     BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
  	.properties = smb5_properties,
  	.num_properties = ARRAY_SIZE(smb5_properties),
-@@ -728,32 +928,12 @@ static const struct smb5_register smb5_init_seq[] = {
+@@ -726,34 +926,15 @@ static const struct power_supply_desc smb5_psy_desc = {
+ /* Init sequence derived from vendor downstream driver */
+ static const struct smb5_register smb5_init_seq[] = {
  	{ .addr = USBIN_CMD_IL, .mask = USBIN_SUSPEND_BIT, .val = 0 },
++	{ .addr = DCIN_CMD_IL, .mask = DCIN_SUSPEND_BIT, .val = 0 },
  	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 0 },
  	/*
 -	 * By default configure us as an upstream facing port
@@ -1238,7 +1383,7 @@ index a923abd6f..66f4913f4 100644
  	/* Configure VBUS for software control */
  	{ .addr = OTG_CFG, .mask = OTG_EN_SRC_CFG_BIT, .val = 0 },
  	/*
-@@ -763,24 +943,33 @@ static const struct smb5_register smb5_init_seq[] = {
+@@ -763,24 +944,33 @@ static const struct smb5_register smb5_init_seq[] = {
  	{ .addr = CHARGE_RCHG_SOC_THRESHOLD_CFG_REG,
  	  .mask = CHARGE_RCHG_SOC_THRESHOLD_CFG_MASK,
  	  .val = 98 },
@@ -1278,7 +1423,7 @@ index a923abd6f..66f4913f4 100644
  	/* Disable watchdog */
  	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
  	{ .addr = WD_CFG,
-@@ -788,15 +977,13 @@ static const struct smb5_register smb5_init_seq[] = {
+@@ -788,15 +978,13 @@ static const struct smb5_register smb5_init_seq[] = {
  		  BARK_WDOG_INT_EN_BIT,
  	  .val = 0 },
  	/*
@@ -1296,7 +1441,7 @@ index a923abd6f..66f4913f4 100644
  };
  
  static int smb5_init_hw(struct smb5_chip *chip)
-@@ -937,6 +1124,18 @@ static int smb5_probe(struct platform_device *pdev)
+@@ -937,6 +1125,18 @@ static int smb5_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, chip);
  
