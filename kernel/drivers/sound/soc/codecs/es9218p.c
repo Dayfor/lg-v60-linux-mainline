@@ -49,11 +49,12 @@
 #define SHORT_FILTER 0
 #define SHARP_FILTER 1
 #endif
+static int es9218_harmonic_comp_info(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_info *uinfo);
 #ifndef SOC_SINGLE_MULTI_EXT
 #define SOC_SINGLE_MULTI_EXT(xname, xreg, xshift, xmax, xinvert, xcount, xhandler_get, xhandler_put) \
 {	.iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = xname, \
-	.info = snd_soc_info_volsw, .get = xhandler_get, .put = xhandler_put, \
-	.private_value = SOC_SINGLE_VALUE(xreg, xshift, xmax, xinvert, 0, 0) }
+	.info = es9218_harmonic_comp_info, .get = xhandler_get, .put = xhandler_put }
 #endif
 
 //#include    "../../../../../../kernel/msm-4.14/include/soc/qcom/lge/board_lge.h"
@@ -396,12 +397,12 @@ static u8  advance_harmonic_comp_right[4] = {0xa0, 0x00, 0xa0, 0x00};//ESS_0103
 static u8  aux_harmonic_comp_left[4] = {0x96, 0x00, 0x0a, 0x00}; //ESS_0103
 static u8  aux_harmonic_comp_right[4] = {0x9b, 0x00, 0x0a, 0x00}; //ESS_0103
 #else
-static u8  normal_harmonic_comp_left[4] = {0x78, 0x00, 0x9a, 0xfc};
-static u8  normal_harmonic_comp_right[4] = {0x1e, 0x00, 0x12, 0xfd};
-static u8  advance_harmonic_comp_left[4] = {0x30, 0x02, 0x3c, 0x00};
-static u8  advance_harmonic_comp_right[4] = {0xd6, 0x01, 0x3c, 0x00};
-static u8  aux_harmonic_comp_left[4] = {0x72, 0x01, 0x84, 0xfe};
-static u8  aux_harmonic_comp_right[4] = {0x3b, 0x01, 0x98, 0xfe};
+static u8  normal_harmonic_comp_left[4] = {0x5b, 0xff, 0xd0, 0xfd};
+static u8  normal_harmonic_comp_right[4] = {0x3d, 0xff, 0x07, 0xfe};
+static u8  advance_harmonic_comp_left[4] = {0xaa, 0x00, 0xa0, 0x00};
+static u8  advance_harmonic_comp_right[4] = {0xa0, 0x00, 0xa0, 0x00};
+static u8  aux_harmonic_comp_left[4] = {0x96, 0x00, 0x0a, 0x00};
+static u8  aux_harmonic_comp_right[4] = {0x9b, 0x00, 0x0a, 0x00};
 #endif
 
 enum {
@@ -2981,6 +2982,57 @@ static int es9218_power_state_put(struct snd_kcontrol *kcontrol,
 }
 
 
+static int es9218_harmonic_comp_info(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_info *uinfo)
+{
+    uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+    uinfo->count = 4;
+    uinfo->value.integer.min = 0;
+    uinfo->value.integer.max = 255;
+    return 0;
+}
+
+static int es9218_harmonic_comp_copy_get(struct snd_ctl_elem_value *ucontrol,
+        const u8 *vals)
+{
+    int i;
+
+    for (i = 0; i < 4; i++)
+        ucontrol->value.integer.value[i] = vals[i];
+    return 0;
+}
+
+static int es9218_normal_harmonic_comp_get_left(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, normal_harmonic_comp_left);
+}
+static int es9218_advance_harmonic_comp_get_left(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, advance_harmonic_comp_left);
+}
+static int es9218_aux_harmonic_comp_get_left(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, aux_harmonic_comp_left);
+}
+static int es9218_normal_harmonic_comp_get_right(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, normal_harmonic_comp_right);
+}
+static int es9218_advance_harmonic_comp_get_right(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, advance_harmonic_comp_right);
+}
+static int es9218_aux_harmonic_comp_get_right(struct snd_kcontrol *kcontrol,
+        struct snd_ctl_elem_value *ucontrol)
+{
+    return es9218_harmonic_comp_copy_get(ucontrol, aux_harmonic_comp_right);
+}
+
 static int es9218_normal_harmonic_comp_put_left(struct snd_kcontrol *kcontrol,
         struct snd_ctl_elem_value *ucontrol) {
     int i =0 ;
@@ -3824,7 +3876,7 @@ static int es9218_clk_divider_get(struct snd_kcontrol *kcontrol,
     if (err_check >= 0) {
         reg_val = err_check;
     } else {
-        return -1;
+        return err_check;
     }
 
     reg_val = reg_val >> 5;
@@ -3853,7 +3905,7 @@ static int es9218_clk_divider_put(struct snd_kcontrol *kcontrol,
     if (err_check >= 0) {
         reg_val = err_check;
     } else {
-        return -1;
+        return err_check;
     }
 
     reg_val &= ~(I2S_CLK_DIVID_MASK);
@@ -3946,17 +3998,23 @@ static struct snd_kcontrol_new es9218_digital_ext_snd_controls[] = {
                     es9218_clk_source_get,
                     es9218_clk_source_put),
     SOC_SINGLE_MULTI_EXT("Es9218 NORMAL_HARMONIC LEFT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_normal_harmonic_comp_put_left),
+                    0, 4, es9218_normal_harmonic_comp_get_left,
+                    es9218_normal_harmonic_comp_put_left),
     SOC_SINGLE_MULTI_EXT("Es9218 ADVANCE_HARMONIC LEFT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_advance_harmonic_comp_put_left),
+                    0, 4, es9218_advance_harmonic_comp_get_left,
+                    es9218_advance_harmonic_comp_put_left),
     SOC_SINGLE_MULTI_EXT("ES9218 AUX_HARMONIC LEFT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_aux_harmonic_comp_put_left),
+                    0, 4, es9218_aux_harmonic_comp_get_left,
+                    es9218_aux_harmonic_comp_put_left),
     SOC_SINGLE_MULTI_EXT("Es9218 NORMAL_HARMONIC RIGHT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_normal_harmonic_comp_put_right),
+                    0, 4, es9218_normal_harmonic_comp_get_right,
+                    es9218_normal_harmonic_comp_put_right),
     SOC_SINGLE_MULTI_EXT("Es9218 ADVANCE_HARMONIC RIGHT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_advance_harmonic_comp_put_right),
+                    0, 4, es9218_advance_harmonic_comp_get_right,
+                    es9218_advance_harmonic_comp_put_right),
     SOC_SINGLE_MULTI_EXT("Es9218 AUX_HARMONIC RIGHT", SND_SOC_NOPM, 0, 256,
-                    0, 4, NULL, es9218_aux_harmonic_comp_put_right),
+                    0, 4, es9218_aux_harmonic_comp_get_right,
+                    es9218_aux_harmonic_comp_put_right),
 };
 
 static int es9218_read_reg(struct i2c_client *client, int reg)
