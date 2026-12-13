@@ -180,6 +180,16 @@
 		vin-supply = <&vreg_bob>;
 	};
 
+	vreg_cam_rear_n_mvdd: regulator-cam-rear-n-mvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_cam_rear_n_mvdd";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		gpio = <&pm8150l_gpios 8 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+	};
+
 	vreg_cam_front_avdd: regulator-cam-front-avdd {
 		compatible = "regulator-fixed";
 		regulator-name = "vreg_cam_front_avdd";
@@ -1513,6 +1523,8 @@
 
 		vdda-supply = <&vreg_cam_rear_n_avdd>;
 		vddio-supply = <&vreg_l1c_1p8>;
+		vmvdd-supply = <&vreg_cam_rear_n_mvdd>;
+		vaf-supply = <&vreg_cam_rear_n_afvdd>;
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;

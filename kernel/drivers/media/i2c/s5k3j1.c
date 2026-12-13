@@ -39,10 +39,11 @@
 #define S5K3J1_EXPOSURE_MARGIN		6
 
 #define S5K3J1_REG_AGAIN			CCI_REG16(0x0204)
-#define S5K3J1_AGAIN_MIN			32
-#define S5K3J1_AGAIN_MAX			512
+#define S5K3J1_AGAIN_MIN			1
+#define S5K3J1_AGAIN_MAX			16
 #define S5K3J1_AGAIN_STEP			1
-#define S5K3J1_AGAIN_DEFAULT		32
+#define S5K3J1_AGAIN_DEFAULT		1
+#define S5K3J1_AGAIN_SHIFT			5
 
 #define S5K3J1_REG_VTS			CCI_REG16(0x0340)
 #define S5K3J1_VTS_MAX			0xffff
@@ -767,7 +768,7 @@ static int s5k3j1_set_ctrl(struct v4l2_ctrl *ctrl)
 	switch (ctrl->id) {
 	case V4L2_CID_ANALOGUE_GAIN:
 		ret = cci_write(sensor->regmap, S5K3J1_REG_AGAIN,
-				ctrl->val, NULL);
+				ctrl->val << S5K3J1_AGAIN_SHIFT, NULL);
 		break;
 	case V4L2_CID_EXPOSURE:
 		ret = cci_write(sensor->regmap, S5K3J1_REG_EXPOSURE, ctrl->val, NULL);
