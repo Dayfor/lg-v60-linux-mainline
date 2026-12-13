@@ -37,7 +37,7 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 | Cámara trasera principal 64/16 MP (`s5kgw1`) | `s5kgw1.c` + `s5kgw1_ois_fw.h` (`@0x3d`, C-PHY 3 tríos `1.248 Gbps`, 3 modos a 30 fps base: `4624x3468`, `4624x2600@30/60`, `2320x1304@30/120`, ganancia `1..16 << 5`) + VCM `lc898219xi` + **OIS `lc898124ep3` (`@0x3e`, firmware stock + checksum + gyro)** + Flash V4L2 + `s5kgw1.yaml` (CCM) + `51-v60-cameras.conf` | Funcional (exposición 33.3 ms + OIS hardware completo + AF/Flash + CCM + predeterminada en PipeWire) |
 | Cámara frontal 10 MP (`s5k3j1`) | `s5k3j1.c` (`@0x2d`, D-PHY 4 carriles `905.6 Mbps`, modos `3648x2736@30` y `3648x2052@30`, `rotation = <90>`, ganancia `1..16 << 5`) + VCM `dw9800` (`dw9807-vcm.c` tolerante a fallos `pm_runtime`) + `s5k3j1.yaml` (CCM) | Funcional (orientación correcta + 2 modos + AF + CCM) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
-| Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` (kcontrols armónicos `0..255`, THD V60 `ESS_0103`, mixer ALSA sin `-EPERM`) + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` mic) | Altavoces, audio DisplayPort y detección nativa de jack / Quad DAC (`spa.alsa`) |
+| Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` (kcontrols armónicos `0..255`, THD V60 `ESS_0103`, mixer ALSA sin `-EPERM`) + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` + **`Mic2` ASMR HiFi Estéreo**) | Altavoces, audio DP, Quad DAC nativo (`spa.alsa`), mic headset y perfil ASMR 2 canales |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
 | Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
 | Energía, CPU, GPU & Térmica PMIC | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` + 5 zonas `adc-tm@3500` (`pm8150/b/l`) + `pcie2` `SDX55M` | Funcional (GPU stock `587 MHz`, termistores externos y `0002:*` PCIe `on`) |
@@ -127,6 +127,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 ```
 
 - **Monitor V60 (`telemetry` — `v60-telemetry.py`)**: Monitorización de CPU/GPU/RAM/batería/red/disco y procesos bajo demanda.
+- **Cámara Pro V60 (`camera` — `v60-camera.py`)**: App nativa GTK4 multi-lente (`Main 16MP OIS` / `Ultra-Wide 13MP` / `Front 10MP`), selector de resolución, controles manuales PRO (foco VCM `0..1023`, ganancia ISO `1..16`, exposición), Flash/Linterna, micro Estándar/ASMR y video MP4 H.264 por hardware (`v4l2h264enc` Venus).
 - **Navegación V60 (`nav` — `v60-nav-config.py` + `v60-nav-backd.py` + QML)**: Barra Android de 4 botones (rotación lateral en horizontal, sin tapar ventanas), botón Atrás configurable por app y vibración háptica.
 - **Gestor de Apps V60 (`app-manager` — `v60-app-manager.py` + `v60-phoc-*`)**: RAM en vivo, cachés, permisos Flatpak, delegación de juegos y compactador de ventanas por app (`kwinrulesrc` + escala interna por ventana).
 - **Modo Ratón V60 (`mouse` — `v60-mouse-config.py` + `mouse_touch.py`)**: Puntero táctil `uinput` consciente de la rotación + QuickSetting y botón Asistente.

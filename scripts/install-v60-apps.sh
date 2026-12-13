@@ -28,6 +28,7 @@ Opciones:
 
 Módulos individuales:
   telemetry             Monitor V60 en tiempo real (/usr/local/bin/v60-telemetry.py)
+  camera                Cámara Pro V60 (/usr/local/bin/v60-camera.py: 3 cámaras, VCM, ISO/exp, Flash, Venus H.264)
   nav                   Navegación V60 + barra 4 botones Android + rotación lateral + háptica
   app-manager           Gestor de Apps V60 (RAM, caché, permisos, Compactador de Ventanas)
   mouse                 Modo Ratón V60 (daemon uinput, app de ajustes y QuickSetting)
@@ -226,6 +227,21 @@ install_telemetry() {
 remove_telemetry() {
     log "Desinstalando Monitor V60..."
     run rm -f /usr/local/bin/v60-telemetry.py /usr/share/applications/v60-telemetry.desktop
+    refresh_desktop_cache
+}
+
+install_camera() {
+    ensure_i18n
+    log "Instalando Cámara Pro V60..."
+    run install -d -m 0755 /usr/local/bin /usr/share/applications
+    run install -m 0755 "$US/bin/v60-camera.py" /usr/local/bin/v60-camera.py
+    run install -m 0644 "$US/applications/system/v60-camera.desktop" /usr/share/applications/v60-camera.desktop
+    refresh_desktop_cache
+}
+
+remove_camera() {
+    log "Desinstalando Cámara Pro V60..."
+    run rm -f /usr/local/bin/v60-camera.py /usr/share/applications/v60-camera.desktop
     refresh_desktop_cache
 }
 
@@ -614,12 +630,12 @@ expand_targets() {
     local out=() t
     for t in "$@"; do
         case "$t" in
-            apps)       out+=(telemetry nav app-manager mouse float-hub) ;;
+            apps)       out+=(telemetry camera nav app-manager mouse float-hub) ;;
             essentials) out+=(telemetry nav app-manager) ;;
             touch)      out+=(mouse float-hub) ;;
-            all)        out+=(telemetry nav app-manager mouse float-hub autorotate-dock) ;;
+            all)        out+=(telemetry camera nav app-manager mouse float-hub autorotate-dock) ;;
             monitor)    out+=(telemetry) ;;
-            telemetry|nav|app-manager|mouse|float-hub|autorotate-dock|gaming|es-keyboard) out+=("$t") ;;
+            telemetry|camera|nav|app-manager|mouse|float-hub|autorotate-dock|gaming|es-keyboard) out+=("$t") ;;
             *) echo "Módulo o pack desconocido: $t" >&2; usage; exit 2 ;;
         esac
     done
@@ -636,6 +652,7 @@ Usuario destino: $TARGET_USER ($TARGET_HOME)
 
 Módulos opcionales individuales:
   telemetry       [$(status_mark /usr/local/bin/v60-telemetry.py)] Monitor en tiempo real V60
+  camera          [$(status_mark /usr/local/bin/v60-camera.py)] Cámara Pro V60 (3 lentes, VCM, ISO/exp, Flash, MP4 Venus)
   nav             [$(status_mark /usr/local/bin/v60-nav-config.py)] Navegación Atrás + barra 4 botones Android
   app-manager     [$(status_mark /usr/local/bin/v60-app-manager.py)] Gestor de Apps, RAM, cachés y Compactador de Ventanas
   mouse           [$(status_mark /usr/local/bin/v60-mouse-config.py)] Modo Ratón táctil + QuickSetting
@@ -645,7 +662,7 @@ Módulos opcionales individuales:
   es-keyboard     [$(status_mark "$TARGET_HOME/.local/share/plasma/keyboard/layouts/es_ES/main.qml")] Teclado virtual español (es_ES)
 
 Packs disponibles:
-  apps            telemetry + nav + app-manager + mouse + float-hub
+  apps            telemetry + camera + nav + app-manager + mouse + float-hub
   essentials      telemetry + nav + app-manager
   touch           mouse + float-hub
   all             apps + autorotate-dock
@@ -700,6 +717,7 @@ for mod in "${RESOLVED[@]}"; do
     if [ "$ACTION" = "install" ]; then
         case "$mod" in
             telemetry)       install_telemetry ;;
+            camera)          install_camera ;;
             nav)             install_nav ;;
             app-manager)     install_app_manager ;;
             mouse)           install_mouse ;;
@@ -711,6 +729,7 @@ for mod in "${RESOLVED[@]}"; do
     else
         case "$mod" in
             telemetry)       remove_telemetry ;;
+            camera)          remove_camera ;;
             nav)             remove_nav ;;
             app-manager)     remove_app_manager ;;
             mouse)           remove_mouse ;;

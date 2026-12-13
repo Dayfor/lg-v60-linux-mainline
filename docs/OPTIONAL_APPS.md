@@ -25,7 +25,7 @@ grep -vE '^\s*#|^\s*$' userspace/apt/packages-apps.txt | sudo xargs -r apt insta
 ```
 
 ### Instalar el pack completo de apps gráficas V60 (`apps`)
-Incluye **Monitor V60**, **Navegación V60 (barra 4 botones)**, **Gestor de Apps V60**, **Modo Ratón V60** y **V60 Hub Flotante**:
+Incluye **Monitor V60**, **Cámara Pro V60**, **Navegación V60 (barra 4 botones)**, **Gestor de Apps V60**, **Modo Ratón V60** y **V60 Hub Flotante**:
 ```bash
 sudo ./scripts/install-v60-apps.sh --pack apps
 ```
@@ -63,6 +63,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 | Módulo | Qué instala | Descripción |
 |---|---|---|
 | **`telemetry`** (`monitor`) | `v60-telemetry.py`, `v60-telemetry.desktop`, `v60_i18n.py` | Monitor de CPU/GPU/RAM/batería/USB-C/temperaturas/red/procesos en tiempo real bajo demanda. |
+| **`camera`** | `v60-camera.py`, `v60-camera.desktop`, `v60_i18n.py` | Cámara Pro nativa GTK4: 3 lentes, resoluciones multi-modo, foco VCM manual `0..1023`, ISO/exposición, Flash/Linterna, micro Estándar/ASMR y MP4 H.264 hardware (`v4l2h264enc` Venus). |
 | **`nav`** | `v60-nav-config.py`, `v60-nav-back`, `v60-nav-backd.py`, `v60-nav-back.service`, `NavigationPanel.qml`, `Constants.qml`, `Panel.qml`, `AppLaunch.qml`, `ydotoold.service` | Barra Android de 4 botones (rotación lateral en horizontal, ventanas respetan altura), reglas Atrás por app y háptica. |
 | **`app-manager`** | `v60-app-manager.py`, `v60-phoc-ctl`, `v60-phoc-exec`, `v60-phoc-fitd.py`, `v60_phoc_common.py`, `v60-phoc-fit.service`, `v60-app-manager.desktop`, `v60_i18n.py` | Control de RAM/procesos, cachés, permisos Flatpak, delegación de juegos y compactador real por ventana (`kwinrulesrc` + escala interna por app `0.68x`). |
 | **`mouse`** | `mouse_touch.py`, `v60-mouse-ctl`, `v60-mouse-config.py`, `v60-mouse.service`, `50-mouse-touch.rules`, `v60-mouse.desktop`, QuickSetting `v60mouse` | Ratón táctil global consciente de rotación (QuickSettings o botón Asistente) + app de perfiles y gestos. |
@@ -72,7 +73,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 | **`es-keyboard`** | `90-plasma-keyboard.conf`, `org.kde.plasma.keyboard.desktop`, layout `es_ES` | Teclado virtual español personalizado para Plasma Keyboard. |
 
 ### Packs predefinidos
-- **`apps`**: `telemetry + nav + app-manager + mouse + float-hub`
+- **`apps`**: `telemetry + camera + nav + app-manager + mouse + float-hub`
 - **`essentials`**: `telemetry + nav + app-manager`
 - **`touch`**: `mouse + float-hub`
 - **`all`**: `apps + autorotate-dock`

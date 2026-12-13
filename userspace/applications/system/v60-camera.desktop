@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=V60 Pro Camera
+Name[es]=Cámara Pro V60
+Comment=Native GTK4 camera with manual VCM focus, ISO/exposure, OIS, flash and ASMR audio
+Comment[es]=Cámara nativa GTK4 con enfoque VCM manual, ISO/exposición, OIS, flash y audio ASMR
+Exec=/usr/local/bin/v60-camera.py
+Icon=camera-photo
+Terminal=false
+Categories=AudioVideo;Video;Photography;
+StartupNotify=true
