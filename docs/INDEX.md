@@ -77,10 +77,10 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/input/misc/{dw7800-haptics.c,qcom-spmi-haptics.c}`
   - Repo: `userspace/modules-load.d/haptics.conf`, `userspace/udev/72-v60-haptics.rules`
 
-## 7. Cámaras, VCM autofoco, Flash y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
-- **Sensores V4L2 CCI, actuadores VCM y parche CSIPHY/Flash:**
-  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5k3m5.c`, `lc898217xc.c`, `dw9807-vcm.c` en mainline; `lc898217xc.c` ampliado en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch` con `onnn,lc898219xi` y `camss-csiphy.c` con soporte `300 MHz` timer para C-PHY)
-  - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0` `s5kgw1` + `vcm_rear_main` `lc898219xi`, `&cci0_i2c1` `s5k3m5`, `&cci1_i2c0` `s5k3j1` + `vcm_front` `dw9800`/`dw9807-vcm`, `&pm8150l_flash` `led_flash_0`, `vreg_l1c_1p8`, `vreg_cam_rear_n_afvdd`)
+## 7. Cámaras, VCM autofoco, OIS hardware, Flash y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
+- **Sensores V4L2 CCI, actuadores VCM, OIS y parches CSIPHY/Flash:**
+  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5kgw1.c` incluye OIS hardware `lc898124ep3` `@0x3e` y 3 modos a 30 fps base; `s5k3m5.c`, `lc898217xc.c` ampliado con `onnn,lc898219xi`, `dw9807-vcm.c` con fix `pm_runtime`/`dw9800` y `camss-csiphy.c` con timer `300 MHz` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`)
+  - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0` `s5kgw1` + `vcm_rear_main` `lc898219xi` + `vmvdd`/`vaf`, `&cci0_i2c1` `s5k3m5`, `&cci1_i2c0` `s5k3j1` + `vcm_front` `dw9800`/`dw9807-vcm`, `&pm8150l_flash` `led_flash_0`, `vreg_l1c_1p8`, `vreg_cam_rear_n_afvdd`, `vreg_cam_rear_n_mvdd`)
 - **Perfiles de calibración `libcamera` SoftISP (`BlackLevel` / AWB / CCM / AGC):**
   - Repo: `userspace/libcamera/ipa/simple/{s5kgw1.yaml,s5k3m5.yaml,s5k3j1.yaml}` → `/usr/share/libcamera/ipa/simple/` (incluye `BlackLevel: 4096` y matrices 3x3 CCM multi-CCT de fábrica).
 

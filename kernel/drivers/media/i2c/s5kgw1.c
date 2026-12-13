@@ -39,10 +39,15 @@
 #define S5KGW1_EXPOSURE_MARGIN		16
 
 #define S5KGW1_REG_AGAIN			CCI_REG16(0x0204)
-#define S5KGW1_AGAIN_MIN			32
-#define S5KGW1_AGAIN_MAX			512
+#define S5KGW1_AGAIN_MIN			1
+#define S5KGW1_AGAIN_MAX			16
 #define S5KGW1_AGAIN_STEP			1
-#define S5KGW1_AGAIN_DEFAULT		32
+#define S5KGW1_AGAIN_DEFAULT		1
+#define S5KGW1_AGAIN_SHIFT			5
+
+#define S5KGW1_OIS_I2C_ADDR		0x3e
+#define S5KGW1_OIS_REG_MODE		CCI_REG8(0xf100)
+#define S5KGW1_OIS_REG_SERVO		CCI_REG32(0xf012)
 
 #define S5KGW1_REG_VTS			CCI_REG16(0x0340)
 #define S5KGW1_VTS_MAX			0xffff
@@ -73,6 +78,7 @@ struct s5kgw1_mode {
 	u32 height;
 	u32 hts;
 	u32 vts;
+	u32 vts_def;
 	u32 exposure;
 	struct v4l2_rect crop;
 	struct s5kgw1_reg_list reg_list;
@@ -100,6 +106,10 @@ struct s5kgw1 {
 	struct clk *mclk;
 	struct gpio_desc *reset_gpio;
 	struct regulator_bulk_data supplies[S5KGW1_NUM_SUPPLIES];
+	struct regulator *ois_mvdd;
+	struct regulator *ois_afvdd;
+	struct i2c_client *ois_client;
+	struct regmap *ois_regmap;
 
 	struct v4l2_subdev sd;
 	struct media_pad pad;
@@ -2164,413 +2174,6 @@ static const struct cci_reg_sequence s5kgw1_mode_2320x1304_120fps_regs[] = {
 	{ CCI_REG16(0x6218), 0xf9f0 },
 };
 
-static const struct cci_reg_sequence s5kgw1_mode_1920x1080_240fps_regs[] = {
-	{ CCI_REG16(0xfcfc), 0x4000 },
-	{ CCI_REG16(0x6000), 0x0005 },
-	{ CCI_REG16(0x0136), 0x1300 },
-	{ CCI_REG16(0x013e), 0x00c8 },
-	{ CCI_REG16(0x081e), 0x0900 },
-	{ CCI_REG16(0x081c), 0x0000 },
-	{ CCI_REG16(0x6b5c), 0xe222 },
-	{ CCI_REG16(0x6b5e), 0x00ff },
-	{ CCI_REG16(0x6b76), 0xe000 },
-	{ CCI_REG16(0x6a12), 0x0000 },
-	{ CCI_REG16(0xf446), 0x023f },
-	{ CCI_REG16(0xf448), 0x0000 },
-	{ CCI_REG16(0x011c), 0x0101 },
-	{ CCI_REG16(0x0344), 0x0320 },
-	{ CCI_REG16(0x0346), 0x0520 },
-	{ CCI_REG16(0x0348), 0x211f },
-	{ CCI_REG16(0x034a), 0x15ff },
-	{ CCI_REG16(0x034c), 0x0780 },
-	{ CCI_REG16(0x034e), 0x0438 },
-	{ CCI_REG16(0x0350), 0x0000 },
-	{ CCI_REG16(0x0352), 0x0000 },
-	{ CCI_REG16(0x0380), 0x0002 },
-	{ CCI_REG16(0x0382), 0x0006 },
-	{ CCI_REG16(0x0384), 0x0002 },
-	{ CCI_REG16(0x0386), 0x0006 },
-	{ CCI_REG16(0x0900), 0x3344 },
-	{ CCI_REG16(0x0404), 0x1000 },
-	{ CCI_REG16(0x0408), 0x0100 },
-	{ CCI_REG16(0x040a), 0x0100 },
-	{ CCI_REG16(0x0304), 0x0002 },
-	{ CCI_REG16(0x030c), 0x0000 },
-	{ CCI_REG16(0x0306), 0x004b },
-	{ CCI_REG16(0x0302), 0x0001 },
-	{ CCI_REG16(0x0300), 0x0003 },
-	{ CCI_REG16(0x030e), 0x0003 },
-	{ CCI_REG16(0x0312), 0x0000 },
-	{ CCI_REG16(0x0310), 0x00c3 },
-	{ CCI_REG16(0x030a), 0x0001 },
-	{ CCI_REG16(0x0308), 0x0008 },
-	{ CCI_REG16(0x0342), 0x1a4c },
-	{ CCI_REG16(0x0340), 0x04a4 },
-	{ CCI_REG16(0x021e), 0x0000 },
-	{ CCI_REG16(0x0d00), 0x0000 },
-	{ CCI_REG16(0x0d02), 0x0001 },
-	{ CCI_REG16(0x0114), 0x0200 },
-	{ CCI_REG16(0x0d06), 0x01e0 },
-	{ CCI_REG16(0x0d08), 0x021c },
-	{ CCI_REG16(0x0b08), 0x0000 },
-	{ CCI_REG16(0xfcfc), 0x2000 },
-	{ CCI_REG16(0x4fb0), 0x0301 },
-	{ CCI_REG16(0x1376), 0x14ff },
-	{ CCI_REG16(0x36d6), 0x44de },
-	{ CCI_REG16(0x36d8), 0x80ae },
-	{ CCI_REG16(0x3670), 0x0500 },
-	{ CCI_REG16(0x36aa), 0x0060 },
-	{ CCI_REG16(0x36ac), 0x0061 },
-	{ CCI_REG16(0x36ae), 0x0070 },
-	{ CCI_REG16(0x36b0), 0x0071 },
-	{ CCI_REG16(0x2090), 0xffff },
-	{ CCI_REG16(0x3670), 0x0505 },
-	{ CCI_REG16(0x3672), 0x0505 },
-	{ CCI_REG16(0x3678), 0x0707 },
-	{ CCI_REG16(0x2000), 0x0100 },
-	{ CCI_REG16(0x2002), 0x00bf },
-	{ CCI_REG16(0x2006), 0x00c0 },
-	{ CCI_REG16(0x200c), 0x4000 },
-	{ CCI_REG16(0x200e), 0xf402 },
-	{ CCI_REG16(0x2012), 0x0003 },
-	{ CCI_REG16(0x2014), 0xf404 },
-	{ CCI_REG16(0x21bc), 0x0000 },
-	{ CCI_REG16(0x21be), 0x0002 },
-	{ CCI_REG16(0x21c0), 0x0000 },
-	{ CCI_REG16(0x593c), 0x0104 },
-	{ CCI_REG16(0x593e), 0x0802 },
-	{ CCI_REG16(0x5940), 0x0102 },
-	{ CCI_REG16(0x58ec), 0x000f },
-	{ CCI_REG16(0x5932), 0x0100 },
-	{ CCI_REG16(0x5934), 0x0000 },
-	{ CCI_REG16(0x5936), 0x0000 },
-	{ CCI_REG16(0x5930), 0x0000 },
-	{ CCI_REG16(0x5932), 0x0000 },
-	{ CCI_REG16(0x5940), 0x0100 },
-	{ CCI_REG16(0x5942), 0x0141 },
-	{ CCI_REG16(0x5944), 0x0182 },
-	{ CCI_REG16(0x5946), 0x03c3 },
-	{ CCI_REG16(0x5948), 0x0300 },
-	{ CCI_REG16(0x594a), 0x0141 },
-	{ CCI_REG16(0x594c), 0x0182 },
-	{ CCI_REG16(0x594e), 0x03c3 },
-	{ CCI_REG16(0x5950), 0x0302 },
-	{ CCI_REG16(0x5968), 0x3f01 },
-	{ CCI_REG16(0x596c), 0x3f05 },
-	{ CCI_REG16(0x5974), 0x3f04 },
-	{ CCI_REG16(0x5978), 0x3f01 },
-	{ CCI_REG16(0x597c), 0x3f05 },
-	{ CCI_REG16(0x59a8), 0x3f01 },
-	{ CCI_REG16(0x59ac), 0x3f05 },
-	{ CCI_REG16(0x59b4), 0x3f04 },
-	{ CCI_REG16(0x59b8), 0x3f01 },
-	{ CCI_REG16(0x59bc), 0x3f05 },
-	{ CCI_REG16(0x59e8), 0x3f3f },
-	{ CCI_REG16(0x59ec), 0x3f3f },
-	{ CCI_REG16(0x59f0), 0x3f3f },
-	{ CCI_REG16(0x59f4), 0x3f3f },
-	{ CCI_REG16(0x59f8), 0x3f3f },
-	{ CCI_REG16(0x59fc), 0x3f3f },
-	{ CCI_REG16(0x5a28), 0x3f3f },
-	{ CCI_REG16(0x5a2c), 0x3f3f },
-	{ CCI_REG16(0x5a30), 0x3f3f },
-	{ CCI_REG16(0x5a34), 0x3f3f },
-	{ CCI_REG16(0x5a38), 0x3f3f },
-	{ CCI_REG16(0x5a3c), 0x3f3f },
-	{ CCI_REG16(0x587a), 0x0201 },
-	{ CCI_REG16(0x37c2), 0x0200 },
-	{ CCI_REG16(0x6432), 0x0000 },
-	{ CCI_REG16(0x8162), 0x0019 },
-	{ CCI_REG16(0x8164), 0x0019 },
-	{ CCI_REG16(0x8166), 0x0019 },
-	{ CCI_REG16(0x8168), 0x0019 },
-	{ CCI_REG16(0x816a), 0x0019 },
-	{ CCI_REG16(0x816c), 0x0019 },
-	{ CCI_REG16(0x8172), 0x0019 },
-	{ CCI_REG16(0x8174), 0x0019 },
-	{ CCI_REG16(0x8176), 0x0019 },
-	{ CCI_REG16(0x8178), 0x0019 },
-	{ CCI_REG16(0x817a), 0x0019 },
-	{ CCI_REG16(0x817c), 0x0019 },
-	{ CCI_REG16(0x8182), 0x0019 },
-	{ CCI_REG16(0x8184), 0x0019 },
-	{ CCI_REG16(0x8186), 0x0019 },
-	{ CCI_REG16(0x8188), 0x0019 },
-	{ CCI_REG16(0x818a), 0x0019 },
-	{ CCI_REG16(0x818c), 0x0019 },
-	{ CCI_REG16(0x85f2), 0x0004 },
-	{ CCI_REG16(0x85f4), 0x0004 },
-	{ CCI_REG16(0x85f6), 0x0004 },
-	{ CCI_REG16(0x85f8), 0x0004 },
-	{ CCI_REG16(0x85fa), 0x0004 },
-	{ CCI_REG16(0x85fc), 0x0004 },
-	{ CCI_REG16(0x8602), 0x0004 },
-	{ CCI_REG16(0x8604), 0x0004 },
-	{ CCI_REG16(0x8606), 0x0004 },
-	{ CCI_REG16(0x8608), 0x0004 },
-	{ CCI_REG16(0x860a), 0x0004 },
-	{ CCI_REG16(0x860c), 0x0004 },
-	{ CCI_REG16(0x8612), 0x0005 },
-	{ CCI_REG16(0x8614), 0x0005 },
-	{ CCI_REG16(0x8616), 0x0005 },
-	{ CCI_REG16(0x8618), 0x0005 },
-	{ CCI_REG16(0x861a), 0x0005 },
-	{ CCI_REG16(0x861c), 0x0005 },
-	{ CCI_REG16(0x8622), 0x0006 },
-	{ CCI_REG16(0x8624), 0x0006 },
-	{ CCI_REG16(0x8626), 0x0006 },
-	{ CCI_REG16(0x8628), 0x0006 },
-	{ CCI_REG16(0x862a), 0x0006 },
-	{ CCI_REG16(0x862c), 0x0006 },
-	{ CCI_REG16(0x8632), 0x0004 },
-	{ CCI_REG16(0x8634), 0x0004 },
-	{ CCI_REG16(0x8636), 0x0004 },
-	{ CCI_REG16(0x8638), 0x0004 },
-	{ CCI_REG16(0x863a), 0x0004 },
-	{ CCI_REG16(0x863c), 0x0004 },
-	{ CCI_REG16(0x8642), 0x0004 },
-	{ CCI_REG16(0x8644), 0x0004 },
-	{ CCI_REG16(0x8646), 0x0004 },
-	{ CCI_REG16(0x8648), 0x0004 },
-	{ CCI_REG16(0x864a), 0x0004 },
-	{ CCI_REG16(0x864c), 0x0004 },
-	{ CCI_REG16(0x8652), 0x0005 },
-	{ CCI_REG16(0x8654), 0x0005 },
-	{ CCI_REG16(0x8656), 0x0005 },
-	{ CCI_REG16(0x8658), 0x0005 },
-	{ CCI_REG16(0x865a), 0x0005 },
-	{ CCI_REG16(0x865c), 0x0005 },
-	{ CCI_REG16(0x8662), 0x0006 },
-	{ CCI_REG16(0x8664), 0x0006 },
-	{ CCI_REG16(0x8666), 0x0006 },
-	{ CCI_REG16(0x8668), 0x0006 },
-	{ CCI_REG16(0x866a), 0x0006 },
-	{ CCI_REG16(0x866c), 0x0006 },
-	{ CCI_REG16(0x8672), 0x0004 },
-	{ CCI_REG16(0x8674), 0x0004 },
-	{ CCI_REG16(0x8676), 0x0004 },
-	{ CCI_REG16(0x8678), 0x0004 },
-	{ CCI_REG16(0x867a), 0x0004 },
-	{ CCI_REG16(0x867c), 0x0004 },
-	{ CCI_REG16(0x8682), 0x0004 },
-	{ CCI_REG16(0x8684), 0x0004 },
-	{ CCI_REG16(0x8686), 0x0004 },
-	{ CCI_REG16(0x8688), 0x0004 },
-	{ CCI_REG16(0x868a), 0x0004 },
-	{ CCI_REG16(0x868c), 0x0004 },
-	{ CCI_REG16(0x8692), 0x0005 },
-	{ CCI_REG16(0x8694), 0x0005 },
-	{ CCI_REG16(0x8696), 0x0005 },
-	{ CCI_REG16(0x8698), 0x0005 },
-	{ CCI_REG16(0x869a), 0x0005 },
-	{ CCI_REG16(0x869c), 0x0005 },
-	{ CCI_REG16(0x86a2), 0x0006 },
-	{ CCI_REG16(0x86a4), 0x0006 },
-	{ CCI_REG16(0x86a6), 0x0006 },
-	{ CCI_REG16(0x86a8), 0x0006 },
-	{ CCI_REG16(0x86aa), 0x0006 },
-	{ CCI_REG16(0x86ac), 0x0006 },
-	{ CCI_REG16(0x5270), 0x0000 },
-	{ CCI_REG16(0x87c2), 0x0032 },
-	{ CCI_REG16(0x87c4), 0x0032 },
-	{ CCI_REG16(0x87c6), 0x0032 },
-	{ CCI_REG16(0x87c8), 0x0032 },
-	{ CCI_REG16(0x87ca), 0x0032 },
-	{ CCI_REG16(0x87cc), 0x0032 },
-	{ CCI_REG16(0x87d2), 0x0092 },
-	{ CCI_REG16(0x87d4), 0x0092 },
-	{ CCI_REG16(0x87d6), 0x0092 },
-	{ CCI_REG16(0x87d8), 0x0092 },
-	{ CCI_REG16(0x87da), 0x0092 },
-	{ CCI_REG16(0x87dc), 0x0092 },
-	{ CCI_REG16(0x87e2), 0x0028 },
-	{ CCI_REG16(0x87e4), 0x0028 },
-	{ CCI_REG16(0x87e6), 0x0028 },
-	{ CCI_REG16(0x87e8), 0x0028 },
-	{ CCI_REG16(0x87ea), 0x0028 },
-	{ CCI_REG16(0x87ec), 0x0028 },
-	{ CCI_REG16(0x3dd4), 0x0000 },
-	{ CCI_REG16(0x3dd8), 0x0000 },
-	{ CCI_REG16(0x3de2), 0x0000 },
-	{ CCI_REG16(0x3de8), 0x0000 },
-	{ CCI_REG16(0x3df2), 0x0000 },
-	{ CCI_REG16(0x8342), 0x00a0 },
-	{ CCI_REG16(0x8344), 0x00a0 },
-	{ CCI_REG16(0x8346), 0x00a0 },
-	{ CCI_REG16(0x8348), 0x00a0 },
-	{ CCI_REG16(0x834a), 0x00a0 },
-	{ CCI_REG16(0x834c), 0x00a0 },
-	{ CCI_REG16(0x8352), 0x00f0 },
-	{ CCI_REG16(0x8354), 0x00f0 },
-	{ CCI_REG16(0x8356), 0x00f0 },
-	{ CCI_REG16(0x8358), 0x00f0 },
-	{ CCI_REG16(0x835a), 0x00f0 },
-	{ CCI_REG16(0x835c), 0x00f0 },
-	{ CCI_REG16(0x8212), 0x0080 },
-	{ CCI_REG16(0x8214), 0x0080 },
-	{ CCI_REG16(0x8216), 0x0080 },
-	{ CCI_REG16(0x8218), 0x0080 },
-	{ CCI_REG16(0x821a), 0x0080 },
-	{ CCI_REG16(0x821c), 0x0080 },
-	{ CCI_REG16(0x8222), 0x00c3 },
-	{ CCI_REG16(0x8224), 0x00c3 },
-	{ CCI_REG16(0x8226), 0x00c3 },
-	{ CCI_REG16(0x8228), 0x00c3 },
-	{ CCI_REG16(0x822a), 0x00c3 },
-	{ CCI_REG16(0x822c), 0x00c3 },
-	{ CCI_REG16(0x8452), 0x008c },
-	{ CCI_REG16(0x8454), 0x008c },
-	{ CCI_REG16(0x8456), 0x008c },
-	{ CCI_REG16(0x8458), 0x008c },
-	{ CCI_REG16(0x845a), 0x008c },
-	{ CCI_REG16(0x845c), 0x008c },
-	{ CCI_REG16(0x8462), 0x0104 },
-	{ CCI_REG16(0x8464), 0x0104 },
-	{ CCI_REG16(0x8466), 0x0104 },
-	{ CCI_REG16(0x8468), 0x0104 },
-	{ CCI_REG16(0x846a), 0x0104 },
-	{ CCI_REG16(0x846c), 0x0104 },
-	{ CCI_REG16(0x8572), 0x0127 },
-	{ CCI_REG16(0x8574), 0x0127 },
-	{ CCI_REG16(0x8576), 0x0127 },
-	{ CCI_REG16(0x8578), 0x0127 },
-	{ CCI_REG16(0x857a), 0x0127 },
-	{ CCI_REG16(0x857c), 0x0127 },
-	{ CCI_REG16(0x8582), 0x010a },
-	{ CCI_REG16(0x8584), 0x010a },
-	{ CCI_REG16(0x8586), 0x010a },
-	{ CCI_REG16(0x8588), 0x010a },
-	{ CCI_REG16(0x858a), 0x010a },
-	{ CCI_REG16(0x858c), 0x010a },
-	{ CCI_REG16(0x3ea4), 0x0003 },
-	{ CCI_REG16(0x3e00), 0x0201 },
-	{ CCI_REG16(0xfcfc), 0x2001 },
-	{ CCI_REG16(0xfd4e), 0x4000 },
-	{ CCI_REG16(0xfd50), 0x0003 },
-	{ CCI_REG16(0xfc00), 0x0101 },
-	{ CCI_REG16(0xfc0a), 0x0011 },
-	{ CCI_REG16(0xfc0c), 0x0000 },
-	{ CCI_REG16(0xfc0e), 0x0022 },
-	{ CCI_REG16(0xfc10), 0x0000 },
-	{ CCI_REG16(0xfc12), 0x0011 },
-	{ CCI_REG16(0xfc14), 0x0000 },
-	{ CCI_REG16(0xfc16), 0x0022 },
-	{ CCI_REG16(0xfc18), 0x0000 },
-	{ CCI_REG16(0xfc1a), 0x0011 },
-	{ CCI_REG16(0xfc1c), 0x0000 },
-	{ CCI_REG16(0xfc1e), 0x0022 },
-	{ CCI_REG16(0xfc20), 0x0000 },
-	{ CCI_REG16(0xfc22), 0x0011 },
-	{ CCI_REG16(0xfc24), 0x0000 },
-	{ CCI_REG16(0xfc26), 0x0022 },
-	{ CCI_REG16(0xfc28), 0x0000 },
-	{ CCI_REG16(0xfc2a), 0x0033 },
-	{ CCI_REG16(0xfc2c), 0x0000 },
-	{ CCI_REG16(0xfc2e), 0x0001 },
-	{ CCI_REG16(0xfc30), 0x0000 },
-	{ CCI_REG16(0xfc32), 0x0022 },
-	{ CCI_REG16(0xfc34), 0x0000 },
-	{ CCI_REG16(0xfc36), 0x0001 },
-	{ CCI_REG16(0xfc38), 0x0000 },
-	{ CCI_REG16(0xfc3a), 0x0022 },
-	{ CCI_REG16(0xfc3c), 0x0000 },
-	{ CCI_REG16(0xfc3e), 0x0001 },
-	{ CCI_REG16(0xfc40), 0x0000 },
-	{ CCI_REG16(0xfc42), 0x0022 },
-	{ CCI_REG16(0xfc44), 0x0000 },
-	{ CCI_REG16(0xfc46), 0x0001 },
-	{ CCI_REG16(0xfc48), 0x0000 },
-	{ CCI_REG16(0xfc4a), 0x0022 },
-	{ CCI_REG16(0xfc4c), 0x0000 },
-	{ CCI_REG16(0xfc4e), 0x0033 },
-	{ CCI_REG16(0xfc50), 0x0000 },
-	{ CCI_REG16(0xfc52), 0x0011 },
-	{ CCI_REG16(0xfc54), 0x0000 },
-	{ CCI_REG16(0xfc56), 0x0022 },
-	{ CCI_REG16(0xfc58), 0x0000 },
-	{ CCI_REG16(0xfc5a), 0x0011 },
-	{ CCI_REG16(0xfc5c), 0x0000 },
-	{ CCI_REG16(0xfc5e), 0x0022 },
-	{ CCI_REG16(0xfc60), 0x0000 },
-	{ CCI_REG16(0xfc62), 0x0011 },
-	{ CCI_REG16(0xfc64), 0x0000 },
-	{ CCI_REG16(0xfc66), 0x0022 },
-	{ CCI_REG16(0xfc68), 0x0000 },
-	{ CCI_REG16(0xfc6a), 0x0011 },
-	{ CCI_REG16(0xfc6c), 0x0000 },
-	{ CCI_REG16(0xfc6e), 0x0022 },
-	{ CCI_REG16(0xfc70), 0x0000 },
-	{ CCI_REG16(0xfc72), 0x0033 },
-	{ CCI_REG16(0xfc74), 0x0000 },
-	{ CCI_REG16(0xfc76), 0x0000 },
-	{ CCI_REG16(0xfc78), 0x0000 },
-	{ CCI_REG16(0xfc7a), 0x0022 },
-	{ CCI_REG16(0xfc7c), 0x0000 },
-	{ CCI_REG16(0xfc7e), 0x0000 },
-	{ CCI_REG16(0xfc80), 0x0000 },
-	{ CCI_REG16(0xfc82), 0x0022 },
-	{ CCI_REG16(0xfc84), 0x0000 },
-	{ CCI_REG16(0xfc86), 0x0000 },
-	{ CCI_REG16(0xfc88), 0x0000 },
-	{ CCI_REG16(0xfc8a), 0x0022 },
-	{ CCI_REG16(0xfc8c), 0x0000 },
-	{ CCI_REG16(0xfc8e), 0x0000 },
-	{ CCI_REG16(0xfc90), 0x0000 },
-	{ CCI_REG16(0xfc92), 0x0022 },
-	{ CCI_REG16(0xfc94), 0x0000 },
-	{ CCI_REG16(0xfc96), 0x0022 },
-	{ CCI_REG16(0xfc98), 0x0000 },
-	{ CCI_REG16(0xf808), 0x00e4 },
-	{ CCI_REG16(0xf80a), 0x004e },
-	{ CCI_REG16(0xf802), 0x0000 },
-	{ CCI_REG16(0xf804), 0x0000 },
-	{ CCI_REG16(0xf80c), 0x0100 },
-	{ CCI_REG16(0xf810), 0x0001 },
-	{ CCI_REG16(0xf812), 0x0008 },
-	{ CCI_REG16(0xf814), 0x0008 },
-	{ CCI_REG16(0xf816), 0x0002 },
-	{ CCI_REG16(0xf818), 0x0001 },
-	{ CCI_REG16(0xf81a), 0x0001 },
-	{ CCI_REG16(0xf81e), 0x0083 },
-	{ CCI_REG16(0xf820), 0x0083 },
-	{ CCI_REG16(0xf822), 0x0041 },
-	{ CCI_REG16(0xf824), 0x0041 },
-	{ CCI_REG16(0xf826), 0x0004 },
-	{ CCI_REG16(0xf830), 0x0008 },
-	{ CCI_REG16(0xf832), 0x0008 },
-	{ CCI_REG16(0xf834), 0x0002 },
-	{ CCI_REG16(0xf836), 0x0001 },
-	{ CCI_REG16(0xf838), 0x0001 },
-	{ CCI_REG16(0xf83c), 0x0105 },
-	{ CCI_REG16(0xf83e), 0x0105 },
-	{ CCI_REG16(0xf840), 0x00c3 },
-	{ CCI_REG16(0xf842), 0x00c3 },
-	{ CCI_REG16(0xf844), 0x0004 },
-	{ CCI_REG16(0xf88e), 0x0100 },
-	{ CCI_REG16(0xf8dc), 0x04f0 },
-	{ CCI_REG16(0xf8de), 0x00f0 },
-	{ CCI_REG16(0xf8e0), 0xaa00 },
-	{ CCI_REG16(0xf8e2), 0x200a },
-	{ CCI_REG16(0xf8e4), 0x0020 },
-	{ CCI_REG16(0xf8e6), 0x5500 },
-	{ CCI_REG16(0xf8e8), 0x200a },
-	{ CCI_REG16(0xf8ea), 0x0020 },
-	{ CCI_REG16(0xf8ec), 0xaa00 },
-	{ CCI_REG16(0xf8ee), 0x200a },
-	{ CCI_REG16(0xf8f0), 0x0020 },
-	{ CCI_REG16(0xf8f2), 0x5500 },
-	{ CCI_REG16(0xf8f4), 0x200a },
-	{ CCI_REG16(0xf8f6), 0x0022 },
-	{ CCI_REG16(0xf8f8), 0x0000 },
-	{ CCI_REG16(0xf8fa), 0x2000 },
-	{ CCI_REG16(0xf8fc), 0x0000 },
-	{ CCI_REG16(0xfd70), 0x0000 },
-	{ CCI_REG16(0xfd72), 0x0000 },
-	{ CCI_REG16(0xfcfc), 0x4000 },
-	{ CCI_REG16(0x6000), 0x0085 },
-	{ CCI_REG16(0x6214), 0xf9f0 },
-	{ CCI_REG16(0x6218), 0xf9f0 },
-};
 
 static const struct s5kgw1_mode s5kgw1_supported_modes[] = {
 	{
@@ -2578,6 +2181,7 @@ static const struct s5kgw1_mode s5kgw1_supported_modes[] = {
 		.height = 3468,
 		.hts = 8416,
 		.vts = 7604,
+		.vts_def = 7604,
 		.exposure = 3000,
 		.crop = {
 			.left = 0,
@@ -2595,7 +2199,8 @@ static const struct s5kgw1_mode s5kgw1_supported_modes[] = {
 		.height = 2600,
 		.hts = 11850,
 		.vts = 2700,
-		.exposure = 2000,
+		.vts_def = 5400,
+		.exposure = 3000,
 		.crop = {
 			.left = 0,
 			.top = 868,
@@ -2612,7 +2217,8 @@ static const struct s5kgw1_mode s5kgw1_supported_modes[] = {
 		.height = 1304,
 		.hts = 11266,
 		.vts = 1420,
-		.exposure = 1000,
+		.vts_def = 5680,
+		.exposure = 3000,
 		.crop = {
 			.left = 2304,
 			.top = 2164,
@@ -2622,23 +2228,6 @@ static const struct s5kgw1_mode s5kgw1_supported_modes[] = {
 		.reg_list = {
 			.regs = s5kgw1_mode_2320x1304_120fps_regs,
 			.num_regs = ARRAY_SIZE(s5kgw1_mode_2320x1304_120fps_regs),
-		},
-	},
-	{
-		.width = 1920,
-		.height = 1080,
-		.hts = 6732,
-		.vts = 1188,
-		.exposure = 800,
-		.crop = {
-			.left = 800,
-			.top = 1312,
-			.width = 7680,
-			.height = 4320,
-		},
-		.reg_list = {
-			.regs = s5kgw1_mode_1920x1080_240fps_regs,
-			.num_regs = ARRAY_SIZE(s5kgw1_mode_1920x1080_240fps_regs),
 		},
 	},
 };
@@ -2670,7 +2259,7 @@ static int s5kgw1_set_ctrl(struct v4l2_ctrl *ctrl)
 	switch (ctrl->id) {
 	case V4L2_CID_ANALOGUE_GAIN:
 		ret = cci_write(sensor->regmap, S5KGW1_REG_AGAIN,
-				ctrl->val, NULL);
+				ctrl->val << S5KGW1_AGAIN_SHIFT, NULL);
 		break;
 	case V4L2_CID_EXPOSURE:
 		ret = cci_write(sensor->regmap, S5KGW1_REG_EXPOSURE, ctrl->val, NULL);
@@ -2700,7 +2289,7 @@ static int s5kgw1_init_controls(struct s5kgw1 *sensor)
 {
 	struct v4l2_ctrl_handler *ctrl_hdlr = &sensor->ctrl_handler;
 	const struct s5kgw1_mode *mode = sensor->mode;
-	s64 hblank, vblank, exposure_max;
+	s64 hblank, vblank_min, vblank_def, exposure_max;
 	struct v4l2_fwnode_device_properties props;
 	int ret;
 
@@ -2725,17 +2314,18 @@ static int s5kgw1_init_controls(struct s5kgw1 *sensor)
 	if (sensor->hblank)
 		sensor->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
-	vblank = mode->vts - mode->height;
+	vblank_min = mode->vts - mode->height;
+	vblank_def = mode->vts_def - mode->height;
 	sensor->vblank = v4l2_ctrl_new_std(ctrl_hdlr, &s5kgw1_ctrl_ops,
-					   V4L2_CID_VBLANK, vblank,
+					   V4L2_CID_VBLANK, vblank_min,
 					   S5KGW1_VTS_MAX - mode->height, 1,
-					   vblank);
+					   vblank_def);
 
 	v4l2_ctrl_new_std(ctrl_hdlr, &s5kgw1_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
 			  S5KGW1_AGAIN_MIN, S5KGW1_AGAIN_MAX,
 			  S5KGW1_AGAIN_STEP, S5KGW1_AGAIN_DEFAULT);
 
-	exposure_max = mode->vts - S5KGW1_EXPOSURE_MARGIN;
+	exposure_max = mode->vts_def - S5KGW1_EXPOSURE_MARGIN;
 	sensor->exposure = v4l2_ctrl_new_std(ctrl_hdlr, &s5kgw1_ctrl_ops,
 					     V4L2_CID_EXPOSURE,
 					     S5KGW1_EXPOSURE_MIN,
@@ -2812,6 +2402,20 @@ static int s5kgw1_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto error;
 
+	if (sensor->ois_regmap) {
+		int ois_ret = 0;
+
+		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_MODE, 0x00,
+			  &ois_ret);
+		usleep_range(4000, 5000);
+		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_SERVO,
+			  0x00000001, &ois_ret);
+		if (ois_ret)
+			dev_warn_once(sensor->dev,
+				      "OIS lc898124 enable failed: %d\n",
+				      ois_ret);
+	}
+
 	return 0;
 
 error:
@@ -2827,6 +2431,19 @@ static int s5kgw1_disable_streams(struct v4l2_subdev *sd,
 {
 	struct s5kgw1 *sensor = to_s5kgw1(sd);
 	int ret = 0;
+
+	if (sensor->ois_regmap) {
+		int ois_ret = 0;
+
+		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_MODE, 0x00,
+			  &ois_ret);
+		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_SERVO,
+			  0x00000000, &ois_ret);
+		if (ois_ret)
+			dev_warn_once(sensor->dev,
+				      "OIS lc898124 center/disable failed: %d\n",
+				      ois_ret);
+	}
 
 	cci_write(sensor->regmap, S5KGW1_REG_PAGE_SEL, S5KGW1_PAGE_MAIN, &ret);
 	cci_write(sensor->regmap, S5KGW1_REG_CTRL_MODE, 0, &ret);
@@ -2866,7 +2483,7 @@ static int s5kgw1_set_pad_format(struct v4l2_subdev *sd,
 				 struct v4l2_subdev_format *fmt)
 {
 	struct s5kgw1 *sensor = to_s5kgw1(sd);
-	s64 hblank, vblank, exposure_max;
+	s64 hblank, vblank_min, vblank_def, exposure_max;
 	const struct s5kgw1_mode *mode;
 
 	mode = v4l2_find_nearest_size(s5kgw1_supported_modes,
@@ -2882,12 +2499,13 @@ static int s5kgw1_set_pad_format(struct v4l2_subdev *sd,
 	hblank = mode->hts - mode->width;
 	__v4l2_ctrl_modify_range(sensor->hblank, hblank, hblank, 1, hblank);
 
-	vblank = mode->vts - mode->height;
-	__v4l2_ctrl_modify_range(sensor->vblank, vblank,
-				 S5KGW1_VTS_MAX - mode->height, 1, vblank);
-	__v4l2_ctrl_s_ctrl(sensor->vblank, vblank);
+	vblank_min = mode->vts - mode->height;
+	vblank_def = mode->vts_def - mode->height;
+	__v4l2_ctrl_modify_range(sensor->vblank, vblank_min,
+				 S5KGW1_VTS_MAX - mode->height, 1, vblank_def);
+	__v4l2_ctrl_s_ctrl(sensor->vblank, vblank_def);
 
-	exposure_max = mode->vts - S5KGW1_EXPOSURE_MARGIN;
+	exposure_max = mode->vts_def - S5KGW1_EXPOSURE_MARGIN;
 	__v4l2_ctrl_modify_range(sensor->exposure, S5KGW1_EXPOSURE_MIN,
 				 exposure_max, S5KGW1_EXPOSURE_STEP,
 				 mode->exposure);
@@ -3079,6 +2697,18 @@ static int s5kgw1_power_on(struct device *dev)
 	if (ret)
 		return ret;
 
+	if (sensor->ois_afvdd) {
+		ret = regulator_enable(sensor->ois_afvdd);
+		if (ret)
+			goto disable_supplies;
+	}
+
+	if (sensor->ois_mvdd) {
+		ret = regulator_enable(sensor->ois_mvdd);
+		if (ret)
+			goto disable_afvdd;
+	}
+
 	usleep_range(USEC_PER_MSEC, 2 * USEC_PER_MSEC);
 
 	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
@@ -3094,6 +2724,12 @@ static int s5kgw1_power_on(struct device *dev)
 
 assert_reset:
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
+	if (sensor->ois_mvdd)
+		regulator_disable(sensor->ois_mvdd);
+disable_afvdd:
+	if (sensor->ois_afvdd)
+		regulator_disable(sensor->ois_afvdd);
+disable_supplies:
 	regulator_bulk_disable(S5KGW1_NUM_SUPPLIES, sensor->supplies);
 
 	return ret;
@@ -3106,9 +2742,20 @@ static int s5kgw1_power_off(struct device *dev)
 
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 	clk_disable_unprepare(sensor->mclk);
+	if (sensor->ois_mvdd)
+		regulator_disable(sensor->ois_mvdd);
+	if (sensor->ois_afvdd)
+		regulator_disable(sensor->ois_afvdd);
 	regulator_bulk_disable(S5KGW1_NUM_SUPPLIES, sensor->supplies);
 
 	return 0;
+}
+
+static void s5kgw1_ois_unregister(void *data)
+{
+	struct s5kgw1 *sensor = data;
+
+	i2c_unregister_device(sensor->ois_client);
 }
 
 static int s5kgw1_probe(struct i2c_client *client)
@@ -3160,6 +2807,45 @@ static int s5kgw1_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(sensor->dev, ret,
 				     "failed to get supply regulators\n");
+
+	sensor->ois_mvdd = devm_regulator_get_optional(sensor->dev, "vmvdd");
+	if (IS_ERR(sensor->ois_mvdd)) {
+		ret = PTR_ERR(sensor->ois_mvdd);
+		if (ret != -ENODEV)
+			return dev_err_probe(sensor->dev, ret,
+					     "failed to get OIS vmvdd regulator\n");
+		sensor->ois_mvdd = NULL;
+	}
+
+	sensor->ois_afvdd = devm_regulator_get_optional(sensor->dev, "vaf");
+	if (IS_ERR(sensor->ois_afvdd)) {
+		ret = PTR_ERR(sensor->ois_afvdd);
+		if (ret != -ENODEV)
+			return dev_err_probe(sensor->dev, ret,
+					     "failed to get OIS vaf regulator\n");
+		sensor->ois_afvdd = NULL;
+	}
+
+	sensor->ois_client = i2c_new_ancillary_device(client, "ois",
+						      S5KGW1_OIS_I2C_ADDR);
+	if (IS_ERR(sensor->ois_client)) {
+		dev_warn(sensor->dev, "OIS ancillary device unavailable: %ld\n",
+			 PTR_ERR(sensor->ois_client));
+		sensor->ois_client = NULL;
+	} else {
+		ret = devm_add_action_or_reset(sensor->dev,
+					       s5kgw1_ois_unregister, sensor);
+		if (ret)
+			return ret;
+
+		sensor->ois_regmap = devm_cci_regmap_init_i2c(sensor->ois_client,
+							      16);
+		if (IS_ERR(sensor->ois_regmap)) {
+			dev_warn(sensor->dev, "OIS CCI regmap failed: %ld\n",
+				 PTR_ERR(sensor->ois_regmap));
+			sensor->ois_regmap = NULL;
+		}
+	}
 
 	ret = s5kgw1_power_on(sensor->dev);
 	if (ret)
