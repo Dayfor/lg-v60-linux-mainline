@@ -27,6 +27,7 @@ cp "$REPO_DIR/kernel/drivers/input/misc/qcom-spmi-haptics.c" "$KERNEL_DIR/driver
 cp "$REPO_DIR/kernel/drivers/input/touchscreen/lg-sw42902.c" "$KERNEL_DIR/drivers/input/touchscreen/"
 cp "$REPO_DIR/kernel/drivers/media/i2c/s5k3j1.c" "$KERNEL_DIR/drivers/media/i2c/"
 cp "$REPO_DIR/kernel/drivers/media/i2c/s5kgw1.c" "$KERNEL_DIR/drivers/media/i2c/"
+cp "$REPO_DIR/kernel/drivers/media/i2c/s5kgw1_ois_fw.h" "$KERNEL_DIR/drivers/media/i2c/"
 cp "$REPO_DIR/kernel/drivers/power/supply/idtp9222_charger.c" "$KERNEL_DIR/drivers/power/supply/"
 cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.c" "$KERNEL_DIR/sound/soc/codecs/"
 cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.h" "$KERNEL_DIR/sound/soc/codecs/"

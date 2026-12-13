@@ -2876,7 +2876,10 @@ static void es9218_sabre_hifi_in_standby_work(struct work_struct *work)
 }
 static void es9218_sabre_plug_headphone_on_work1(struct work_struct *work)
 {
-    g_headset_type = forced_headset_type;
+    if (forced_headset_type != -1)
+        g_headset_type = forced_headset_type;
+    else if (g_headset_type <= 0)
+        g_headset_type = 1;
     // delayed work called by the wbhc plug in
     es9218p_sabre_hifi2lpb();
     es9218p_sabre_bypass2hifi();
@@ -2886,7 +2889,10 @@ static void es9218_sabre_plug_headphone_on_work1(struct work_struct *work)
 
 static void es9218_sabre_plug_headphone_on_work2(struct work_struct *work)
 {
-    g_headset_type = forced_headset_type;
+    if (forced_headset_type != -1)
+        g_headset_type = forced_headset_type;
+    else if (g_headset_type <= 0)
+        g_headset_type = 1;
     // delayed work called by wcd direct thread pcm set
     es9218p_sabre_hifi2lpb();
     es9218p_sabre_bypass2hifi();
@@ -3801,10 +3807,11 @@ static int chargerlogo_chipstate_get(void)
 static int es9218_sabre_wcdon2bypass_get(struct snd_kcontrol *kcontrol,
         struct snd_ctl_elem_value *ucontrol)
 {
-    pr_err("%s(): power state = %d\n", __func__, es9218_power_state);
+    ucontrol->value.integer.value[0] =
+        (es9218_power_state == ESS_PS_BYPASS) ? 1 : 0;
 
-    ucontrol->value.enumerated.item[0] = es9218_power_state;
-    pr_err("%s(): ucontrol = %d\n", __func__, ucontrol->value.enumerated.item[0]);
+    pr_debug("%s(): power state = %d, bypass = %ld\n",
+             __func__, es9218_power_state, ucontrol->value.integer.value[0]);
 
     return 0;
 }
@@ -3825,9 +3832,11 @@ static int es9218_sabre_wcdon2bypass_put(struct snd_kcontrol *kcontrol,
 
     ret = (int)ucontrol->value.integer.value[0];
 
-    pr_err("%s(): entry wcd on : %d \n ", __func__ , ret);
+    pr_debug("%s(): entry wcd on : %d \n ", __func__ , ret);
 
     if(ret == 0) {
+        if (g_headset_type <= 0)
+            g_headset_type = 1;
         if(es9218_start && !g_es9218_priv->es9218_data->ess_hifi_exception) {
             if( __es9218_sabre_headphone_on() == 0 )
                 es9218p_sabre_bypass2hifi();

@@ -257,7 +257,7 @@ else
     systemctl enable v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
 fi
 
-for bad_unit in eg25-manager.service multipathd.service multipathd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer; do
+for bad_unit in eg25-manager.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer; do
     if ! is_chroot_like; then
         systemctl disable --now "$bad_unit" 2>/dev/null || true
     else

@@ -41,7 +41,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 4. Audio, Altavoces estéreo (`TFA987x`), Quad DAC (`ES9218P`) y Jack 3.5 mm
 - **Drivers y parches ASoC:**
-  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` para evitar `-EPERM` en `alsamixer`/`spa.alsa` y calibración `ESS_0103`)
+  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` sin `-EPERM`, `g_headset_type` seguro, `wcdon2bypass_get` `0/1` y calibración `ESS_0103`)
   - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
 - **Perfil ALSA UCM2:**
   - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/`
@@ -67,7 +67,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 6. Wi-Fi (`ath11k`), Bluetooth (`QCA6390`), NFC (`NXP NCI`), USB y Módem 5G (`SDX55M`)
 - **Wi-Fi / Bluetooth / NFC / PCIe / USB:**
-  - Repo: `userspace/networkmanager/10-v60-usb.conf`, `80-v60-wifi-powersave.conf` (`wifi.powersave = 2`) → `/etc/NetworkManager/conf.d/`
+  - Kernel config: `kernel/config/timelm_defconfig` (`CONFIG_BT_LE=y`, `CONFIG_BT_RFCOMM=m`, `CONFIG_BT_BNEP=m`, `CONFIG_BT_AOSPEXT=y`, `CONFIG_BT_MSFTEXT=y`).
+  - Repo: `userspace/networkmanager/10-v60-usb.conf`, `80-v60-wifi-powersave.conf` (`wifi.powersave = 2`) → `/etc/NetworkManager/conf.d/` (`install-userspace.sh` desactiva `systemd-networkd` redundante).
   - Repo: `userspace/udev/{60-v60-pcie-pm.rules,60-v60-bt-stability.rules,99-qca6390-bt-nosuspend.rules}` → `/etc/udev/rules.d/`
   - NFC (`nfc0`): `kernel/dts/sm8250-lge-timelm.dts` (`&i2c1` `nfc@28` `nxp,nxp-nci-i2c`, módulos `nfc`/`nci`/`nxp_nci`).
 - **Módem 5G (`SDX55M`):**
@@ -80,7 +81,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 7. Cámaras, VCM autofoco, OIS hardware, Flash y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
 - **Sensores V4L2 CCI, actuadores VCM, OIS y parches CSIPHY/Flash:**
-  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5kgw1.c` incluye OIS hardware `lc898124ep3` `@0x3e` y 3 modos a 30 fps base; `s5k3m5.c`, `lc898217xc.c` ampliado con `onnn,lc898219xi`, `dw9807-vcm.c` con fix `pm_runtime`/`dw9800` y `camss-csiphy.c` con timer `300 MHz` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`)
+  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5kgw1_ois_fw.h,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5kgw1.c` carga el firmware completo OIS `lc898124ep3` `@0x3e` desde `s5kgw1_ois_fw.h`, verifica checksum hardware, inicializa giroscopio y expone 3 modos a 30 fps base; `s5k3m5.c`, `lc898217xc.c` ampliado con `onnn,lc898219xi`, `dw9807-vcm.c` con fix `pm_runtime`/`dw9800` y `camss-csiphy.c` con timer `300 MHz` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`)
   - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0` `s5kgw1` + `vcm_rear_main` `lc898219xi` + `vmvdd`/`vaf`, `&cci0_i2c1` `s5k3m5`, `&cci1_i2c0` `s5k3j1` + `vcm_front` `dw9800`/`dw9807-vcm`, `&pm8150l_flash` `led_flash_0`, `vreg_l1c_1p8`, `vreg_cam_rear_n_afvdd`, `vreg_cam_rear_n_mvdd`)
 - **Perfiles de calibración `libcamera` SoftISP y WirePlumber:**
   - Repo: `userspace/libcamera/ipa/simple/{s5kgw1.yaml,s5k3m5.yaml,s5k3j1.yaml}` → `/usr/share/libcamera/ipa/simple/` (incluye `BlackLevel: 4096` y matrices 3x3 CCM multi-CCT de fábrica).

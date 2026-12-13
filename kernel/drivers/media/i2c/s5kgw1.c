@@ -17,6 +17,8 @@
 #include <media/v4l2-device.h>
 #include <media/v4l2-fwnode.h>
 
+#include "s5kgw1_ois_fw.h"
+
 #define S5KGW1_LINK_FREQ			1248000000ULL
 #define S5KGW1_PIXEL_RATE			1920000000ULL
 #define S5KGW1_MCLK_FREQ			(19200 * HZ_PER_KHZ)
@@ -46,8 +48,27 @@
 #define S5KGW1_AGAIN_SHIFT			5
 
 #define S5KGW1_OIS_I2C_ADDR		0x3e
-#define S5KGW1_OIS_REG_MODE		CCI_REG8(0xf100)
-#define S5KGW1_OIS_REG_SERVO		CCI_REG32(0xf012)
+#define S5KGW1_OIS_CMD_IO_ADR		CCI_REG32(0xc000)
+#define S5KGW1_OIS_CMD_IO_DAT		CCI_REG32(0xd000)
+#define S5KGW1_OIS_CMD_REMAP_MAIN	CCI_REG32(0xf000)
+#define S5KGW1_OIS_CMD_ROMVER		CCI_REG32(0xf00f)
+#define S5KGW1_OIS_OLD_VER		0x20161121U
+#define S5KGW1_OIS_CMD_CENTER		CCI_REG32(0xf010)
+#define S5KGW1_OIS_SRV_OFF		0x00000000U
+#define S5KGW1_OIS_SRV_ON		0x00000003U
+#define S5KGW1_OIS_CMD_ENABLE		CCI_REG32(0xf012)
+#define S5KGW1_OIS_DISABLE		0x00000000U
+#define S5KGW1_OIS_ENABLE		0x00000001U
+#define S5KGW1_OIS_CMD_MODE		CCI_REG32(0xf013)
+#define S5KGW1_OIS_STILL_MODE		0x00000001U
+#define S5KGW1_OIS_CMD_GYRO_WR		CCI_REG32(0xf01e)
+#define S5KGW1_OIS_CMD_ZSRV		CCI_REG32(0xf01f)
+#define S5KGW1_OIS_CMD_STATUS		CCI_REG32(0xf100)
+#define S5KGW1_OIS_REG_DMA_CS		CCI_REG32(0x0100)
+#define S5KGW1_OIS_REG_DMB_CS		CCI_REG32(0x0104)
+#define S5KGW1_OIS_REG_PM_CS		CCI_REG32(0x0110)
+#define S5KGW1_OIS_SYSDSP_REMAP		0xd000acU
+#define S5KGW1_OIS_ROMINFO		0xe0500cU
 
 #define S5KGW1_REG_VTS			CCI_REG16(0x0340)
 #define S5KGW1_VTS_MAX			0xffff
@@ -2366,6 +2387,207 @@ error_free_hdlr:
 	return ret;
 }
 
+static int s5kgw1_ois_send(struct i2c_client *client, const u8 *buf, int len)
+{
+	int ret = i2c_master_send(client, buf, len);
+
+	if (ret < 0)
+		return ret;
+	return (ret == len) ? 0 : -EIO;
+}
+
+static int s5kgw1_ois_poll_ready(struct s5kgw1 *sensor)
+{
+	u64 val = 1;
+	int i, ret;
+
+	for (i = 0; i < 20; i++) {
+		ret = cci_read(sensor->ois_regmap, S5KGW1_OIS_CMD_STATUS,
+			       &val, NULL);
+		if (ret)
+			return ret;
+		if ((u32)val == 0)
+			return 0;
+		usleep_range(5000, 6000);
+	}
+
+	return -ETIMEDOUT;
+}
+
+static int s5kgw1_ois_download_fw(struct s5kgw1 *sensor)
+{
+	struct i2c_client *client = sensor->ois_client;
+	static const u8 pmem_addr_cmd[5] = { 0x30, 0x00, 0x10, 0x00, 0x00 };
+	static const u8 pm_cs_cmd[4] = {
+		0xf0, 0x0a,
+		(LC898124EP3_PMSize_9_1_1_0 >> 8) & 0xff,
+		LC898124EP3_PMSize_9_1_1_0 & 0xff,
+	};
+	const u32 pm_bytes = LC898124EP3_PMSize_9_1_1_0 * 5U;
+	const u32 dma_bytes = LC898124EP3_DMA_ByteSize_9_1_1_0 * 6U / 4U;
+	const u32 dmb_bytes = LC898124EP3_DMB_ByteSize_9_1_1_0 * 6U / 4U;
+	const u32 dm_total = dma_bytes + dmb_bytes;
+	const u32 expected_cs = (u32)(LC898124EP3_PMCheckSum_9_1_1_0 +
+				      LC898124EP3_DMA_CheckSum_9_1_1_0 +
+				      LC898124EP3_DMB_CheckSum_9_1_1_0);
+	u64 romver = 0, rominfo = 0, pm_cs = 0, dma_cs = 0, dmb_cs = 0;
+	u8 pkt[11];
+	u32 off, cs_sum;
+	int ret;
+
+	BUILD_BUG_ON(sizeof(LC898124EP3_PM_9_1_1_0) != 1415U * 5U);
+	BUILD_BUG_ON(sizeof(LC898124EP3_DM_9_1_1_0) !=
+		     (LC898124EP3_DMA_ByteSize_9_1_1_0 +
+		      LC898124EP3_DMB_ByteSize_9_1_1_0) * 6U / 4U);
+
+	ret = cci_read(sensor->ois_regmap, S5KGW1_OIS_CMD_ROMVER, &romver, NULL);
+	if (ret)
+		return ret;
+	if ((u32)romver == S5KGW1_OIS_OLD_VER)
+		return -ENODEV;
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_IO_ADR,
+		  S5KGW1_OIS_ROMINFO, &ret);
+	cci_read(sensor->ois_regmap, S5KGW1_OIS_CMD_IO_DAT, &rominfo, &ret);
+	if (ret)
+		return ret;
+
+	if ((rominfo & 0xff) == 0x01)
+		return 0; /* Firmware already active in RAM */
+	if ((rominfo & 0xff) != 0x0a)
+		return -EIO;
+
+	/* 1. Download Program Memory (PM) in <= 11-byte CCI bursts */
+	ret = s5kgw1_ois_send(client, pmem_addr_cmd, sizeof(pmem_addr_cmd));
+	if (ret)
+		return ret;
+
+	pkt[0] = 0x40;
+	for (off = 0; off < pm_bytes; off += 10) {
+		u32 chunk = min_t(u32, 10U, pm_bytes - off);
+
+		memcpy(&pkt[1], &LC898124EP3_PM_9_1_1_0[off], chunk);
+		ret = s5kgw1_ois_send(client, pkt, 1 + chunk);
+		if (ret)
+			return ret;
+	}
+
+	ret = s5kgw1_ois_send(client, pm_cs_cmd, sizeof(pm_cs_cmd));
+	if (ret)
+		return ret;
+
+	/* 2. Download Data Memory (DMA + DMB) in 6-byte CCI bursts */
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_DMA_CS, 0, &ret);
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_DMB_CS, 0, &ret);
+	if (ret)
+		return ret;
+
+	for (off = 0; off < dm_total; off += 6) {
+		u32 chunk = min_t(u32, 6U, dm_total - off);
+
+		ret = s5kgw1_ois_send(client, &LC898124EP3_DM_9_1_1_0[off],
+				      chunk);
+		if (ret)
+			return ret;
+	}
+
+	/* 3. Verify hardware PM + DMA + DMB checksum */
+	cci_read(sensor->ois_regmap, S5KGW1_OIS_REG_PM_CS, &pm_cs, &ret);
+	cci_read(sensor->ois_regmap, S5KGW1_OIS_REG_DMA_CS, &dma_cs, &ret);
+	cci_read(sensor->ois_regmap, S5KGW1_OIS_REG_DMB_CS, &dmb_cs, &ret);
+	if (ret)
+		return ret;
+
+	cs_sum = (u32)pm_cs + (u32)dma_cs + (u32)dmb_cs;
+	if (cs_sum != expected_cs) {
+		dev_warn(sensor->dev,
+			 "OIS lc898124ep3 checksum mismatch: got 0x%08x, expected 0x%08x\n",
+			 cs_sum, expected_cs);
+		return -EIO;
+	}
+
+	/* 4. Remap to RAM execution & initialize gyro (stock sequence) */
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_REMAP_MAIN, 0, &ret);
+	if (ret)
+		return ret;
+	ret = s5kgw1_ois_poll_ready(sensor);
+	if (ret)
+		return ret;
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_GYRO_WR, 0x6b800000U, &ret);
+	if (ret)
+		return ret;
+	msleep(70);
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_GYRO_WR, 0x6b010000U, &ret);
+	if (ret)
+		return ret;
+	msleep(50);
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_GYRO_WR, 0x1b100000U, &ret);
+	if (ret)
+		return ret;
+	usleep_range(5000, 6000);
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_ZSRV, 0x00000001U, &ret);
+	if (ret)
+		return ret;
+
+	dev_info(sensor->dev,
+		 "OIS lc898124ep3 fw loaded (rom 0x%08x), gyro initialized\n",
+		 (u32)romver);
+
+	return 0;
+}
+
+static void s5kgw1_ois_enable(struct s5kgw1 *sensor)
+{
+	int ret;
+
+	if (!sensor->ois_regmap || !sensor->ois_client)
+		return;
+
+	ret = s5kgw1_ois_download_fw(sensor);
+	if (!ret) {
+		cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_CENTER,
+			  S5KGW1_OIS_SRV_ON, &ret);
+		if (!ret)
+			ret = s5kgw1_ois_poll_ready(sensor);
+		if (!ret) {
+			cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_MODE,
+				  S5KGW1_OIS_STILL_MODE, &ret);
+			if (!ret)
+				ret = s5kgw1_ois_poll_ready(sensor);
+		}
+		if (!ret) {
+			cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_ENABLE,
+				  S5KGW1_OIS_ENABLE, &ret);
+			if (!ret)
+				ret = s5kgw1_ois_poll_ready(sensor);
+		}
+	}
+
+	if (ret)
+		dev_warn_once(sensor->dev, "OIS lc898124ep3 enable failed: %d\n",
+			      ret);
+}
+
+static void s5kgw1_ois_disable(struct s5kgw1 *sensor)
+{
+	int ret = 0;
+
+	if (!sensor->ois_regmap)
+		return;
+
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_ENABLE,
+		  S5KGW1_OIS_DISABLE, &ret);
+	cci_write(sensor->ois_regmap, S5KGW1_OIS_CMD_CENTER,
+		  S5KGW1_OIS_SRV_OFF, &ret);
+	if (ret)
+		dev_warn_once(sensor->dev, "OIS lc898124ep3 disable failed: %d\n",
+			      ret);
+}
+
 static int s5kgw1_enable_streams(struct v4l2_subdev *sd,
 				 struct v4l2_subdev_state *state, u32 pad,
 				 u64 streams_mask)
@@ -2402,19 +2624,7 @@ static int s5kgw1_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto error;
 
-	if (sensor->ois_regmap) {
-		int ois_ret = 0;
-
-		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_MODE, 0x00,
-			  &ois_ret);
-		usleep_range(4000, 5000);
-		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_SERVO,
-			  0x00000001, &ois_ret);
-		if (ois_ret)
-			dev_warn_once(sensor->dev,
-				      "OIS lc898124 enable failed: %d\n",
-				      ois_ret);
-	}
+	s5kgw1_ois_enable(sensor);
 
 	return 0;
 
@@ -2432,18 +2642,7 @@ static int s5kgw1_disable_streams(struct v4l2_subdev *sd,
 	struct s5kgw1 *sensor = to_s5kgw1(sd);
 	int ret = 0;
 
-	if (sensor->ois_regmap) {
-		int ois_ret = 0;
-
-		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_MODE, 0x00,
-			  &ois_ret);
-		cci_write(sensor->ois_regmap, S5KGW1_OIS_REG_SERVO,
-			  0x00000000, &ois_ret);
-		if (ois_ret)
-			dev_warn_once(sensor->dev,
-				      "OIS lc898124 center/disable failed: %d\n",
-				      ois_ret);
-	}
+	s5kgw1_ois_disable(sensor);
 
 	cci_write(sensor->regmap, S5KGW1_REG_PAGE_SEL, S5KGW1_PAGE_MAIN, &ret);
 	cci_write(sensor->regmap, S5KGW1_REG_CTRL_MODE, 0, &ret);
