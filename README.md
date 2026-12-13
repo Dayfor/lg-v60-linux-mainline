@@ -18,7 +18,7 @@ Con el bootloader del LG V60 desbloqueado y los archivos descargados en `./relea
 ./scripts/flash-rom.sh --release-dir ./release --slot b --flash-userdata
 ```
 
-Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y `rootfs.img` en `userdata` (`/dev/sda28`), activa la ranura `b` y reinicia el teléfono. Consulta todos los detalles en [`docs/INSTALL_GUIDE.md`](docs/INSTALL_GUIDE.md).
+Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, `recovery_b` (si está presente `recovery.img`) y `rootfs.img` en `userdata` (`/dev/sda28`), activa la ranura `b` y reinicia el teléfono. Consulta todos los detalles en [`docs/INSTALL_GUIDE.md`](docs/INSTALL_GUIDE.md).
 
 ---
 
@@ -50,7 +50,7 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 ```bash
 git clone https://github.com/omnipha/linux-qualcomm-sm8250.git
 cd linux-qualcomm-sm8250
-git checkout 0b0656221b17347cbb27b13cf29a2ae0afce5653
+git checkout ca4cf2a27f8b83ac58292521d30d7b215a1e04f5
 
 ../lg-v60-linux-mainline/scripts/apply-kernel-patches.sh .
 make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig
@@ -114,7 +114,7 @@ Después de tener Mobian base limpio, puedes instalar o desinstalar cualquier ut
 # Ver módulos disponibles y su estado
 ./scripts/install-v60-apps.sh --list
 
-# Instalar el pack completo de las 5 apps gráficas V60
+# Instalar el pack completo de las 6 apps gráficas V60
 sudo ./scripts/install-v60-apps.sh --pack apps
 
 # Instalar módulos puntuales (ej: mouse + float-hub, gaming, o teclado es_ES)
