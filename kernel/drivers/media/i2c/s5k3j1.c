@@ -90,7 +90,6 @@ static const char * const s5k3j1_test_pattern_menu[] = {
 static const char * const s5k3j1_supply_names[] = {
 	"vdda",
 	"vddio",
-	"vddd",
 };
 
 #define S5K3J1_NUM_SUPPLIES	ARRAY_SIZE(s5k3j1_supply_names)
@@ -101,6 +100,7 @@ struct s5k3j1 {
 	struct clk *mclk;
 	struct gpio_desc *reset_gpio;
 	struct regulator_bulk_data supplies[S5K3J1_NUM_SUPPLIES];
+	struct regulator *vddd;
 
 	struct v4l2_subdev sd;
 	struct media_pad pad;
@@ -1177,6 +1177,12 @@ static int s5k3j1_power_on(struct device *dev)
 	if (ret)
 		return ret;
 
+	if (sensor->vddd) {
+		ret = regulator_enable(sensor->vddd);
+		if (ret)
+			goto disable_supplies;
+	}
+
 	usleep_range(USEC_PER_MSEC, 2 * USEC_PER_MSEC);
 
 	gpiod_set_value_cansleep(sensor->reset_gpio, 0);
@@ -1192,6 +1198,9 @@ static int s5k3j1_power_on(struct device *dev)
 
 assert_reset:
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
+	if (sensor->vddd)
+		regulator_disable(sensor->vddd);
+disable_supplies:
 	regulator_bulk_disable(S5K3J1_NUM_SUPPLIES, sensor->supplies);
 
 	return ret;
@@ -1204,6 +1213,8 @@ static int s5k3j1_power_off(struct device *dev)
 
 	gpiod_set_value_cansleep(sensor->reset_gpio, 1);
 	clk_disable_unprepare(sensor->mclk);
+	if (sensor->vddd)
+		regulator_disable(sensor->vddd);
 	regulator_bulk_disable(S5K3J1_NUM_SUPPLIES, sensor->supplies);
 
 	return 0;
@@ -1258,6 +1269,15 @@ static int s5k3j1_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(sensor->dev, ret,
 				     "failed to get supply regulators\n");
+
+	sensor->vddd = devm_regulator_get_optional(sensor->dev, "vddd");
+	if (IS_ERR(sensor->vddd)) {
+		ret = PTR_ERR(sensor->vddd);
+		if (ret != -ENODEV)
+			return dev_err_probe(sensor->dev, ret,
+					     "failed to get vddd regulator\n");
+		sensor->vddd = NULL;
+	}
 
 	ret = s5k3j1_power_on(sensor->dev);
 	if (ret)

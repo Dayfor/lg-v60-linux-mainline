@@ -116,7 +116,6 @@ static const char * const s5kgw1_test_pattern_menu[] = {
 static const char * const s5kgw1_supply_names[] = {
 	"vdda",
 	"vddio",
-	"vddd",
 };
 
 #define S5KGW1_NUM_SUPPLIES	ARRAY_SIZE(s5kgw1_supply_names)
@@ -127,6 +126,7 @@ struct s5kgw1 {
 	struct clk *mclk;
 	struct gpio_desc *reset_gpio;
 	struct regulator_bulk_data supplies[S5KGW1_NUM_SUPPLIES];
+	struct regulator *vddd;
 	struct regulator *ois_mvdd;
 	struct regulator *ois_afvdd;
 	struct i2c_client *ois_client;
@@ -2896,10 +2896,16 @@ static int s5kgw1_power_on(struct device *dev)
 	if (ret)
 		return ret;
 
+	if (sensor->vddd) {
+		ret = regulator_enable(sensor->vddd);
+		if (ret)
+			goto disable_supplies;
+	}
+
 	if (sensor->ois_afvdd) {
 		ret = regulator_enable(sensor->ois_afvdd);
 		if (ret)
-			goto disable_supplies;
+			goto disable_vddd;
 	}
 
 	if (sensor->ois_mvdd) {
@@ -2928,6 +2934,9 @@ assert_reset:
 disable_afvdd:
 	if (sensor->ois_afvdd)
 		regulator_disable(sensor->ois_afvdd);
+disable_vddd:
+	if (sensor->vddd)
+		regulator_disable(sensor->vddd);
 disable_supplies:
 	regulator_bulk_disable(S5KGW1_NUM_SUPPLIES, sensor->supplies);
 
@@ -2945,6 +2954,8 @@ static int s5kgw1_power_off(struct device *dev)
 		regulator_disable(sensor->ois_mvdd);
 	if (sensor->ois_afvdd)
 		regulator_disable(sensor->ois_afvdd);
+	if (sensor->vddd)
+		regulator_disable(sensor->vddd);
 	regulator_bulk_disable(S5KGW1_NUM_SUPPLIES, sensor->supplies);
 
 	return 0;
@@ -3006,6 +3017,15 @@ static int s5kgw1_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(sensor->dev, ret,
 				     "failed to get supply regulators\n");
+
+	sensor->vddd = devm_regulator_get_optional(sensor->dev, "vddd");
+	if (IS_ERR(sensor->vddd)) {
+		ret = PTR_ERR(sensor->vddd);
+		if (ret != -ENODEV)
+			return dev_err_probe(sensor->dev, ret,
+					     "failed to get vddd regulator\n");
+		sensor->vddd = NULL;
+	}
 
 	sensor->ois_mvdd = devm_regulator_get_optional(sensor->dev, "vmvdd");
 	if (IS_ERR(sensor->ois_mvdd)) {
