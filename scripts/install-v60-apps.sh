@@ -38,7 +38,7 @@ Módulos individuales:
   es-keyboard           Teclado virtual español personalizado (es_ES) para Plasma Keyboard
 
 Packs disponibles:
-  apps                  telemetry + nav + app-manager + mouse + float-hub
+  apps                  telemetry + camera + nav + app-manager + mouse + float-hub
   essentials            telemetry + nav + app-manager
   touch                 mouse + float-hub
   all                   apps + autorotate-dock

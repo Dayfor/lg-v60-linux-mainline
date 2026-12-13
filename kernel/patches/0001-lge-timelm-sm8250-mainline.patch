@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..bbcaf5652 100644
+index cebbb2da2..ac7421473 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -42,7 +42,29 @@ index cebbb2da2..bbcaf5652 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/leds/common.h>
  #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
-@@ -160,6 +160,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
+@@ -130,12 +130,21 @@ vreg_s4a_1p8: vreg-s4a-1p8 {
+ 		regulator-always-on;
+ 	};
+ 
++	/*
++	 * On LG V60 (kona-timelm-camera_revb.dtsi), pm8150b_gpios 5 actually
++	 * powers camera_front_afvdd_ldo (2.8V for front dw9807-vcm, while the
++	 * stock regulator-haptics-boost node is disabled). Retain always-on
++	 * until upstream dw9807-vcm supports regulator consumers.
++	 */
+ 	vdd_hap_boost: regulator-haptics-boost {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vdd_hap_boost";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
+ 		gpio = <&pm8150b_gpios 5 GPIO_ACTIVE_HIGH>;
+ 		startup-delay-us = <1000>;
+ 		enable-active-high;
++		vin-supply = <&vreg_bob>;
+ 		regulator-always-on;
+ 	};
+ 
+@@ -160,6 +169,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
  		pinctrl-0 = <&cam_rear_w_io_default>;
  	};
  
@@ -89,7 +111,7 @@ index cebbb2da2..bbcaf5652 100644
  	gpio-keys {
  		compatible = "gpio-keys";
  		pinctrl-0 = <&vol_up_n &hot1_key_n>;
-@@ -182,12 +222,71 @@ key-assistant {
+@@ -182,12 +231,71 @@ key-assistant {
  		};
  	};
  
@@ -161,7 +183,7 @@ index cebbb2da2..bbcaf5652 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +390,68 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +399,68 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -230,7 +252,7 @@ index cebbb2da2..bbcaf5652 100644
  };
  
  &apps_rsc {
-@@ -412,6 +573,7 @@ regulators-1 {
+@@ -412,6 +582,7 @@ regulators-1 {
  		vdd-s7-supply = <&vph_pwr>;
  		vdd-s8-supply = <&vph_pwr>;
  		vdd-l4-l5-l6-supply = <&vreg_bob>;
@@ -238,7 +260,7 @@ index cebbb2da2..bbcaf5652 100644
  		vdd-l7-l11-supply = <&vreg_bob>;
  		vdd-l9-l10-supply = <&vreg_bob>;
  		vdd-bob-supply = <&vph_pwr>;
-@@ -432,6 +594,13 @@ vreg_bob: bob {
+@@ -432,6 +603,13 @@ vreg_bob: bob {
  			regulator-always-on;
  		};
  
@@ -252,7 +274,7 @@ index cebbb2da2..bbcaf5652 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -487,7 +656,7 @@ hot1_key_n: hot1-key-n-state {
+@@ -487,7 +665,7 @@ hot1_key_n: hot1-key-n-state {
  &pm8150l_flash {
  	status = "okay";
  
@@ -261,7 +283,7 @@ index cebbb2da2..bbcaf5652 100644
  		function = LED_FUNCTION_FLASH;
  		color = <LED_COLOR_ID_WHITE>;
  		led-sources = <1>, <2>;
-@@ -537,8 +706,7 @@ &ufs_mem_phy {
+@@ -537,8 +715,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -271,7 +293,7 @@ index cebbb2da2..bbcaf5652 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +854,19 @@ data-pins {
+@@ -686,19 +863,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -294,7 +316,7 @@ index cebbb2da2..bbcaf5652 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1046,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1055,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -380,7 +402,7 @@ index cebbb2da2..bbcaf5652 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1129,61 @@ &gpu_zap_shader {
+@@ -902,53 +1138,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -464,7 +486,7 @@ index cebbb2da2..bbcaf5652 100644
  	};
  };
  
-@@ -1029,6 +1264,7 @@ touchscreen@28 {
+@@ -1029,6 +1273,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -472,7 +494,7 @@ index cebbb2da2..bbcaf5652 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1290,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1299,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -568,7 +590,7 @@ index cebbb2da2..bbcaf5652 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1410,26 @@ nfc@28 {
+@@ -1085,6 +1419,26 @@ nfc@28 {
  	};
  };
  
@@ -595,7 +617,7 @@ index cebbb2da2..bbcaf5652 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1441,9 @@ &intc {
+@@ -1096,6 +1450,9 @@ &intc {
  };
  
  &pcie2 {
@@ -605,7 +627,7 @@ index cebbb2da2..bbcaf5652 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1129,6 +1477,14 @@ &camss {
+@@ -1129,6 +1486,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -620,7 +642,7 @@ index cebbb2da2..bbcaf5652 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1492,57 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1501,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -657,6 +679,7 @@ index cebbb2da2..bbcaf5652 100644
 +		vddio-supply = <&vreg_l1c_1p8>;
 +		vmvdd-supply = <&vreg_cam_rear_n_mvdd>;
 +		vaf-supply = <&vreg_cam_rear_n_afvdd>;
++		/* vddd (cam_vdig) has no OS-controlled regulator on LG V60 */
 +
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;
@@ -678,7 +701,15 @@ index cebbb2da2..bbcaf5652 100644
  	};
  };
  
-@@ -1169,6 +1576,43 @@ s5k3m5_out: endpoint {
+@@ -1152,6 +1569,7 @@ camera@10 {
+ 
+ 		vdda-supply = <&vreg_cam_rear_w_avdd>;
+ 		vddio-supply = <&vreg_cam_rear_w_io>;
++		/* vddd (cam_vdig) has no OS-controlled regulator; fixed-focus lens (no afvdd) */
+ 
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
+@@ -1169,6 +1587,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -700,6 +731,7 @@ index cebbb2da2..bbcaf5652 100644
 +
 +		vdda-supply = <&vreg_cam_front_avdd>;
 +		vddio-supply = <&vreg_l5c_1p8>;
++		/* vddd (cam_vdig) has no OS-controlled regulator on LG V60 */
 +
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&cam_mclk2_default &cam_front_reset>;
@@ -722,7 +754,7 @@ index cebbb2da2..bbcaf5652 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1402,6 +1846,14 @@ cpu {
+@@ -1402,6 +1858,14 @@ cpu {
  		};
  	};
  

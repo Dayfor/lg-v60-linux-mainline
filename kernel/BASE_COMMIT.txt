@@ -1,4 +1,4 @@
 Repository: https://github.com/omnipha/linux-qualcomm-sm8250.git
 Branch: main
-Commit: 0b0656221b17347cbb27b13cf29a2ae0afce5653
-Summary: 0b0656221 Documentation: instantnoodlep: document post-reboot sensor verification and persistence
+Commit: ca4cf2a27f8b83ac58292521d30d7b215a1e04f5
+Summary: ca4cf2a27 arm64: dts: qcom: sm8250-lge-timelm: fix SD card 4-bit width, 16mA sleep drive and broken-cd hotplug
