@@ -11,6 +11,7 @@ Expone controles reales del hardware del LG V60 ThinQ (timelm):
 
 import argparse
 import datetime
+import fcntl
 import glob
 import os
 import re
@@ -107,6 +108,10 @@ STRINGS = {
         "recording": "REC {t}",
         "err_preview": "Error de vista previa",
         "err_capture": "No se pudo capturar: {err}",
+        "rot_90": "90°",
+        "rot_180": "180°",
+        "rot_270": "270°",
+        "rot_0": "0°",
     },
     "en": {
         "title": "V60 Pro Camera",
@@ -134,8 +139,19 @@ STRINGS = {
         "recording": "REC {t}",
         "err_preview": "Preview error",
         "err_capture": "Capture failed: {err}",
+        "rot_90": "90°",
+        "rot_180": "180°",
+        "rot_270": "270°",
+        "rot_0": "0°",
     },
 }
+
+ROTATIONS = [
+    ("90r", "rot_90"),
+    ("180", "rot_180"),
+    ("90l", "rot_270"),
+    ("identity", "rot_0"),
+]
 
 
 def t(key: str, **kwargs) -> str:
@@ -247,12 +263,16 @@ def switch_pipewire_mic(use_asmr: bool) -> bool:
     return res.returncode == 0
 
 
-def capture_still_jpeg(camera_id: str, width: int, height: int, out_path: str, settle_frames: int = 8) -> None:
+def capture_still_jpeg(
+    camera_id: str, width: int, height: int, out_path: str,
+    settle_frames: int = 8, video_dir: str = "90r"
+) -> None:
     """Capture one settled JPEG frame at native sensor resolution via libcamerasrc."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     desc = (
         f'libcamerasrc camera-name="{camera_id}" ! '
         f"video/x-raw,width={width},height={height} ! "
+        f"videoconvert ! videoflip video-direction={video_dir} ! "
         f"videoconvert ! jpegenc quality=92 ! "
         f"appsink name=sink emit-signals=false max-buffers=1 drop=true"
     )
@@ -289,7 +309,7 @@ def capture_still_jpeg(camera_id: str, width: int, height: int, out_path: str, s
         pipe.set_state(Gst.State.NULL)
 
 
-def build_video_record_pipeline(node: str, out_path: str, headless: bool = False):
+def build_video_record_pipeline(node: str, out_path: str, headless: bool = False, video_dir: str = "90r"):
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     if headless:
         preview_branch = "fakesink sync=false"
@@ -297,7 +317,7 @@ def build_video_record_pipeline(node: str, out_path: str, headless: bool = False
         preview_branch = "videoconvert ! gtk4paintablesink name=sink"
     desc = (
         f'pipewiresrc target-object="{node}" do-timestamp=true ! '
-        f"video/x-raw,width=1280,height=720 ! tee name=t "
+        f"video/x-raw,width=1280,height=720 ! videoflip video-direction={video_dir} ! tee name=t "
         f"t. ! queue leaky=downstream max-size-buffers=2 ! {preview_branch} "
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
         f"video/x-raw,format=NV12,framerate=30/1 ! "
@@ -327,6 +347,7 @@ class V60CameraApp(Gtk.Application):
         self.cam_idx = 0
         self.mode_idx = 0
         self.flash_mode = 0  # 0=off, 1=torch, 2=flash-on-capture
+        self.rot_idx = 0     # default 90° clockwise for upright portrait
         self.asmr_mic = False
         self.recording = False
         self.rec_start = 0.0
@@ -349,6 +370,7 @@ class V60CameraApp(Gtk.Application):
         self.gain_scale = None
         self.exp_scale = None
         self.flash_btn = None
+        self.rot_btn = None
         self.mic_btn = None
         self.photo_btn = None
         self.video_btn = None
@@ -387,6 +409,10 @@ class V60CameraApp(Gtk.Application):
         self.flash_btn = Gtk.Button(label=t("flash_off"))
         self.flash_btn.connect("clicked", self._on_flash_cycle)
         top_bar.append(self.flash_btn)
+
+        self.rot_btn = Gtk.Button(label=t(ROTATIONS[self.rot_idx][1]))
+        self.rot_btn.connect("clicked", self._on_rot_cycle)
+        top_bar.append(self.rot_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.connect("clicked", self._on_mic_toggle)
@@ -540,9 +566,11 @@ class V60CameraApp(Gtk.Application):
             return False
         self._stop_preview()
         cam = self.current_cam()
+        video_dir = ROTATIONS[self.rot_idx][0]
         desc = (
             f'pipewiresrc target-object="{cam["node"]}" do-timestamp=true ! '
             f"video/x-raw,width=640,height=480 ! videoconvert ! "
+            f"videoflip video-direction={video_dir} ! videoconvert ! "
             f"gtk4paintablesink name=sink"
         )
         try:
@@ -597,6 +625,13 @@ class V60CameraApp(Gtk.Application):
         else:
             self.flash_btn.set_label(t("flash_auto"))
             set_flash_brightness(0)
+
+    def _on_rot_cycle(self, _btn):
+        if self.recording or self._busy:
+            return
+        self.rot_idx = (self.rot_idx + 1) % len(ROTATIONS)
+        self.rot_btn.set_label(t(ROTATIONS[self.rot_idx][1]))
+        self._start_preview()
 
     def _on_mic_toggle(self, _btn):
         self.asmr_mic = not self.asmr_mic
@@ -657,13 +692,14 @@ class V60CameraApp(Gtk.Application):
 
         self._stop_preview()
 
+        video_dir = ROTATIONS[self.rot_idx][0]
         def worker():
             err = None
             try:
                 time.sleep(0.15)
                 if use_flash:
                     set_flash_brightness(255)
-                capture_still_jpeg(cam["camera_id"], w, h, out_path, settle_frames=8)
+                capture_still_jpeg(cam["camera_id"], w, h, out_path, settle_frames=8, video_dir=video_dir)
             except Exception as exc:
                 err = str(exc)
             finally:
@@ -700,7 +736,9 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         time.sleep(0.15)
         try:
-            pipe = build_video_record_pipeline(cam["node"], self.rec_path, headless=False)
+            pipe = build_video_record_pipeline(
+                cam["node"], self.rec_path, headless=False, video_dir=ROTATIONS[self.rot_idx][0]
+            )
             sink = pipe.get_by_name("sink")
             if sink is not None:
                 self.picture.set_paintable(sink.get_property("paintable"))
@@ -776,17 +814,30 @@ def run_self_test() -> int:
     set_flash_brightness(0)
     with tempfile.TemporaryDirectory() as tmp:
         jpg_path = os.path.join(tmp, "test.jpg")
-        capture_still_jpeg(CAMERAS[0]["camera_id"], 4616, 3468, jpg_path, settle_frames=8)
+        capture_still_jpeg(CAMERAS[0]["camera_id"], 4616, 3468, jpg_path, settle_frames=8, video_dir="90r")
         with open(jpg_path, "rb") as fp:
-            hdr = fp.read(4)
-        jsize = os.path.getsize(jpg_path)
-        print(f"Photo JPEG OK: {jsize} bytes, header={hdr.hex()}")
-        if jsize < 10240 or hdr[:2] != b"\xff\xd8":
-            print("FAIL: invalid JPEG")
+            jdata = fp.read()
+        hdr = jdata[:4]
+        jsize = len(jdata)
+        jw, jh = 0, 0
+        pos = 2
+        while pos + 9 < jsize:
+            if jdata[pos] != 0xff:
+                break
+            marker = jdata[pos + 1]
+            if marker in (0xc0, 0xc1, 0xc2):
+                jh = int.from_bytes(jdata[pos + 5:pos + 7], "big")
+                jw = int.from_bytes(jdata[pos + 7:pos + 9], "big")
+                break
+            seg_len = int.from_bytes(jdata[pos + 2:pos + 4], "big")
+            pos += 2 + seg_len
+        print(f"Photo JPEG OK: {jsize} bytes, dims={jw}x{jh}, header={hdr.hex()}")
+        if jsize < 10240 or hdr[:2] != b"\xff\xd8" or (jw, jh) != (3468, 4616):
+            print("FAIL: invalid JPEG or dims")
             return 1
 
         mp4_path = os.path.join(tmp, "test.mp4")
-        pipe = build_video_record_pipeline(CAMERAS[0]["node"], mp4_path, headless=True)
+        pipe = build_video_record_pipeline(CAMERAS[0]["node"], mp4_path, headless=True, video_dir="90r")
         ret = pipe.set_state(Gst.State.PLAYING)
         if ret == Gst.StateChangeReturn.FAILURE:
             pipe.set_state(Gst.State.NULL)
@@ -819,7 +870,7 @@ def main() -> int:
 
     def _sig_clean(_signum, _frame):
         set_flash_brightness(0)
-        sys.exit(0)
+        os._exit(0)
 
     signal.signal(signal.SIGINT, _sig_clean)
     signal.signal(signal.SIGTERM, _sig_clean)
@@ -827,11 +878,23 @@ def main() -> int:
     if args.self_test:
         return run_self_test()
 
+    lock_fp = open("/tmp/v60-camera.lock", "w", encoding="utf-8")
+    try:
+        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("v60-camera.py is already running", file=sys.stderr)
+        return 0
+
     app = V60CameraApp()
     try:
         return app.run([])
     finally:
         set_flash_brightness(0)
+        try:
+            fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
+            lock_fp.close()
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
