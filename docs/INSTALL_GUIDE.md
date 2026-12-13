@@ -1,6 +1,6 @@
 # Guía de instalación — LG V60 ThinQ 5G (`LM-V600TM` / `timelm`)
 
-Esta guía cubre tanto la **instalación directa estilo ROM** (mediante paquetes de Release por `fastboot`) como la **compilación y empaquetado completo desde cero**.
+Esta guía cubre tanto la **instalación directa estilo ROM** (mediante paquetes de Release por `fastboot`) como la **compilación e instalación limpia desde cero** con Mobian + Plasma Mobile 6.
 
 ---
 
@@ -29,7 +29,7 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
 
 ---
 
-## Opción B — Compilar y empaquetar la ROM desde cero
+## Opción B — Compilar y preparar Mobian limpio desde cero
 
 ### Requisitos en el PC de compilación
 - Toolchain ARM64: `aarch64-linux-gnu-gcc`, `make`, `meson`, `ninja`, `cpio`, `gzip`.
@@ -38,19 +38,19 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
 ### Paso 1: Extraer firmware propietario y registro SLPI
 Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) para ubicarlos dentro del rootfs destino (`/lib/firmware/...` y `/usr/share/qcom/`).
 
-### Paso 2: Preparar la imagen raíz Mobian (`forky` ARM64)
-1. Toma una imagen base de **Mobian (`forky`)** para ARM64 (o crea el rootfs con `debootstrap`/`debos`) y asígnale la etiqueta **`mobian_root`**:
+### Paso 2: Preparar la imagen raíz Mobian (`forky`) limpia
+1. Toma una imagen base limpia de **Mobian (`forky`)** para ARM64 (o créala con `debootstrap`/`debos`) y asígnale la etiqueta **`mobian_root`**:
    ```bash
    sudo tune2fs -L mobian_root rootfs.raw.img
    ```
-2. Habilita la arquitectura `armhf` (requerida por `libc6:armhf`), copia `userspace/apt/sources.list` y `userspace/apt/sources.list.d/*` al rootfs, e instala los paquetes listados en `userspace/apt/packages-manual.txt`:
+2. Copia `userspace/apt/sources.list` y `userspace/apt/sources.list.d/*` al rootfs, e instala únicamente los paquetes base limpios de `userspace/apt/packages-core.txt`:
    ```bash
-   sudo dpkg --add-architecture armhf
    sudo apt update
-   grep -vE '^\s*#|^\s*$' userspace/apt/packages-manual.txt | sudo xargs -r apt install -y
+   grep -vE '^\s*#|^\s*$' userspace/apt/packages-core.txt | sudo xargs -r apt install -y
    ```
+   *(Opcional)* Si también vas a usar las apps gráficas V60 (`v60-telemetry`, `v60-nav-config`, `v60-app-manager`, `v60-float-hub`) o el módulo Gaming (`box64`/`waydroid`), instala además `userspace/apt/packages-apps.txt` y/o `userspace/apt/packages-gaming.txt` (con `sudo dpkg --add-architecture armhf` antes de `apt update` si necesitas `libc6:armhf`).
 3. Copia tus blobs de firmware según `docs/FIRMWARE_MANIFEST.txt`.
-4. Configura `/etc/fstab` apuntando por `UUID` a `/dev/sda28` (no uses `LABEL=nuraos` de microSD) y configura swap (`/swapfile` + `zram0`).
+4. Configura `/etc/fstab` apuntando por `UUID` a `/dev/sda28` (nunca uses `LABEL=nuraos` de la microSD para el sistema raíz).
 
 ### Paso 3: Compilar Kernel, módulos y `hexagonrpcd`
 1. **Kernel Linux 7.2:**
@@ -93,16 +93,25 @@ Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en 
    *(Omite `--raw-rootfs` si solo quieres empaquetar `boot.img`, `dtbo.img` y `vbmeta.img`).*
 3. Flashea al dispositivo con `./scripts/flash-rom.sh --release-dir ./release-out --slot b --flash-userdata`.
 
-### Paso 5: Instalar utilidades de espacio de usuario en el LG V60
+### Paso 5: Instalar soporte hardware base y elegir módulos opcionales
 Una vez arrancado en Mobian (o dentro de `chroot` antes de empaquetar `rootfs.img`), ejecuta:
 ```bash
-sudo ./scripts/install-userspace.sh mobian
-systemctl --user enable --now v60-autorotate.service v60-jack-switch.service v60-nav-back.service
+# Base hardware limpia (sin apps opcionales, sin gaming ni ajustes personales):
+sudo ./scripts/install-userspace.sh --user mobian --core-only
+
+# O en terminal interactiva para que te pregunte qué extras opcionales añadir:
+sudo ./scripts/install-userspace.sh --user mobian
 ```
-**Opcionales recomendados:**
-- **Botón Atrás estilo Android:** aplica `userspace/plasma/mobileshell/NavigationPanel.qml.patch` y `qmldir.patch` en `/usr/lib/aarch64-linux-gnu/qt6/qml/org/kde/plasma/private/mobileshell/` y reinicia `plasma-plasmashell.service`.
+Y en la sesión del usuario, activa los servicios base de sesión:
+```bash
+systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service
+```
+
+**Opciones adicionales modularizadas (`./scripts/install-v60-apps.sh`):**
+- **Apps gráficas V60 (`--pack apps` o por módulo):** Monitor V60 (`telemetry`), Barra Android de 4 botones + Atrás (`nav`), Gestor de Apps + Compactador de Ventanas (`app-manager`), Modo Ratón táctil (`mouse`) y Hub Flotante (`float-hub`). Consulta [`docs/OPTIONAL_APPS.md`](OPTIONAL_APPS.md).
+- **Gaming (`gaming`):** `sudo ./scripts/install-v60-apps.sh gaming` instala el wrapper `/usr/local/bin/steam`, env Turnip/SDL, `steam_filedialog_fix.so`, reglas Box64, ZRAM `1.5x` y `/swapfile-ufs`. Si deseas Steam ARM64 + FEX, ejecuta además `./scripts/install-steam-arm64.sh`.
+- **Teclado virtual español (`es-keyboard`):** `sudo ./scripts/install-v60-apps.sh es-keyboard`.
 - **Waydroid:** ejecuta `sudo waydroid init` (con las imágenes de Lineage/Waydroid) y habilita `waydroid-container.service`.
-- **Steam / Box64:** `install-userspace.sh` ya compila `steam_filedialog_fix.so` e instala el wrapper `/usr/local/bin/steam`; instala `box64` (desde el repo APT incluido `userspace/apt/sources.list.d/box64.list`) para ejecutar Steam/juegos x86_64.
 
 ### Nota sobre sensores SLPI (`sns_reg.conf`)
 `hexagonrpcd` mapea `/vendor/etc/sensors/sns_reg_config` hacia `/usr/share/qcom/sensors/sns_reg.conf`. Asegúrate de que exista esa copia (`cp -a /usr/share/qcom/sensors/sns_reg_config /usr/share/qcom/sensors/sns_reg.conf`) con propietario `fastrpc:fastrpc` y que el paquete `iio-sensor-proxy` esté compilado con soporte `libssc` (Debian forky `>= 3.9-1`).

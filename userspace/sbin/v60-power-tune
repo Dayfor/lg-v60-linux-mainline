@@ -1,43 +1,40 @@
 #!/bin/sh
-# Power tuning for LG V60 ThinQ (SM8250 timelm)
+# Power & connectivity tuning for LG V60 ThinQ (SM8250 timelm)
 
-# 1. Balanced CPU frequency caps (avoid runaway 2.84GHz peak heat/drain)
-[ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq ] && echo 1516800 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null || true
-[ -w /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq ] && echo 1862400 > /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq 2>/dev/null || true
-[ -w /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq ] && echo 2073600 > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq 2>/dev/null || true
+# 1. Balanced CPU frequency caps when no persistent user profile overrides them
+if [ ! -r /var/lib/v60-perf-profile ]; then
+    [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq ] && echo 1516800 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null || true
+    [ -w /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq ] && echo 1862400 > /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq 2>/dev/null || true
+    [ -w /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq ] && echo 2073600 > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq 2>/dev/null || true
+fi
 
 # 1b. Cap Adreno 650 GPU to stock 587 MHz to prevent 870 MHz UVLO power spikes
 [ -w /sys/class/devfreq/3d00000.gpu/max_freq ] && echo 587000000 > /sys/class/devfreq/3d00000.gpu/max_freq 2>/dev/null || true
 
-# 2. PCIe ASPM powersupersave
-if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
-    echo powersupersave > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
-fi
-
-# 3. PCIe runtime PM (SDX55M modem 0002:* + Wi-Fi 0000:*)
-for dev in /sys/bus/pci/devices/*; do
-    [ -d "$dev/power" ] || continue
-    if [ -w "$dev/power/autosuspend_delay_ms" ]; then
-        echo 2000 > "$dev/power/autosuspend_delay_ms" 2>/dev/null || true
-    fi
-    if [ -w "$dev/power/control" ]; then
-        echo auto > "$dev/power/control" 2>/dev/null || true
-    fi
+# 2. PCIe runtime PM: keep Wi-Fi (0000:*) and SDX55M modem (0002:*) active ("on")
+# Avoiding D3cold/powersupersave prevents ath11k drops and mhi-pci-generic resume -22 errors
+for dev in \
+    /sys/bus/pci/devices/0000:00:00.0 \
+    /sys/bus/pci/devices/0000:01:00.0 \
+    /sys/bus/pci/devices/0002:00:00.0 \
+    /sys/bus/pci/devices/0002:01:00.0
+do
+    [ -w "$dev/power/control" ] && echo on > "$dev/power/control" 2>/dev/null || true
 done
 
-# 4. USB hub / controller runtime autosuspend
+# 3. USB host controller runtime autosuspend
 for usb in /sys/bus/usb/devices/usb*; do
     [ -w "$usb/power/control" ] && echo auto > "$usb/power/control" 2>/dev/null || true
 done
 
-# 5. Wi-Fi power save on active wireless interfaces
+# 4. Disable Wi-Fi power_save to match NetworkManager (wifi.powersave = 2) and prevent QCA6390 disconnects
 if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-        iw dev "$iface" set power_save on 2>/dev/null || true
+        iw dev "$iface" set power_save off 2>/dev/null || true
     done
 fi
 
-# 6. Soft-block unused NFC radio
+# 5. Soft-block unused NFC radio
 if command -v rfkill >/dev/null 2>&1; then
     rfkill block nfc 2>/dev/null || true
 fi

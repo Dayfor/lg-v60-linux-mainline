@@ -1,0 +1,7 @@
+binfmt-support
+box64
+build-essential
+libc6:armhf
+mangohud
+vulkan-tools
+waydroid

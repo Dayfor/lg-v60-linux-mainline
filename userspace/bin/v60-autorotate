@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Event-driven screen auto-rotation for LG V60 on Plasma Mobile via D-Bus SensorProxy + Waydroid sync."""
+"""Event-driven screen auto-rotation for LG V60 on Plasma Mobile via monitor-sensor + Waydroid sync."""
 
 import os
 import re
@@ -10,9 +10,14 @@ import sys
 import threading
 import time
 
-DISABLED_FLAG = "/home/mobian/.config/v60-autorotate-disabled"
+DISABLED_FLAG = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+    "v60-autorotate-disabled",
+)
 BL_BRIGHTNESS = "/sys/class/backlight/ae94000.dsi.0/brightness"
 BL_POWER = "/sys/class/backlight/ae94000.dsi.0/bl_power"
+DEBOUNCE_SEC = 0.65
+
 ORIENT_MAP = {
     "normal": "none",
     "left-up": "left",
@@ -33,13 +38,16 @@ ANDROID_DEG_TO_PLASMA = {
 }
 WAYDROID_ROT_RE = re.compile(r"Override config changes=.*mRotation=ROTATION_(0|90|180|270).*for displayId=0")
 APP_ORIENT_RE = re.compile(r"mCurrentAppOrientation=(\S+)")
+SENSOR_INIT_RE = re.compile(r"orientation:\s*([a-z-]+)")
+SENSOR_CHG_RE = re.compile(r"Accelerometer orientation changed:\s*([a-z-]+)")
 
 
 def session_env():
+    uid = os.getuid()
     env = dict(os.environ)
-    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
     env.setdefault("WAYLAND_DISPLAY", "wayland-0")
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
     return env
 
 
@@ -61,28 +69,6 @@ def screen_is_on() -> bool:
     except Exception:
         pass
     return True
-
-
-def get_dbus_orientation() -> str:
-    try:
-        res = subprocess.run(
-            [
-                "busctl", "get-property",
-                "net.hadess.SensorProxy",
-                "/net/hadess/SensorProxy",
-                "net.hadess.SensorProxy",
-                "AccelerometerOrientation",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-        )
-        m = re.search(r'"([^"]+)"', res.stdout or "")
-        if m:
-            return m.group(1).strip()
-    except Exception:
-        pass
-    return "undefined"
 
 
 def apply_plasma_rotation(rot_val: str, sync_waydroid: bool = True):
@@ -134,12 +120,15 @@ def main():
 
     def check_android_app_orientation():
         nonlocal last_rot, android_forced_landscape, last_plasma_set_t
-        res = subprocess.run(
-            ["sudo", "-n", "/usr/local/sbin/v60-waydroid-sync", "get-app-rot"],
-            capture_output=True,
-            text=True,
-            timeout=3.0,
-        )
+        try:
+            res = subprocess.run(
+                ["sudo", "-n", "/usr/local/sbin/v60-waydroid-sync", "get-app-rot"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+            )
+        except Exception:
+            return
         m = APP_ORIENT_RE.search(res.stdout or "")
         if not m:
             return
@@ -239,35 +228,59 @@ def main():
     threading.Thread(target=waydroid_watcher, daemon=True).start()
 
     mon_proc = None
+    pending_rot = None
+    pending_since = 0.0
+    use_stdbuf = os.path.exists("/usr/bin/stdbuf")
+
     while running:
         if not screen_is_on() or not autorotate_enabled():
             if mon_proc:
                 stop_proc(mon_proc)
                 mon_proc = None
-            # Mantener la orientacion actual (last_rot) congelada cuando el usuario desactiva la auto-rotacion
+            pending_rot = None
             time.sleep(0.8)
             continue
 
         if mon_proc is None or mon_proc.poll() is not None:
+            cmd = (["stdbuf", "-oL", "monitor-sensor", "--accel"] if use_stdbuf else ["monitor-sensor", "--accel"])
             mon_proc = subprocess.Popen(
-                ["monitor-sensor", "--accel"],
+                cmd,
                 env=session_env(),
-                stdout=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
             )
-            time.sleep(0.3)
 
-        orient = get_dbus_orientation()
-        rot = ORIENT_MAP.get(orient)
-        if rot:
+        wait_t = 0.2 if pending_rot else 1.0
+        rlist, _, _ = select.select([mon_proc.stdout], [], [], wait_t)
+        now = time.monotonic()
+
+        if rlist:
+            line = mon_proc.stdout.readline()
+            if not line:
+                stop_proc(mon_proc)
+                mon_proc = None
+                time.sleep(0.5)
+                continue
+            m = SENSOR_CHG_RE.search(line) or SENSOR_INIT_RE.search(line)
+            if m:
+                rot = ORIENT_MAP.get(m.group(1).strip())
+                if rot:
+                    with state_lock:
+                        last_sensor_rot = rot
+                    if rot != pending_rot:
+                        pending_rot = rot
+                        pending_since = now
+
+        if pending_rot and (now - pending_since) >= DEBOUNCE_SEC:
+            target = pending_rot
+            pending_rot = None
             with state_lock:
-                last_sensor_rot = rot
-                if autorotate_enabled() and not android_forced_landscape and rot != last_rot:
-                    apply_plasma_rotation(rot, sync_waydroid=True)
-                    last_rot = rot
+                if autorotate_enabled() and not android_forced_landscape and target != last_rot:
+                    apply_plasma_rotation(target, sync_waydroid=True)
+                    last_rot = target
                     last_plasma_set_t = time.monotonic()
-
-        time.sleep(0.35)
 
     stop_proc(mon_proc)
 

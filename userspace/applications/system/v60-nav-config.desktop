@@ -1,8 +1,20 @@
 [Desktop Entry]
-Name=Botón Atrás V60
-Comment=Configura el botón Atrás global y por aplicación
+Name=V60 Navigation
+Name[es]=Navegación V60
+Name[en]=V60 Navigation
+GenericName=Buttons & Gestures Settings
+GenericName[es]=Configuración de Botones y Gestos
+GenericName[en]=Buttons & Gestures Settings
+Comment=Configure per-app Back button, haptic feedback and Plasma Mobile navigation bar
+Comment[es]=Configura el botón Atrás por app, vibración háptica y barra de navegación de Plasma Mobile
+Comment[en]=Configure per-app Back button, haptic feedback and Plasma Mobile navigation bar
 Exec=/usr/local/bin/v60-nav-config.py
-Icon=go-previous
+Icon=preferences-desktop-gestures-touch
 Terminal=false
 Type=Application
-Categories=Settings;System;
+Categories=Settings;DesktopSettings;Qt;KDE;
+StartupWMClass=v60-nav-config
+SingleMainWindow=true
+Keywords=navigation;back;buttons;gestures;haptics;v60;
+Keywords[es]=navegacion;atras;botones;gestos;vibracion;v60;
+Keywords[en]=navigation;back;buttons;gestures;haptics;v60;

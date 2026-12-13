@@ -8,12 +8,13 @@ QS.QuickSetting {
     id: root
 
     property bool activeState: false
+    readonly property bool isSpanish: Qt.locale().name.toLowerCase().startsWith("es")
     readonly property string toggleCmd: "/usr/local/bin/v60-mouse-ctl toggle"
     readonly property string statusCmd: "/usr/local/bin/v60-mouse-ctl status"
 
-    text: "Modo Ratón"
+    text: isSpanish ? "Modo Ratón" : "Mouse Mode"
     icon: "input-mouse"
-    status: activeState ? "Activo" : "Inactivo"
+    status: activeState ? (isSpanish ? "Activo" : "Active") : (isSpanish ? "Inactivo" : "Inactive")
     enabled: activeState
     available: true
 

@@ -1,29 +1,33 @@
 #!/bin/sh
-FLAG="/home/mobian/.config/v60-autorotate-disabled"
+FLAG="${XDG_CONFIG_HOME:-$HOME/.config}/v60-autorotate-disabled"
+UID_CUR="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_CUR}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$UID_CUR/bus}"
+
 case "$1" in
 status)
-if [ -e "$FLAG" ]; then
-echo 0
-else
-echo 1
-fi
-;;
+    if [ -e "$FLAG" ]; then
+        echo 0
+    else
+        echo 1
+    fi
+    ;;
 toggle)
-XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus kwriteconfig6 --file kwinrc --group Wayland --key AutoRotate false >/dev/null 2>&1 || true
-if [ -e "$FLAG" ]; then
-rm -f "$FLAG"
-XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus systemctl --user restart v60-autorotate.service >/dev/null 2>&1 &
-sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 1 >/dev/null 2>&1 &
-echo 1
-else
-mkdir -p /home/mobian/.config
-touch "$FLAG"
-sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 0 >/dev/null 2>&1 &
-echo 0
-fi
-;;
+    kwriteconfig6 --file kwinrc --group Wayland --key AutoRotate false >/dev/null 2>&1 || true
+    if [ -e "$FLAG" ]; then
+        rm -f "$FLAG"
+        systemctl --user restart v60-autorotate.service >/dev/null 2>&1 &
+        sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 1 >/dev/null 2>&1 &
+        echo 1
+    else
+        mkdir -p "$(dirname "$FLAG")"
+        touch "$FLAG"
+        sudo -n /usr/local/sbin/v60-waydroid-sync autorotate 0 >/dev/null 2>&1 &
+        echo 0
+    fi
+    ;;
 *)
-echo "Usage: $0 {status|toggle}" >&2
-exit 1
-;;
+    echo "Usage: $0 {status|toggle}" >&2
+    exit 1
+    ;;
 esac

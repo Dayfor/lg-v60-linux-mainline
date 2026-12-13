@@ -1,11 +1,12 @@
 # LG V60 ThinQ 5G (`LM-V600TM` / `timelm`) — Linux Mainline & Mobian / Plasma Mobile 6
 
-Port y puesta a punto completa en **Linux 7.2 Mainline** (`omnipha/linux-qualcomm-sm8250`) y **Mobian (Debian forky) + Plasma Mobile 6 (KWin Wayland)** para el **LG V60 ThinQ 5G (Snapdragon 865 / SM8250)**.
+Port y puesta a punto en **Linux 7.2 Mainline** (`omnipha/linux-qualcomm-sm8250`) y **Mobian (Debian forky) + Plasma Mobile 6 (KWin Wayland)** para el **LG V60 ThinQ 5G (Snapdragon 865 / SM8250)**.
 
 - **Guía completa paso a paso (estilo ROM y desde cero):** [`docs/INSTALL_GUIDE.md`](docs/INSTALL_GUIDE.md)
 - **Índice maestro de búsqueda por subsistema:** [`docs/INDEX.md`](docs/INDEX.md)
+- **Módulos y utilidades opcionales (`install-v60-apps.sh`):** [`docs/OPTIONAL_APPS.md`](docs/OPTIONAL_APPS.md)
 
-> **Nota sobre GitHub y firmware:** Este repositorio Git almacena únicamente código fuente, parches, scripts y configuraciones (sin archivos gigantes ni credenciales personales). Los archivos `.img` grandes (`boot.img`, `dtbo.img`, `vbmeta.img`, `rootfs.img`) se generan con `scripts/build-rom-release.sh` para subirlos a **GitHub Releases**, y la lista exacta de blobs propietarios requeridos desde `/vendor/firmware` está en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt).
+> **Nota sobre GitHub y firmware:** Este repositorio Git almacena únicamente código fuente, parches, scripts y configuraciones (sin imágenes `.img` gigantes ni configuraciones personales). La instalación base (`scripts/install-userspace.sh`) deja un sistema **Mobian + Plasma Mobile 6 limpio** con el soporte hardware del V60, permitiendo elegir aparte apps opcionales, modo gaming o teclado español personalizado. Los `.img` grandes se generan con `scripts/build-rom-release.sh` para **GitHub Releases**, y la lista de blobs propietarios está en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt).
 
 ---
 
@@ -25,20 +26,20 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 
 | Subsistema | Controlador / Implementación | Estado |
 |---|---|---|
-| SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` + `60-ufs-writethrough.rules` | Funcional (root en UFS `/dev/sda28`) |
+| SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` (`write back` nativo + `sysctl` balanceado) | Funcional (root en UFS `/dev/sda28`) |
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
 | Pantalla táctil (`sw42902`) | `lg-sw42902.c` | Funcional |
-| Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` | Funcional (`wifi.powersave = 2` + aislamiento PCIe/UART para estabilidad) |
-| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V) + `qcom_fg.c` | Funcional (5V/9V USB-PD y reporte en `upower`) |
-| USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) | Funcional (`1920x1080@60Hz` / 4K30) |
+| Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` (`wifi.powersave = 2`, `iw power_save off`, PCIe `on`) | Funcional y estable |
+| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
+| USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo & Jack 3.5 mm | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `conf.d/sm8250`) | Altavoces funcionales; Quad DAC/jack en ajuste |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
-| Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` | Funcional (al inclinar; QuickSetting propio) |
-| Módem 5G (`SDX55M`) & Energía | `mhi-pci-generic` (M3 suspend) + `pcie_aspm=powersupersave` + tope GPU 587 MHz | Funcional (ahorro activo, sin cortes UVLO con Steam) |
+| Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
+| Energía, CPU & GPU | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` (tope GPU stock `587 MHz`, `0002:*` PCIe `on`) | Funcional (evita cortes UVLO y reinicios PCIe) |
 
 ---
 
-## Compilación y empaquetado desde cero
+## Compilación e instalación limpia desde cero
 
 ### 1. Kernel Linux (`Image.gz`, `dtbs`, módulos)
 ```bash
@@ -76,52 +77,55 @@ ninja -C build-arm64
 ```
 *(Si solo generas `boot.img`, omite `--raw-rootfs`, o usa por separado `scripts/build-bootimg.sh` y `scripts/make-vbmeta-dtbo.sh`).*
 
-### 4. Espacio de usuario y paquetes en Mobian
-- Copia el repositorio al teléfono con `rsync -a` o `tar` (evita `scp -r` para preservar enlaces simbólicos).
-- Configura APT habilitando multiarch `armhf` (necesario para `libc6:armhf` / Box32) e instala los paquetes:
-  ```bash
-  sudo dpkg --add-architecture armhf
-  sudo cp userspace/apt/sources.list /etc/apt/sources.list
-  sudo cp userspace/apt/sources.list.d/* /etc/apt/sources.list.d/
-  sudo apt update
-  grep -vE '^\s*#|^\s*$' userspace/apt/packages-manual.txt | sudo xargs -r apt install -y
-  ```
-- Aplica la configuración de userspace (udev, ALSA UCM2, SDDM autologin en Plasma Mobile 6, QuickSettings y servicios):
-  ```bash
-  sudo ./scripts/install-userspace.sh mobian
-  systemctl --user enable --now v60-autorotate.service v60-jack-switch.service v60-nav-back.service
-  ```
-- *(Opcional)* Instalar el cliente oficial **Steam ARM64 (`steamrtarm64` + FEX)**:
-  ```bash
-  ./scripts/install-steam-arm64.sh
-  ```
+### 4. Instalación limpia de Mobian en el dispositivo
+1. Copia el repositorio al teléfono con `rsync -a` o `tar` (evita `scp -r` para preservar enlaces simbólicos).
+2. Instala únicamente los paquetes base limpios (`packages-core.txt`):
+   ```bash
+   sudo cp userspace/apt/sources.list /etc/apt/sources.list
+   sudo cp userspace/apt/sources.list.d/* /etc/apt/sources.list.d/
+   sudo apt update
+   grep -vE '^\s*#|^\s*$' userspace/apt/packages-core.txt | sudo xargs -r apt install -y
+   ```
+3. Aplica la configuración base hardware limpia (sin apps extra, sin Gaming/Steam ni ajustes personales):
+   ```bash
+   # En terminal interactiva pregunta si quieres añadir extras opcionales:
+   sudo ./scripts/install-userspace.sh --user mobian
+
+   # O de forma 100% desatendida (solo base limpia Mobian + hardware V60):
+   sudo ./scripts/install-userspace.sh --user mobian --core-only
+   ```
+4. En la sesión gráfica del usuario, activa los servicios base de sesión:
+   ```bash
+   systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service
+   ```
 
 ---
 
-## Gestión de Memoria para Gaming (`steamrtarm64` + FEX-Emu)
+## Módulos y Apps Opcionales (`install-v60-apps.sh`)
 
-Dado que el **LG V60 ThinQ 5G (Qualcomm Snapdragon 865 Kryo 585 / SM8250)** cuenta con **8 GB de RAM LPDDR5**, ejecutar el cliente oficial de Steam y juegos `x86_64` traducidos mediante **FEX-Emu** requiere una jerarquía de memoria escalonada para evitar cierres por falta de memoria (`OOM`) sin degradar el almacenamiento UFS ni provocar tirones:
+Después de tener Mobian base limpio, puedes instalar o desinstalar cualquier utilidad adicional por separado o por packs usando [`scripts/install-v60-apps.sh`](scripts/install-v60-apps.sh) (ver detalles y dependencias APT en [`docs/OPTIONAL_APPS.md`](docs/OPTIONAL_APPS.md)):
 
-| Nivel | Dispositivo / Recurso | Capacidad | Algoritmo / Parámetros | Prioridad | Función |
-|---|---|---|---|---|---|
-| **1** | **RAM Física (LPDDR5)** | 8 GB | Acceso directo | — | Juego activo, KWin Wayland y traducción FEX |
-| **2** | **ZRAM (`/dev/zram0`)** | ~11.1 GB (`1.5x` RAM) | Compresión `zstd` (`systemd-zram-generator`) | `100` | Compresión ultrarrápida en RAM antes de tocar disco |
-| **3** | **Swapfile (`/swapfile-ufs`)** | 8 GB | Archivo contiguo en UFS (`/dev/sda28`) | `10` | Respaldo de emergencia para títulos AAA pesados |
+```bash
+# Ver módulos disponibles y su estado
+./scripts/install-v60-apps.sh --list
 
-### Ajustes del Kernel (`sysctl.d/99-zram-steam.conf`)
+# Instalar el pack completo de las 5 apps gráficas V60
+sudo ./scripts/install-v60-apps.sh --pack apps
 
-El script `scripts/install-userspace.sh` despliega automáticamente esta configuración junto con los siguientes parámetros de kernel optimizados para ZRAM y cargas de trabajo con FEX:
+# Instalar módulos puntuales (ej: mouse + float-hub, gaming, o teclado es_ES)
+sudo ./scripts/install-v60-apps.sh mouse float-hub
+sudo ./scripts/install-v60-apps.sh gaming
+sudo ./scripts/install-v60-apps.sh es-keyboard
 
-- `vm.swappiness = 180` — Prioriza el intercambio hacia la ZRAM comprimida (`zstd`) frente a la expulsión agresiva de caché activa.
-- `vm.page-cluster = 0` — Elimina la lectura anticipada (*read-ahead*) innecesaria, ideal para bloques comprimidos en RAM sin latencia mecánica.
-- `vm.watermark_boost_factor = 0` y `vm.watermark_scale_factor = 125` — Evita micro-tirones (*stuttering*) al reclamar memoria de forma progresiva bajo picos de carga.
-- `vm.vfs_cache_pressure = 200` — Libera rápidamente la caché de inodos y directorios generada por FEX-Emu y Steam al leer miles de librerías `x86_64`.
+# Desinstalar cualquier módulo limpiamente
+sudo ./scripts/install-v60-apps.sh --remove float-hub
+```
 
----
-
-## Utilidades Gráficas de Espacio de Usuario (PyQt6)
-
-El instalador `scripts/install-userspace.sh` despliega automáticamente dos herramientas nativas diseñadas para el uso táctil en **Plasma Mobile 6 / Phosh**:
-
-- **Gestor de Apps V60 (`v60-app-manager.py`)**: Control de procesos y consumo de RAM en tiempo real, cierre limpio/forzado, limpieza de caché y restablecimiento de datos (`dconf` + Flatpak), gestión de permisos Flatpak en vivo y aislamiento de `compatdata`/`shadercache` por AppID para juegos de Steam sin comprometer paquetes críticos del sistema.
-- **Barra de Navegación y Botones Atrás (`v60-nav-config.py` + `v60-nav-backd.py`)**: Demonio en segundo plano (`v60-nav-back.service`) y panel táctil para configurar la barra virtual de 4 botones (Atrás, Inicio, Recientes y Cerrar).
+- **Monitor V60 (`telemetry` — `v60-telemetry.py`)**: Monitorización de CPU/GPU/RAM/batería/red/disco y procesos bajo demanda.
+- **Navegación V60 (`nav` — `v60-nav-config.py` + `v60-nav-backd.py` + QML)**: Barra Android de 4 botones (rotación lateral en horizontal, sin tapar ventanas), botón Atrás configurable por app y vibración háptica.
+- **Gestor de Apps V60 (`app-manager` — `v60-app-manager.py` + `v60-phoc-*`)**: RAM en vivo, cachés, permisos Flatpak, delegación de juegos y compactador de ventanas por app (`kwinrulesrc` + escala interna por ventana).
+- **Modo Ratón V60 (`mouse` — `v60-mouse-config.py` + `mouse_touch.py`)**: Puntero táctil `uinput` consciente de la rotación + QuickSetting y botón Asistente.
+- **V60 Hub Flotante (`float-hub` — `v60-float-hub.py` + `v60-float-hubd.py`)**: Mando virtual Xbox 360 (`uinput`) + teclado/ratón multitáctil en overlay `GtkLayerShell`, perfiles de energía y DisplayPort.
+- **Gaming opcional (`gaming`)**: Wrapper `steam`, Turnip (`turnip-gaming.sh`), SDL (`xbox-sdl2.sh`), `steam_filedialog_fix.c`, reglas Box64, ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB). *(Si quieres el cliente Steam ARM64 + FEX, instala `userspace/apt/packages-gaming.txt` y ejecuta `./scripts/install-steam-arm64.sh`).*
+- **Teclado español opcional (`es-keyboard`)**: Layout personalizado `es_ES` para Plasma Keyboard.
+- **Multiidioma automático (`v60_i18n.py`)**: Todas las apps gráficas, `.desktop` y QuickSettings detectan automáticamente el idioma del sistema (`es` / `en`).
