@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..9e6311e07 100644
+index cebbb2da2..f4f5e913b 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -42,7 +42,34 @@ index cebbb2da2..9e6311e07 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/leds/common.h>
  #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
-@@ -182,12 +182,71 @@ key-assistant {
+@@ -160,6 +160,26 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
+ 		pinctrl-0 = <&cam_rear_w_io_default>;
+ 	};
+ 
++	vreg_cam_rear_n_avdd: regulator-cam-rear-n-avdd {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_cam_rear_n_avdd";
++		regulator-min-microvolt = <2800000>;
++		regulator-max-microvolt = <2800000>;
++		gpio = <&pm8150l_gpios 3 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++	};
++
++	vreg_cam_front_avdd: regulator-cam-front-avdd {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_cam_front_avdd";
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3000000>;
++		gpio = <&pm8150b_gpios 1 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++	};
++
+ 	gpio-keys {
+ 		compatible = "gpio-keys";
+ 		pinctrl-0 = <&vol_up_n &hot1_key_n>;
+@@ -182,12 +202,71 @@ key-assistant {
  		};
  	};
  
@@ -114,7 +141,7 @@ index cebbb2da2..9e6311e07 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +350,68 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +370,68 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -183,7 +210,29 @@ index cebbb2da2..9e6311e07 100644
  };
  
  &apps_rsc {
-@@ -537,8 +658,7 @@ &ufs_mem_phy {
+@@ -412,6 +553,7 @@ regulators-1 {
+ 		vdd-s7-supply = <&vph_pwr>;
+ 		vdd-s8-supply = <&vph_pwr>;
+ 		vdd-l4-l5-l6-supply = <&vreg_bob>;
++		vdd-l1-l8-supply = <&vreg_s4a_1p8>;
+ 		vdd-l7-l11-supply = <&vreg_bob>;
+ 		vdd-l9-l10-supply = <&vreg_bob>;
+ 		vdd-bob-supply = <&vph_pwr>;
+@@ -432,6 +574,13 @@ vreg_bob: bob {
+ 			regulator-always-on;
+ 		};
+ 
++		vreg_l1c_1p8: ldo1 {
++			regulator-name = "vreg_l1c_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
+ 		vreg_l5c_1p8: ldo5 {
+ 			regulator-name = "vreg_l5c_1p8";
+ 			regulator-min-microvolt = <1800000>;
+@@ -537,8 +686,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -193,7 +242,7 @@ index cebbb2da2..9e6311e07 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +806,19 @@ data-pins {
+@@ -686,19 +834,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -216,7 +265,34 @@ index cebbb2da2..9e6311e07 100644
  			bias-pull-up;
  		};
  	};
-@@ -884,17 +1004,55 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
+@@ -878,23 +1026,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+ 		bias-disable;
+ 	};
+ 
++	cam_mclk2_default: cam-mclk2-default-state {
++		pins = "gpio96";
++		function = "cam_mclk";
++		drive-strength = <4>;
++		bias-disable;
++	};
++
++	cam_rear_n_reset: cam-rear-n-reset-state {
++		pins = "gpio93";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_front_reset: cam-front-reset-state {
++		pins = "gpio78";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
+ 	cam_rear_w_io_default: cam-rear-w-io-default-state {
+ 		pins = "gpio98";
+ 		function = "gpio";
  		drive-strength = <2>;
  		bias-disable;
  	};
@@ -275,7 +351,7 @@ index cebbb2da2..9e6311e07 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1060,61 @@ &gpu_zap_shader {
+@@ -902,53 +1109,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -359,7 +435,7 @@ index cebbb2da2..9e6311e07 100644
  	};
  };
  
-@@ -1029,6 +1195,7 @@ touchscreen@28 {
+@@ -1029,6 +1244,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -367,7 +443,7 @@ index cebbb2da2..9e6311e07 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1221,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1270,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -463,7 +539,7 @@ index cebbb2da2..9e6311e07 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1341,26 @@ nfc@28 {
+@@ -1085,6 +1390,26 @@ nfc@28 {
  	};
  };
  
@@ -490,7 +566,7 @@ index cebbb2da2..9e6311e07 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1372,9 @@ &intc {
+@@ -1096,6 +1421,9 @@ &intc {
  };
  
  &pcie2 {
@@ -500,7 +576,105 @@ index cebbb2da2..9e6311e07 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1402,6 +1681,14 @@ cpu {
+@@ -1129,6 +1457,14 @@ &camss {
+ 	status = "okay";
+ 
+ 	ports {
++		port@0 {
++			camss_in_main: endpoint {
++				remote-endpoint = <&s5kgw1_out>;
++				bus-type = <1>;
++				data-lanes = <0 1 2>;
++			};
++		};
++
+ 		port@1 {
+ 			camss_in_uw: endpoint {
+ 				remote-endpoint = <&s5k3m5_out>;
+@@ -1136,6 +1472,45 @@ camss_in_uw: endpoint {
+ 				data-lanes = <0 1 2 3>;
+ 			};
+ 		};
++
++		port@2 {
++			camss_in_front: endpoint {
++				remote-endpoint = <&s5k3j1_out>;
++				clock-lanes = <7>;
++				data-lanes = <0 1 2 3>;
++			};
++		};
++	};
++};
++
++&cci0_i2c0 {
++	camera@3d {
++		compatible = "samsung,s5kgw1";
++		reg = <0x3d>;
++
++		clocks = <&camcc CAM_CC_MCLK0_CLK>;
++		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		reset-gpios = <&tlmm 93 GPIO_ACTIVE_LOW>;
++
++		vdda-supply = <&vreg_cam_rear_n_avdd>;
++		vddio-supply = <&vreg_l1c_1p8>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;
++
++		orientation = <1>;
++		rotation = <90>;
++
++		port {
++			s5kgw1_out: endpoint {
++				remote-endpoint = <&camss_in_main>;
++				bus-type = <1>;
++				data-lanes = <1 2 3>;
++				link-frequencies = /bits/ 64 <1248000000>;
++			};
++		};
+ 	};
+ };
+ 
+@@ -1169,6 +1544,36 @@ s5k3m5_out: endpoint {
+ 	};
+ };
+ 
++&cci1_i2c0 {
++	camera@2d {
++		compatible = "samsung,s5k3j1";
++		reg = <0x2d>;
++
++		clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		reset-gpios = <&tlmm 78 GPIO_ACTIVE_LOW>;
++
++		vdda-supply = <&vreg_cam_front_avdd>;
++		vddio-supply = <&vreg_l5c_1p8>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_mclk2_default &cam_front_reset>;
++
++		orientation = <0>;
++		rotation = <270>;
++
++		port {
++			s5k3j1_out: endpoint {
++				remote-endpoint = <&camss_in_front>;
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <905600000>;
++			};
++		};
++	};
++};
++
+ /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
+ &adsp {
+ 	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
+@@ -1402,6 +1807,14 @@ cpu {
  		};
  	};
  
@@ -641,6 +815,60 @@ index 25f6ec0dc..b5eece052 100644
  obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
 +obj-$(CONFIG_TOUCHSCREEN_LG_SW42902)	+= lg-sw42902.o
  obj-$(CONFIG_TOUCHSCREEN_NT36523_SPI) += nt36523/
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index e5375804b..9ff1c8f9c 100644
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -811,6 +811,16 @@ config VIDEO_S5C73M3
+ 	  This is a V4L2 sensor driver for Samsung S5C73M3
+ 	  8 Mpixel camera.
+ 
++config VIDEO_S5K3J1
++	tristate "Samsung S5K3J1 sensor support"
++	select V4L2_CCI_I2C
++	help
++	  This is a V4L2 sensor driver for Samsung S5K3J1 10MP raw
++	  camera sensor.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called s5k3j1.
++
+ config VIDEO_S5K3M5
+ 	tristate "Samsung S5K3M5 sensor support"
+ 	select V4L2_CCI_I2C
+@@ -833,6 +843,16 @@ config VIDEO_S5K6A3
+ 	  This is a V4L2 sensor driver for Samsung S5K6A3 raw
+ 	  camera sensor.
+ 
++config VIDEO_S5KGW1
++	tristate "Samsung S5KGW1 sensor support"
++	select V4L2_CCI_I2C
++	help
++	  This is a V4L2 sensor driver for Samsung S5KGW1 64MP raw
++	  camera sensor.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called s5kgw1.
++
+ config VIDEO_S5KJN1
+ 	tristate "Samsung S5KJN1 sensor support"
+ 	select V4L2_CCI_I2C
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index a3b2d75a0..f66971193 100644
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -132,9 +132,11 @@ obj-$(CONFIG_VIDEO_RDACM20) += rdacm20.o
+ obj-$(CONFIG_VIDEO_RDACM21) += rdacm21.o
+ obj-$(CONFIG_VIDEO_RJ54N1) += rj54n1cb0c.o
+ obj-$(CONFIG_VIDEO_S5C73M3) += s5c73m3/
++obj-$(CONFIG_VIDEO_S5K3J1) += s5k3j1.o
+ obj-$(CONFIG_VIDEO_S5K3M5) += s5k3m5.o
+ obj-$(CONFIG_VIDEO_S5K5BAF) += s5k5baf.o
+ obj-$(CONFIG_VIDEO_S5K6A3) += s5k6a3.o
++obj-$(CONFIG_VIDEO_S5KGW1) += s5kgw1.o
+ obj-$(CONFIG_VIDEO_S5KJN1) += s5kjn1.o
+ obj-$(CONFIG_VIDEO_SAA6588) += saa6588.o
+ obj-$(CONFIG_VIDEO_SAA6752HS) += saa6752hs.o
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
 index cdcfad2e8..0c9059757 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c

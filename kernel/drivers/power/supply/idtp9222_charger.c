@@ -282,7 +282,7 @@ static irqreturn_t idtp9222_detached_irq(int irq, void *data)
 {
 	struct idtp9222_chg *wlc = data;
 
-	mod_delayed_work(system_wq, &wlc->state_work, msecs_to_jiffies(150));
+	mod_delayed_work(system_dfl_wq, &wlc->state_work, msecs_to_jiffies(150));
 	return IRQ_HANDLED;
 }
 
@@ -298,7 +298,7 @@ static irqreturn_t idtp9222_fault_irq(int irq, void *data)
 	}
 	mutex_unlock(&wlc->lock);
 
-	mod_delayed_work(system_wq, &wlc->state_work, msecs_to_jiffies(50));
+	mod_delayed_work(system_dfl_wq, &wlc->state_work, msecs_to_jiffies(50));
 	return IRQ_HANDLED;
 }
 

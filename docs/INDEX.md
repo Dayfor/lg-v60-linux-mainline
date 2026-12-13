@@ -77,7 +77,12 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/input/misc/{dw7800-haptics.c,qcom-spmi-haptics.c}`
   - Repo: `userspace/modules-load.d/haptics.conf`, `userspace/udev/72-v60-haptics.rules`
 
-## 7. Almacenamiento UFS, Initramfs y Arranque
+## 7. Cámaras y subsistema `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
+- **Sensores V4L2 CCI y Device Tree:**
+  - Repo: `kernel/drivers/media/i2c/{s5kgw1.c,s5k3j1.c}` → Kernel: `drivers/media/i2c/` (`s5k3m5.c` ya en mainline)
+  - DTS: `kernel/dts/sm8250-lge-timelm.dts` (`&camss` `port@0..2`, `&cci0_i2c0`, `&cci0_i2c1`, `&cci1_i2c0`, `vreg_l1c_1p8`)
+
+## 8. Almacenamiento UFS, Initramfs y Arranque
 - **Ajustes I/O y memoria balanceados:**
   - Repo: `userspace/sysctl.d/99-v60-flush.conf` (`swappiness = 40`, `vfs_cache_pressure = 50`, `dirty_writeback_centisecs = 500`) → `/etc/sysctl.d/`
   - Diagnóstico UFS: `docs/diagnostics/diagnostico_ufs.txt`
@@ -87,7 +92,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/config/timelm_defconfig`, `kernel/BASE_COMMIT.txt`
   - Guía paso a paso (estilo ROM y desde cero): `docs/INSTALL_GUIDE.md`
 
-## 8. Mobian base limpio (SDDM + APT)
+## 9. Mobian base limpio (SDDM + APT)
 - **SDDM Wayland y sesión Plasma Mobile:**
   - Repo: `userspace/sddm/10-plasma-mobile.conf` (generado según `--no-autologin` y `--user`) → `/etc/sddm.conf.d/10-plasma-mobile.conf`
   - Repo: `userspace/systemd/system/accounts-daemon.service.d/override.conf`
@@ -97,7 +102,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/apt/packages-apps.txt` (dependencias opcionales de apps gráficas V60)
   - Repo: `userspace/apt/packages-gaming.txt` (paquetes opcionales Gaming / Box64 / Waydroid)
 
-## 9. Módulos y Apps Opcionales (`scripts/install-v60-apps.sh`)
+## 10. Módulos y Apps Opcionales (`scripts/install-v60-apps.sh`)
 - **Instalador modular y documentación:**
   - Repo: `scripts/install-v60-apps.sh`, `docs/OPTIONAL_APPS.md`
 - **Librerías compartidas (multiidioma + config Hub + Phoc):**
@@ -117,5 +122,5 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 - **Teclado español opcional (`es-keyboard`):**
   - Repo: `userspace/plasma/keyboard/{environment.d/90-plasma-keyboard.conf,layouts/es_ES/*,org.kde.plasma.keyboard.desktop}`
 
-## 10. Manifiesto de Firmware Propietario
+## 11. Manifiesto de Firmware Propietario
 - Repo: `docs/FIRMWARE_MANIFEST.txt` (listado completo de archivos esperados en `/lib/firmware/qcom/sm8250/lge/timelm/`, `/lib/firmware/ath11k/QCA6390/hw2.0/` y `/usr/share/qcom/`).

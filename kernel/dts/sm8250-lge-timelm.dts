@@ -160,6 +160,26 @@
 		pinctrl-0 = <&cam_rear_w_io_default>;
 	};
 
+	vreg_cam_rear_n_avdd: regulator-cam-rear-n-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_cam_rear_n_avdd";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+		gpio = <&pm8150l_gpios 3 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+	};
+
+	vreg_cam_front_avdd: regulator-cam-front-avdd {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_cam_front_avdd";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		gpio = <&pm8150b_gpios 1 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 		pinctrl-0 = <&vol_up_n &hot1_key_n>;
@@ -533,6 +553,7 @@
 		vdd-s7-supply = <&vph_pwr>;
 		vdd-s8-supply = <&vph_pwr>;
 		vdd-l4-l5-l6-supply = <&vreg_bob>;
+		vdd-l1-l8-supply = <&vreg_s4a_1p8>;
 		vdd-l7-l11-supply = <&vreg_bob>;
 		vdd-l9-l10-supply = <&vreg_bob>;
 		vdd-bob-supply = <&vph_pwr>;
@@ -551,6 +572,13 @@
 			regulator-max-microvolt = <4000000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
 			regulator-always-on;
+		};
+
+		vreg_l1c_1p8: ldo1 {
+			regulator-name = "vreg_l1c_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
 		vreg_l5c_1p8: ldo5 {
@@ -998,6 +1026,27 @@
 		bias-disable;
 	};
 
+	cam_mclk2_default: cam-mclk2-default-state {
+		pins = "gpio96";
+		function = "cam_mclk";
+		drive-strength = <4>;
+		bias-disable;
+	};
+
+	cam_rear_n_reset: cam-rear-n-reset-state {
+		pins = "gpio93";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_front_reset: cam-front-reset-state {
+		pins = "gpio78";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
 	cam_rear_w_io_default: cam-rear-w-io-default-state {
 		pins = "gpio98";
 		function = "gpio";
@@ -1408,11 +1457,58 @@
 	status = "okay";
 
 	ports {
+		port@0 {
+			camss_in_main: endpoint {
+				remote-endpoint = <&s5kgw1_out>;
+				bus-type = <1>;
+				data-lanes = <0 1 2>;
+			};
+		};
+
 		port@1 {
 			camss_in_uw: endpoint {
 				remote-endpoint = <&s5k3m5_out>;
 				clock-lanes = <7>;
 				data-lanes = <0 1 2 3>;
+			};
+		};
+
+		port@2 {
+			camss_in_front: endpoint {
+				remote-endpoint = <&s5k3j1_out>;
+				clock-lanes = <7>;
+				data-lanes = <0 1 2 3>;
+			};
+		};
+	};
+};
+
+&cci0_i2c0 {
+	camera@3d {
+		compatible = "samsung,s5kgw1";
+		reg = <0x3d>;
+
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 93 GPIO_ACTIVE_LOW>;
+
+		vdda-supply = <&vreg_cam_rear_n_avdd>;
+		vddio-supply = <&vreg_l1c_1p8>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;
+
+		orientation = <1>;
+		rotation = <90>;
+
+		port {
+			s5kgw1_out: endpoint {
+				remote-endpoint = <&camss_in_main>;
+				bus-type = <1>;
+				data-lanes = <1 2 3>;
+				link-frequencies = /bits/ 64 <1248000000>;
 			};
 		};
 	};
@@ -1443,6 +1539,36 @@
 				remote-endpoint = <&camss_in_uw>;
 				data-lanes = <1 2 3 4>;
 				link-frequencies = /bits/ 64 <602500000>;
+			};
+		};
+	};
+};
+
+&cci1_i2c0 {
+	camera@2d {
+		compatible = "samsung,s5k3j1";
+		reg = <0x2d>;
+
+		clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 78 GPIO_ACTIVE_LOW>;
+
+		vdda-supply = <&vreg_cam_front_avdd>;
+		vddio-supply = <&vreg_l5c_1p8>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk2_default &cam_front_reset>;
+
+		orientation = <0>;
+		rotation = <270>;
+
+		port {
+			s5k3j1_out: endpoint {
+				remote-endpoint = <&camss_in_front>;
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <905600000>;
 			};
 		};
 	};
