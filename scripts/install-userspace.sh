@@ -167,8 +167,7 @@ install_sudoer_clean "$US/sudoers/v60-perf" "v60-perf"
 
 echo "=== 6. Instalando perfil ALSA UCM2 (LG timelm) ==="
 install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250
-install -m 0644 "$US/alsa-ucm2/LG/timelm/timelm.conf" /usr/share/alsa/ucm2/LG/timelm/timelm.conf
-install -m 0644 "$US/alsa-ucm2/LG/timelm/HiFi.conf" /usr/share/alsa/ucm2/LG/timelm/HiFi.conf
+install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
 ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf"
 
 echo "=== 7. Instalando Quick Settings de hardware (rotación y escala) ==="
