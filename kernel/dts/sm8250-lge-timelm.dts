@@ -130,12 +130,21 @@
 		regulator-always-on;
 	};
 
+	/*
+	 * On LG V60 (kona-timelm-camera_revb.dtsi), pm8150b_gpios 5 actually
+	 * powers camera_front_afvdd_ldo (2.8V for front dw9807-vcm, while the
+	 * stock regulator-haptics-boost node is disabled). Retain always-on
+	 * until upstream dw9807-vcm supports regulator consumers.
+	 */
 	vdd_hap_boost: regulator-haptics-boost {
 		compatible = "regulator-fixed";
 		regulator-name = "vdd_hap_boost";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
 		gpio = <&pm8150b_gpios 5 GPIO_ACTIVE_HIGH>;
 		startup-delay-us = <1000>;
 		enable-active-high;
+		vin-supply = <&vreg_bob>;
 		regulator-always-on;
 	};
 
@@ -1525,6 +1534,7 @@
 		vddio-supply = <&vreg_l1c_1p8>;
 		vmvdd-supply = <&vreg_cam_rear_n_mvdd>;
 		vaf-supply = <&vreg_cam_rear_n_afvdd>;
+		/* vddd (cam_vdig) has no OS-controlled regulator on LG V60 */
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;
@@ -1559,6 +1569,7 @@
 
 		vdda-supply = <&vreg_cam_rear_w_avdd>;
 		vddio-supply = <&vreg_cam_rear_w_io>;
+		/* vddd (cam_vdig) has no OS-controlled regulator; fixed-focus lens (no afvdd) */
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
@@ -1594,6 +1605,7 @@
 
 		vdda-supply = <&vreg_cam_front_avdd>;
 		vddio-supply = <&vreg_l5c_1p8>;
+		/* vddd (cam_vdig) has no OS-controlled regulator on LG V60 */
 
 		pinctrl-names = "default";
 		pinctrl-0 = <&cam_mclk2_default &cam_front_reset>;

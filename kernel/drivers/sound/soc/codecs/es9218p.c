@@ -363,7 +363,7 @@ static unsigned int es9218_rate = 48000;
 #ifdef ES9218P_NCO
 static unsigned int es9218_mclk = 49152000;
 #endif
-static int g_headset_type = 0;
+static int g_headset_type = 1;
 static int g_avc_volume = 0;
 static int g_volume = 0;
 static int g_left_volume = 0;
@@ -3111,7 +3111,7 @@ static int es9218_headset_type_put(struct snd_kcontrol *kcontrol,
 
     value = (int)ucontrol->value.integer.value[0];
 
-    if(value != 0) {
+    if (value >= 1 && value <= 3) {
 
     #ifdef ES9218P_SYSFS
         if(forced_headset_type != -1 && forced_headset_type != g_headset_type) {
@@ -3991,7 +3991,7 @@ static struct snd_kcontrol_new es9218_digital_ext_snd_controls[] = {
     SOC_SINGLE_EXT("Es9018 AVC Volume", SND_SOC_NOPM, 0, 25, 0,
                     es9218_avc_volume_get,
                     es9218_avc_volume_put),
-    SOC_SINGLE_EXT("Es9018 HEADSET TYPE", SND_SOC_NOPM, 0, 4, 0,
+    SOC_SINGLE_EXT("Es9018 HEADSET TYPE", SND_SOC_NOPM, 0, 3, 0,
                     es9218_headset_type_get,
                     es9218_headset_type_put),
     SOC_SINGLE_EXT("Es9018 Dop", SND_SOC_NOPM, 0, 128, 0,
