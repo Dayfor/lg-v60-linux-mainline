@@ -4,10 +4,11 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Uso:
-  build-rom-release.sh --kernel <Image.gz> --dtb <sm8250-lge-timelm.dtb> --initramfs <initramfs.cpio.gz> [--raw-rootfs <rootfs.ext4.img>] [--out-dir <dir>] [--shrink-rootfs]
+  build-rom-release.sh --kernel <Image.gz> --dtb <sm8250-lge-timelm.dtb> --initramfs <initramfs.cpio.gz> [--recovery <recovery.img>] [--raw-rootfs <rootfs.ext4.img>] [--out-dir <dir>] [--shrink-rootfs]
 
 Genera una carpeta lista para subir como Release a GitHub con:
   - boot.img        (Header v2 + AVB 96 MB)
+  - recovery.img    (imagen recovery opcional si se pasa --recovery)
   - dtbo.img        (DTBO vacío + AVB 24 MB)
   - vbmeta.img      (AVB flags=3)
   - rootfs.img      (imagen sparse fastboot opcional si se pasa --raw-rootfs)
@@ -20,6 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KERNEL_IMG=""
 DTB_IMG=""
 INITRAMFS_IMG=""
+RECOVERY_IMG=""
 RAW_ROOTFS=""
 OUT_DIR="./release-out"
 SHRINK_ROOTFS=0
@@ -29,6 +31,7 @@ while [ "$#" -gt 0 ]; do
         --kernel) KERNEL_IMG="$2"; shift 2 ;;
         --dtb) DTB_IMG="$2"; shift 2 ;;
         --initramfs) INITRAMFS_IMG="$2"; shift 2 ;;
+        --recovery) RECOVERY_IMG="$2"; shift 2 ;;
         --raw-rootfs) RAW_ROOTFS="$2"; shift 2 ;;
         --out-dir) OUT_DIR="$2"; shift 2 ;;
         --shrink-rootfs) SHRINK_ROOTFS=1; shift ;;
@@ -46,6 +49,14 @@ mkdir -p "$OUT_DIR"
 
 "$SCRIPT_DIR/build-bootimg.sh" "$KERNEL_IMG" "$DTB_IMG" "$INITRAMFS_IMG" "$OUT_DIR/boot.img"
 "$SCRIPT_DIR/make-vbmeta-dtbo.sh" "$OUT_DIR"
+
+if [ -n "$RECOVERY_IMG" ]; then
+    if [ ! -f "$RECOVERY_IMG" ]; then
+        echo "ERROR: No se encuentra $RECOVERY_IMG"
+        exit 1
+    fi
+    cp -f "$RECOVERY_IMG" "$OUT_DIR/recovery.img"
+fi
 
 if [ -n "$RAW_ROOTFS" ]; then
     if [ ! -f "$RAW_ROOTFS" ]; then
@@ -81,6 +92,7 @@ O manualmente con fastboot (ranura b):
   fastboot --disable-verity --disable-verification flash vbmeta_b vbmeta.img
   fastboot flash dtbo_b dtbo.img
   fastboot flash boot_b boot.img
+  fastboot flash recovery_b recovery.img  # (si recovery.img está presente)
   fastboot flash userdata rootfs.img   # (solo si rootfs.img está presente; borra userdata)
   fastboot set_active b
   fastboot reboot
@@ -93,6 +105,7 @@ echo "=== Generando SHA256SUMS.txt ==="
 (
     cd "$OUT_DIR"
     FILES=(boot.img dtbo.img vbmeta.img README-FLASH.txt)
+    [ -f recovery.img ] && FILES+=(recovery.img)
     [ -f rootfs.img ] && FILES+=(rootfs.img)
     sha256sum "${FILES[@]}" > SHA256SUMS.txt
 )

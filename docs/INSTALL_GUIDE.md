@@ -6,7 +6,7 @@ Esta guía cubre tanto la **instalación directa estilo ROM** (mediante paquetes
 
 ## Opción A — Instalar como cualquier ROM (`fastboot`)
 
-Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases** (`boot.img`, `dtbo.img`, `vbmeta.img` y opcionalmente `rootfs.img`).
+Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases** (`boot.img`, `recovery.img`, `dtbo.img`, `vbmeta.img` y opcionalmente `rootfs.img`).
 
 ### Requisitos previos
 - LG V60 ThinQ (`timelm`) con el **bootloader desbloqueado**.
@@ -14,13 +14,13 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
 - Respaldo previo de tus datos (flashear `rootfs.img` en `userdata` borra la partición interna).
 
 ### Pasos de flasheo
-1. Descarga del Release `boot.img`, `dtbo.img`, `vbmeta.img`, `rootfs.img` y `SHA256SUMS.txt` en una carpeta (por ejemplo `./release`).
+1. Descarga del Release `boot.img`, `recovery.img`, `dtbo.img`, `vbmeta.img`, `rootfs.img` y `SHA256SUMS.txt` en una carpeta (por ejemplo `./release`).
 2. Reinicia el LG V60 en modo `fastboot` / `fastbootd` y conéctalo al PC por USB.
 3. Ejecuta desde la raíz de este repositorio:
    ```bash
    ./scripts/flash-rom.sh --release-dir ./release --slot b --flash-userdata
    ```
-   *(Si solo quieres actualizar el kernel conservando tu sistema actual en `userdata`, omite `--flash-userdata`).*
+   *(Flashea automáticamente `recovery_b` si `recovery.img` está presente; usa `--no-recovery` para omitirlo. Si solo quieres actualizar el kernel conservando tu sistema actual en `userdata`, omite `--flash-userdata`).*
 4. **Primer arranque (si `rootfs.img` venía compactado):** abre una terminal o entra por SSH y expande el sistema de archivos para usar toda la memoria interna UFS:
    ```bash
    sudo resize2fs /dev/sda28
@@ -57,7 +57,7 @@ Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en 
    ```bash
    git clone https://github.com/omnipha/linux-qualcomm-sm8250.git
    cd linux-qualcomm-sm8250
-   git checkout 0b0656221b17347cbb27b13cf29a2ae0afce5653
+   git checkout ca4cf2a27f8b83ac58292521d30d7b215a1e04f5
 
    ../lg-v60-linux-mainline/scripts/apply-kernel-patches.sh .
    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig
@@ -86,6 +86,7 @@ Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en 
      --kernel ../linux-qualcomm-sm8250/arch/arm64/boot/Image.gz \
      --dtb ../linux-qualcomm-sm8250/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dtb \
      --initramfs ./initramfs.cpio.gz \
+     --recovery /ruta/a/recovery.img \
      --raw-rootfs /ruta/a/rootfs.raw.img \
      --shrink-rootfs \
      --out-dir ./release-out

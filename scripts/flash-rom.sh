@@ -4,19 +4,21 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Uso:
-  flash-rom.sh [--release-dir <dir>] [--slot <a|b>] [--flash-userdata] [--yes] [--no-reboot] [--dry-run]
+  flash-rom.sh [--release-dir <dir>] [--slot <a|b>] [--flash-userdata] [--no-recovery] [--yes] [--no-reboot] [--dry-run]
 
 Flashea el LG V60 ThinQ (timelm) por fastboot como una ROM estándar:
   1. Verifica SHA256SUMS.txt si existe en --release-dir
   2. Flashea vbmeta_<slot>, dtbo_<slot> y boot_<slot>
-  3. Opcionalmente flashea rootfs.img en 'userdata' (/dev/sda28) con --flash-userdata
-  4. Activa la ranura seleccionada y reinicia
+  3. Flashea recovery_<slot> automáticamente si existe recovery.img (omitir con --no-recovery)
+  4. Opcionalmente flashea rootfs.img en 'userdata' (/dev/sda28) con --flash-userdata
+  5. Activa la ranura seleccionada y reinicia
 EOF
 }
 
 RELEASE_DIR="."
 SLOT="b"
 FLASH_USERDATA=0
+FLASH_RECOVERY=1
 ASSUME_YES=0
 DO_REBOOT=1
 DRY_RUN=0
@@ -26,6 +28,7 @@ while [ "$#" -gt 0 ]; do
         --release-dir) RELEASE_DIR="$2"; shift 2 ;;
         --slot) SLOT="$2"; shift 2 ;;
         --flash-userdata) FLASH_USERDATA=1; shift ;;
+        --no-recovery) FLASH_RECOVERY=0; shift ;;
         --yes) ASSUME_YES=1; shift ;;
         --no-reboot) DO_REBOOT=0; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
@@ -85,6 +88,10 @@ echo "=== Flasheando ranura $SLOT en LG V60 ==="
 run_fb --disable-verity --disable-verification flash "vbmeta_${SLOT}" "$RELEASE_DIR/vbmeta.img"
 run_fb flash "dtbo_${SLOT}" "$RELEASE_DIR/dtbo.img"
 run_fb flash "boot_${SLOT}" "$RELEASE_DIR/boot.img"
+
+if [ "$FLASH_RECOVERY" -eq 1 ] && [ -f "$RELEASE_DIR/recovery.img" ]; then
+    run_fb flash "recovery_${SLOT}" "$RELEASE_DIR/recovery.img"
+fi
 
 if [ "$FLASH_USERDATA" -eq 1 ]; then
     echo "=== Flasheando rootfs.img en userdata ==="
