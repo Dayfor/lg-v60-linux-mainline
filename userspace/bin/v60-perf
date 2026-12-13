@@ -3,13 +3,13 @@ set -e
 
 apply_common() {
   if command -v iw >/dev/null 2>&1; then
-    iw dev wlp1s0 set power_save on 2>/dev/null || true
+    for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
+      iw dev "$iface" set power_save off 2>/dev/null || true
+    done
   fi
   for p in /sys/bus/pci/devices/0000:00:00.0/power/control \
-           /sys/bus/pci/devices/0000:01:00.0/power/control; do
-    [ -w "$p" ] && echo auto > "$p" 2>/dev/null || true
-  done
-  for p in /sys/bus/pci/devices/0002:00:00.0/power/control \
+           /sys/bus/pci/devices/0000:01:00.0/power/control \
+           /sys/bus/pci/devices/0002:00:00.0/power/control \
            /sys/bus/pci/devices/0002:01:00.0/power/control; do
     [ -w "$p" ] && echo on > "$p" 2>/dev/null || true
   done
@@ -75,8 +75,14 @@ show_status() {
   done
 }
 
+save_profile() {
+  echo "$1" > /var/lib/v60-perf-profile 2>/dev/null || true
+  echo "$1" > /run/v60-perf-profile 2>/dev/null || true
+}
+
 case "${1:-status}" in
   powersave)
+    save_profile powersave
     set_policy policy0 300000 1248000 20000
     set_policy policy4 710400 1478400 25000
     set_policy policy7 844800 1516800 30000
@@ -84,6 +90,7 @@ case "${1:-status}" in
     apply_common
     ;;
   balanced)
+    save_profile balanced
     set_policy policy0 300000 1516800 10000
     set_policy policy4 710400 1862400 15000
     set_policy policy7 844800 2073600 20000
@@ -91,10 +98,11 @@ case "${1:-status}" in
     apply_common
     ;;
   performance)
+    save_profile performance
     set_policy policy0 300000 1804800 2000
     set_policy policy4 710400 2419200 2000
     set_policy policy7 844800 2841600 2000
-    set_gpu 150000000 870000000 50
+    set_gpu 150000000 670000000 50
     apply_common
     ;;
   status)

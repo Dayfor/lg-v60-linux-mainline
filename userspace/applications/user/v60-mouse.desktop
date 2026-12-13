@@ -1,9 +1,22 @@
 [Desktop Entry]
-Name=Modo Ratón
-Comment=Alterna el modo ratón táctil integrado (botón Asistente o este icono)
-Exec=/usr/local/bin/v60-mouse-ctl toggle
+Name=Mouse Mode
+Name[es]=Modo Ratón
+Name[en]=Mouse Mode
+Comment=Configure gestures, speed, scrolling and toggle touch mouse on LG V60
+Comment[es]=Configura gestos, velocidad, scroll y activa el ratón táctil en LG V60
+Comment[en]=Configure gestures, speed, scrolling and toggle touch mouse on LG V60
+Exec=/usr/local/bin/v60-mouse-config.py
 Icon=input-mouse
 Terminal=false
-StartupNotify=false
+StartupNotify=true
 Type=Application
 Categories=Utility;
+StartupWMClass=v60-mouse
+SingleMainWindow=true
+Actions=Toggle;
+
+[Desktop Action Toggle]
+Name=Toggle Mouse Mode
+Name[es]=Alternar Modo Ratón
+Name[en]=Toggle Mouse Mode
+Exec=/usr/local/bin/v60-mouse-ctl toggle

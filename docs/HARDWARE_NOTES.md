@@ -6,28 +6,32 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 - **NUNCA** ejecutar `kscreen-doctor output.DSI-1.disable`: el controlador MDSS/DSI queda atascado con `enc35 intf1 ctl start interrupt wait failed` hasta reiniciar el teléfono.
 - Para apagar el panel al usar salida externa por HDMI/DP (`v60-hdmi-dock`), bajar el brillo a `0` mediante `/sys/class/backlight/ae94000.dsi.0/brightness` (regla `80-v60-backlight.rules`).
 
-## 2. Cargador USB-C PD (`PM8150B` SMB5) y Fuel Gauge (`qcom_fg`)
+## 2. Cargador USB-C PD (`PM8150B` SMB5), Fuel Gauge (`qcom_fg`) y Gestión Térmica
 - `USBIN_ADAPTER_ALLOW_CFG` (`0x360`): el rango continuo `5V–12V` es **`0x0c`** (12), no `0x0b` (que provoca disparos de subtensión `USBIN_UV` al operar en 5V).
 - Modo de alta corriente (`SW_OVERRIDE_HC_MODE` para `> 500 mA`): requiere `USBIN_ICL_OPTIONS` (`USBIN_MODE_CHG_BIT | USB51_MODE_BIT`), `ICL_OVERRIDE_AFTER_APSD_BIT = 1` y **`CMD_ICL_OVERRIDE = 0`** (`ICL_OVERRIDE_BIT = 0`). Poner `CMD_ICL_OVERRIDE = 1` fuerza el modo legacy de 500 mA (`SW_OVERRIDE_USB51_MODE`).
 - Al desconectar el cable, se debe restablecer el límite seguro de `500 mA` para evitar caídas instantáneas de VBUS al reconectar.
 - `qcom_pm8150b_charger.c` se suscribe a las notificaciones `tcpm-source-psy-*` para aplicar los contratos USB-PD (`5V` hasta `2.0 A`, `9V` hasta `2.5 A`) y no mapear `INHIBIT_CHARGE` como `Full`.
 - `qcom_fg.c` expone `CHARGE_FULL`, `CHARGE_NOW` y `ENERGY_FULL_DESIGN` para que `upower` calcule consumo real en vatios y tiempo restante.
+- **`v60-thermal-manager.sh`**: nunca debe forzar `2200000` (2.2 A) hacia arriba en `pm8150b-charger/current_max` sobre cargadores estándar, ya que provoca caídas de VBUS y reconexiones cíclicas con TCPM; debe respetar la negociación activa y solo reducir `current_max` si la batería alcanza `>= 38°C` (`1.5 A`) o `>= 41°C` (`0.9 A`).
 
-## 3. Estabilidad eléctrica (Steam / GPU) y consumo
-- Una tabla OPP de overclock a `870 MHz` en Adreno 650 genera picos de corriente que disparan corte por bajo voltaje en el PMIC (`OFF:PS_HOLD(UVLO)`) cuando la batería está baja (~20–25%).
-- `/usr/local/sbin/v60-power-tune` fija `/sys/class/devfreq/3d00000.gpu/max_freq` a la frecuencia stock **`587000000` (587 MHz)**, aplica `pcie_aspm = powersupersave`, `power/control = auto` en PCIe (permitiendo al módem `SDX55M` pasar a estado M3 suspendido), activa `power_save` en Wi-Fi (`80-v60-wifi-powersave.conf`) y bloquea `nfc0` por software.
-- La unidad `v60-power-tune.service` usa `After=local-fs.target` (no `After=multi-user.target`, que generaba ciclo de espera al arrancar).
+## 3. Estabilidad Wi-Fi (`ath11k`), Módem PCIe (`SDX55M`) y GPU/Batería
+- Una tabla OPP de overclock a `870 MHz` en Adreno 650 genera picos de corriente que disparan corte por bajo voltaje en el PMIC (`OFF:PS_HOLD(UVLO)`) cuando la batería está baja (~20–25%). `v60-power-tune` fija el tope stock en **`587000000` (587 MHz)** (y `v60-perf performance` limita el turbo a `670 MHz`).
+- **Wi-Fi y PCIe (`QCA6390` + `SDX55M`)**: activar `pcie_aspm = powersupersave`, `iw power_save on` o `power/control = auto` en PCIe provoca cortes de Wi-Fi (`ath11k_pci`) y fallos `mhi-pci-generic 0002:01:00.0: failed to resume device: -22` / `retraining failed`.
+  - Por ello, `v60-power-tune`, `v60-perf` y `60-v60-pcie-pm.rules` mantienen `power/control = "on"` en `0000:*` (Wi-Fi) y `0002:*` (Módem), junto con `wifi.powersave = 2` (`80-v60-wifi-powersave.conf`) e `iw dev ... set power_save off`.
+- **Reglas opcionales de DisplayPort/USB hub (`userspace/udev/optional/`)**: mantener `88e8000.phy`, `ae90000.displayport-controller` y todos los hubs USB en `on` de forma permanente aumenta el consumo en reposo (~2.3–3.3 W), por lo que quedan fuera de la base limpia.
 
 ## 4. DisplayPort / USB-C a HDMI
 - `&usb_1_qmpphy` necesita `orientation-switch;` en `sm8250-lge-timelm.dts` para evitar `phy initialization timed-out`.
 - En `drivers/phy/qualcomm/phy-qcom-qmp-combo.c` se eliminó la doble llamada a `clk_disable_unprepare(qmp->pipe_clk)` en la ruta de timeout.
 - En `drivers/gpu/drm/msm/dp/dp_panel.c` se fijó `max_supported_bpp = 24` (8-bit RGB) para compatibilidad estable con adaptadores USB-C a HDMI (`1920x1080@60Hz` / 4K30).
+- `v60-hdmi-dock` filtra modos `>= 3840` con `> 31 Hz` (evitando saturar 2 carriles DP), evita reinicios repetitivos de `iio-sensor-proxy` y solo ejecuta `kscreen-doctor` si la rotación de `DSI-1` realmente cambió.
 
 ## 5. Rotación automática y sensores SLPI
 - `iio-sensor-proxy` bloqueaba a `kwin_wayland` corriendo bajo `systemd --user` porque Polkit tenía `allow_any=no`: resuelto con `50-v60-sensor-proxy.rules`.
 - `iio-sensor-proxy.service.d/override.conf` + `v60-sensor-kick.service` ordenan el arranque tras `hexagonrpcd.service` para evitar el timeout de 30 s esperando el registro SLPI.
-- `/usr/local/bin/v60-autorotate` aplica la rotación mediante `kscreen-doctor`, pausa `monitor-sensor` con pantalla apagada y está conectado al botón de barra superior (`v60-autorotate-ctl`).
+- `/usr/local/bin/v60-autorotate` lee eventos en tiempo real vía `monitor-sensor --accel` con antirrebote (`0.65 s`) en lugar de hacer polling con `busctl`, pausa con pantalla apagada y está conectado al botón de barra superior (`v60-autorotate-ctl`).
 
-## 6. Almacenamiento raíz interno vs microSD
+## 6. Almacenamiento UFS, I/O y microSD
 - `initramfs` arranca buscando primero `LABEL=mobian_root` y `/dev/sda28` (UFS interno).
 - `/etc/fstab` en el sistema debe apuntar por `UUID` a `/dev/sda28` (nunca dejar `LABEL=nuraos` de la microSD) para poder extraer o formatear la microSD libremente.
+- No forzar `write through` en `/sys/block/sda/queue/write_cache` (`60-ufs-writethrough.rules` eliminada): el modo `write back` nativo junto con `sysctl.d/99-v60-flush.conf` (`swappiness = 40`, `vfs_cache_pressure = 50`, `dirty_writeback_centisecs = 500`) evita tirones y sobrecarga de I/O.

@@ -4,7 +4,7 @@ export DBUS_FATAL_WARNINGS=0
 export LIBGL_KOPPER_DISABLE=true
 export PATH="$HOME/.local/share/Steam/steamrtarm64/pv-runtime/steam-runtime-steamrt/bin:$PATH"
 
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-KDE}"
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-KDE}"
@@ -51,7 +51,7 @@ fi
 
 # Fallback lookup for KWin XWayland XAUTHORITY file
 if [ -z "${XAUTHORITY:-}" ]; then
-    for xauth_file in "$XDG_RUNTIME_DIR"/xauth_* /run/user/1000/xauth_*; do
+    for xauth_file in "$XDG_RUNTIME_DIR"/xauth_* "/run/user/$(id -u)"/xauth_*; do
         if [ -f "$xauth_file" ]; then
             export XAUTHORITY="$xauth_file"
             break
@@ -85,7 +85,7 @@ is_steam_running() {
             return 0
         fi
     fi
-    pgrep -u "${USER:-mobian}" -f '/steamrtarm64/steam($| )' >/dev/null 2>&1
+    pgrep -u "${USER:-$(id -un)}" -f '/steamrtarm64/steam($| )' >/dev/null 2>&1
 }
 
 # Switch modes or pass URLs when Steam is already running

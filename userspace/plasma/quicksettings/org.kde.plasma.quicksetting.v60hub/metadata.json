@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "V60 Mobian"
+            }
+        ],
+        "Description": "Alterna el mando virtual personalizable y hub en pantalla",
+        "Icon": "input-gaming",
+        "Id": "org.kde.plasma.quicksetting.v60hub",
+        "License": "GPL",
+        "Name": "Mando Hub"
+    }
+}

@@ -1,8 +1,20 @@
 [Desktop Entry]
 Type=Application
-Name=Gestor de Apps V60
-Comment=Control completo de procesos, RAM, caché, datos, permisos y juegos en Mobian
+Name=V60 App Manager
+Name[es]=Gestor de Apps V60
+Name[en]=V60 App Manager
+GenericName=Application Manager
+GenericName[es]=Administrador de Aplicaciones
+GenericName[en]=Application Manager
+Comment=Manage apps, processes, RAM, cache, permissions, backups and Back button
+Comment[es]=Control de apps, procesos, RAM, caché, permisos, respaldos y botón Atrás
+Comment[en]=Manage apps, processes, RAM, cache, permissions, backups and Back button
 Exec=/usr/local/bin/v60-app-manager.py
 Icon=preferences-system-apps
 Terminal=false
-Categories=System;Settings;
+Categories=System;PackageManager;Qt;KDE;
+StartupWMClass=v60-app-manager
+SingleMainWindow=true
+Keywords=apps;applications;ram;cache;games;flatpak;autostart;v60;
+Keywords[es]=apps;aplicaciones;ram;cache;juegos;flatpak;autostart;v60;
+Keywords[en]=apps;applications;ram;cache;games;flatpak;autostart;v60;

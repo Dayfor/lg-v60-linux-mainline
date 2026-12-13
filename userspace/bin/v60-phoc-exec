@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Per-app window-scale wrapper used by Gestor de Apps V60 (Ventanas compactor)."""
+
+import os
+import sys
+
+sys.path.insert(0, "/usr/local/lib/python3.14/dist-packages")
+import v60_phoc_common as phoc
+
+COMPACT_APP_SCALE = "0.68"
+CHROMIUM_BINS = {
+    "chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+    "brave", "brave-browser", "vivaldi", "vivaldi-stable", "microsoft-edge",
+    "opera", "electron", "code", "codium",
+}
+
+
+def main():
+    if len(sys.argv) < 3:
+        raise SystemExit(2)
+    app_id = sys.argv[1]
+    cmd = list(sys.argv[2:])
+
+    cfg = phoc.load_cfg()
+    if phoc.is_app_fit_enabled(cfg, app_id):
+        os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
+        os.environ["QT_SCALE_FACTOR"] = COMPACT_APP_SCALE
+        os.environ["GDK_DPI_SCALE"] = COMPACT_APP_SCALE
+        os.environ["ELM_SCALE"] = COMPACT_APP_SCALE
+
+        exe = os.path.basename(cmd[0]).lower()
+        if exe == "env":
+            # Find actual executable after env assignments
+            idx = 1
+            while idx < len(cmd) and "=" in cmd[idx]:
+                idx += 1
+            if idx < len(cmd):
+                exe = os.path.basename(cmd[idx]).lower()
+                if exe in CHROMIUM_BINS and not any(a.startswith("--force-device-scale-factor") for a in cmd):
+                    cmd.insert(idx + 1, f"--force-device-scale-factor={COMPACT_APP_SCALE}")
+        elif exe in CHROMIUM_BINS:
+            if not any(a.startswith("--force-device-scale-factor") for a in cmd):
+                cmd.insert(1, f"--force-device-scale-factor={COMPACT_APP_SCALE}")
+        elif exe == "flatpak" and len(cmd) >= 3 and cmd[1] == "run":
+            env_flags = [
+                f"--env=QT_SCALE_FACTOR={COMPACT_APP_SCALE}",
+                f"--env=GDK_DPI_SCALE={COMPACT_APP_SCALE}",
+                f"--env=ELM_SCALE={COMPACT_APP_SCALE}",
+            ]
+            cmd = cmd[:2] + env_flags + cmd[2:]
+
+    os.execvp(cmd[0], cmd)
+
+
+if __name__ == "__main__":
+    main()

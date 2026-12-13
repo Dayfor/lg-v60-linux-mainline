@@ -1,6 +1,6 @@
-# Mantener encendido el bus PCIe del QCA6390 (Wi-Fi/BT) para evitar caidas de firmware
-ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0000:00:00.0", ATTR{power/control}="on"
-ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0000:01:00.0", ATTR{power/control}="on"
-# Permitir ahorro de energia solo en el controlador PCIe del modem 5G (0002)
-ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0002:00:00.0", ATTR{power/control}="auto"
-ACTION=="add", SUBSYSTEM=="pci", KERNELS=="0002:01:00.0", ATTR{power/control}="auto"
+# Keep QCA6390 (Wi-Fi/BT 0000:*) and SDX55M modem (0002:*) PCIe endpoints in "on"
+# to avoid ath11k drops and mhi-pci-generic D3cold resume (-22) / retraining failures
+ACTION=="add|change", SUBSYSTEM=="pci", KERNELS=="0000:00:00.0", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="pci", KERNELS=="0000:01:00.0", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="pci", KERNELS=="0002:00:00.0", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="pci", KERNELS=="0002:01:00.0", ATTR{power/control}="on"

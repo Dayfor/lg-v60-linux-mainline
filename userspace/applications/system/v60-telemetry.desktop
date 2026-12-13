@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=V60 Monitor
+Name[es]=Monitor V60
+Name[en]=V60 Monitor
+Comment=Real-time hardware, sensors, network and process monitor for LG V60
+Comment[es]=Monitor en tiempo real de hardware, sensores, red y procesos del LG V60
+Comment[en]=Real-time hardware, sensors, network and process monitor for LG V60
+Exec=/usr/local/bin/v60-telemetry.py
+Icon=utilities-system-monitor
+Terminal=false
+Type=Application
+Categories=System;Monitor;
+StartupWMClass=v60-telemetry
+SingleMainWindow=true

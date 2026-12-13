@@ -1,0 +1,12 @@
+[Unit]
+Description=V60 Floating Hub Overlay Service
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/mobian/.local/bin/v60-float-hubd.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

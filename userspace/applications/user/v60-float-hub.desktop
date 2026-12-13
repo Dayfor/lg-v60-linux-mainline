@@ -1,0 +1,28 @@
+[Desktop Entry]
+Type=Application
+Name=V60 Gamepad Hub
+Name[es]=V60 Mando y Hub
+Name[en]=V60 Gamepad Hub
+GenericName=On-Screen Customizable Controller & Hub
+GenericName[es]=Mando Personalizable en Pantalla y Hub
+GenericName[en]=On-Screen Customizable Controller & Hub
+Comment=Customizable Xbox/Keyboard virtual controller overlay, PC keys and V60 gaming tools
+Comment[es]=Mando virtual Xbox/Teclado personalizable en pantalla, teclas PC y utilidades V60
+Comment[en]=Customizable Xbox/Keyboard virtual controller overlay, PC keys and V60 gaming tools
+Exec=/usr/local/bin/v60-float-hub.py
+Icon=input-gaming
+Categories=Utility;Qt;KDE;
+Keywords=gamepad;controller;mando;hub;xbox;keyboard;v60;
+Keywords[es]=mando;gamepad;control;hub;xbox;teclado;v60;
+Keywords[en]=gamepad;controller;mando;hub;xbox;keyboard;v60;
+StartupNotify=true
+Terminal=false
+StartupWMClass=v60-float-hub
+SingleMainWindow=true
+Actions=Toggle;
+
+[Desktop Action Toggle]
+Name=Toggle Gamepad Hub
+Name[es]=Alternar Mando Flotante
+Name[en]=Toggle Gamepad Hub
+Exec=/usr/local/bin/v60-float-hub-ctl toggle

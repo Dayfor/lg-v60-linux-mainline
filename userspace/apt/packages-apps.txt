@@ -1,0 +1,5 @@
+gir1.2-gtklayershell-0.1
+python3-pyqt6
+qmlkonsole
+wlrctl
+ydotool

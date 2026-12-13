@@ -24,9 +24,10 @@ SPEAKER_SINK_NAME = "alsa_output.platform-sound.HiFi__Speaker__sink"
 
 
 def session_env():
+    uid = os.getuid()
     env = dict(os.environ)
-    env.setdefault("XDG_RUNTIME_DIR", "/run/user/1000")
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
     return env
 
 

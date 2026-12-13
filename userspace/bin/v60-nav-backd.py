@@ -1,7 +1,42 @@
 #!/usr/bin/env python3
-import http.server, subprocess, os, json
+"""Daemon HTTP para el botón Atrás contextual, háptico y layout en vivo de la barra en LG V60."""
+
+import http.server
+import json
+import os
+import subprocess
+import threading
+import urllib.parse
 
 CONFIG_PATH = os.path.expanduser("~/.config/v60-nav-back.json")
+YDOTOOL_SOCK = "/run/ydotool.socket"
+PANEL_EVENT = threading.Event()
+
+DEFAULT_PANEL = {
+    "order": ["tasks", "home", "back", "close"],
+    "visible": {
+        "tasks": True,
+        "home": True,
+        "back": True,
+        "close": True,
+        "rotate": True,
+        "keyboard": True,
+    },
+}
+
+DEFAULT_CFG = {
+    "global": "universal",
+    "haptic": True,
+    "haptic_ms": 18,
+    "apps": {
+        "steam": "esc",
+        "waydroid": "back",
+        "chromium": "alt+left",
+        "firefox": "alt+left",
+        "dolphin": "alt+left",
+    },
+    "panel": DEFAULT_PANEL,
+}
 
 PRESETS = {
     "universal": ["56:1", "105:1", "105:0", "56:0", "158:1", "158:0"],
@@ -9,77 +44,252 @@ PRESETS = {
     "alt+left":  ["56:1", "105:1", "105:0", "56:0"],
     "back":      ["158:1", "158:0"],
     "backspace": ["14:1", "14:0"],
+    "alt+f4":    ["56:1", "62:1", "62:0", "56:0"],
+    "alt+tab":   ["56:1", "15:1", "15:0", "56:0"],
+    "ctrl+z":    ["29:1", "44:1", "44:0", "29:0"],
+    "none":      [],
 }
 
+
+def normalize_panel(panel):
+    if not isinstance(panel, dict):
+        panel = {}
+    raw_order = panel.get("order") or DEFAULT_PANEL["order"]
+    valid_ids = ["tasks", "home", "back", "close"]
+    order = [x for x in raw_order if x in valid_ids]
+    for x in valid_ids:
+        if x not in order:
+            order.append(x)
+    raw_vis = panel.get("visible") or {}
+    vis = {}
+    for k, dv in DEFAULT_PANEL["visible"].items():
+        vis[k] = bool(raw_vis.get(k, dv))
+    return {"order": order, "visible": vis}
+
+
 def load_config():
+    if not os.path.exists(CONFIG_PATH):
+        try:
+            os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+                json.dump(DEFAULT_CFG, f, indent=2)
+        except OSError:
+            pass
+        return json.loads(json.dumps(DEFAULT_CFG))
     try:
-        with open(CONFIG_PATH, "r") as f:
-            return json.load(f)
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            return json.loads(json.dumps(DEFAULT_CFG))
+        cfg.setdefault("global", "universal")
+        cfg.setdefault("haptic", True)
+        cfg.setdefault("haptic_ms", 18)
+        cfg.setdefault("apps", {})
+        cfg["panel"] = normalize_panel(cfg.get("panel"))
+        return cfg
     except Exception:
-        return {"global": "universal", "apps": {"steam": "esc"}}
+        return json.loads(json.dumps(DEFAULT_CFG))
+
+
+def trigger_haptic(ms=18):
+    ms = max(5, min(80, int(ms)))
+    try:
+        from gi.repository import Gio, GLib
+        sys_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        sys_bus.call_sync(
+            "com.lomiri.hfd",
+            "/com/lomiri/hfd",
+            "com.lomiri.hfd.Vibrator",
+            "vibrate",
+            GLib.Variant("(i)", (ms,)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            150,
+            None,
+        )
+        return True
+    except Exception:
+        pass
+    try:
+        subprocess.Popen(
+            ["busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd", "com.lomiri.hfd.Vibrator", "vibrate", "i", str(ms)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def hfd_available():
+    try:
+        from gi.repository import Gio, GLib
+        sys_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        res = sys_bus.call_sync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            GLib.Variant("(s)", ("com.lomiri.hfd",)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            150,
+            None,
+        )
+        return bool(res.unpack()[0])
+    except Exception:
+        return False
+
+
+def get_wayland_active_class():
+    try:
+        from gi.repository import Gio, GLib
+        js_path = "/tmp/v60_backd_win.js"
+        if not os.path.exists(js_path):
+            with open(js_path, "w", encoding="utf-8") as f:
+                f.write('var w=workspace.activeWindow;callDBus("org.v60.BackD","/","org.v60.BackD","Win",w?String(w.resourceClass||""):"");\n')
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        loop = GLib.MainLoop()
+        res = [""]
+        ni = Gio.DBusNodeInfo.new_for_xml(
+            '<node><interface name="org.v60.BackD"><method name="Win"><arg type="s" name="c" direction="in"/></method></interface></node>'
+        )
+
+        def on_call(_conn, _sender, _path, _iface, method, params, inv):
+            if method == "Win":
+                res[0] = params.unpack()[0]
+            inv.return_value(None)
+            if loop.is_running():
+                loop.quit()
+
+        rid = bus.register_object("/", ni.interfaces[0], on_call, None, None)
+        oid = Gio.bus_own_name_on_connection(bus, "org.v60.BackD", Gio.BusNameOwnerFlags.REPLACE, None, None)
+        try:
+            px = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting", None)
+            try:
+                px.call_sync("unloadScript", GLib.Variant("(s)", ("v60_backd_win",)), Gio.DBusCallFlags.NONE, 60, None)
+            except Exception:
+                pass
+            px.call_sync("loadScript", GLib.Variant("(ss)", (js_path, "v60_backd_win")), Gio.DBusCallFlags.NONE, 60, None)
+            px.call_sync("start", None, Gio.DBusCallFlags.NONE, 60, None)
+            GLib.timeout_add(90, lambda: (loop.quit(), False)[1])
+            loop.run()
+            try:
+                px.call_sync("unloadScript", GLib.Variant("(s)", ("v60_backd_win",)), Gio.DBusCallFlags.NONE, 60, None)
+            except Exception:
+                pass
+        finally:
+            Gio.bus_unown_name(oid)
+            bus.unregister_object(rid)
+        return res[0].lower().strip()
+    except Exception:
+        return ""
+
 
 def get_active_context():
     info = []
-    # 1. Consultar ventana activa en Xwayland (Steam, juegos, apps X11)
+    wl = get_wayland_active_class()
+    if wl:
+        info.append(wl)
     for disp in (":0", ":1"):
         try:
             env = os.environ.copy()
             env["DISPLAY"] = disp
-            out = subprocess.check_output(
-                ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
-                env=env, stderr=subprocess.DEVNULL, text=True, timeout=0.3
-            )
+            out = subprocess.check_output(["xprop", "-root", "_NET_ACTIVE_WINDOW"], env=env, stderr=subprocess.DEVNULL, text=True, timeout=0.2)
             wid = out.strip().split()[-1]
             if wid and wid != "0x0":
-                wout = subprocess.check_output(
-                    ["xprop", "-id", wid, "WM_CLASS", "WM_NAME"],
-                    env=env, stderr=subprocess.DEVNULL, text=True, timeout=0.3
-                )
+                wout = subprocess.check_output(["xprop", "-id", wid, "WM_CLASS", "WM_NAME"], env=env, stderr=subprocess.DEVNULL, text=True, timeout=0.2)
                 info.append(wout.lower())
         except Exception:
             pass
+    return "\n".join(info), wl
 
-    # 2. Consultar procesos gráficos activos en segundo plano como respaldo (ej. steamwebhelper en primer plano)
-    try:
-        ps_out = subprocess.check_output(["ps", "-eo", "comm,state"], text=True, timeout=0.3).lower()
-        info.append(ps_out)
-    except Exception:
-        pass
 
-    return "\n".join(info)
+def resolve_action(cfg, win_part, wl):
+    action = cfg.get("global", "universal")
+    matched_rule = "global"
+    apps = cfg.get("apps", {})
+    for pattern, mapped in sorted(apps.items(), key=lambda kv: len(kv[0]), reverse=True):
+        pat = pattern.lower().strip()
+        if not pat:
+            continue
+        if pat in win_part:
+            return mapped, pattern
+    if "steam" in apps and ("gamescope" in wl or "steam" in wl):
+        return apps["steam"], "steam"
+    return action, matched_rule
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def _send_json(self, code, obj):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(obj).encode("utf-8"))
+
     def do_GET(self):
-        if self.path == "/back":
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/status":
             cfg = load_config()
-            action = cfg.get("global", "universal")
-            ctx = get_active_context()
+            win_part, wl = get_active_context()
+            action, rule = resolve_action(cfg, win_part, wl)
+            self._send_json(200, {
+                "ok": True,
+                "active_wayland": wl,
+                "ydotool": os.path.exists(YDOTOOL_SOCK),
+                "hfd": hfd_available(),
+                "resolved_action": action,
+                "matched_rule": rule,
+            })
+            return
 
-            # Comprobar si alguna app con regla propia tiene ventana activa en Xwayland
-            x_part = ctx.split("comm")[0]
-            matched = False
-            for pattern, mapped in cfg.get("apps", {}).items():
-                if pattern.lower() in x_part:
-                    action = mapped
-                    matched = True
-                    break
+        if parsed.path == "/panel-layout":
+            cfg = load_config()
+            self._send_json(200, cfg["panel"])
+            return
 
-            # Si no hubo ventana X11 enfocada, comprobar procesos activos específicos (como steamwebhelper)
-            if not matched:
-                for pattern, mapped in cfg.get("apps", {}).items():
-                    p = pattern.lower()
-                    if p == "steam" and "steamwebhelper" in ctx:
-                        action = mapped
-                        break
+        if parsed.path == "/panel-reload":
+            PANEL_EVENT.set()
+            PANEL_EVENT.clear()
+            cfg = load_config()
+            self._send_json(200, {"ok": True, "panel": cfg["panel"]})
+            return
+
+        if parsed.path == "/panel-watch":
+            changed = PANEL_EVENT.wait(timeout=25.0)
+            cfg = load_config()
+            self._send_json(200, {"changed": changed, "panel": cfg["panel"]})
+            return
+
+        if parsed.path == "/vibrate":
+            cfg = load_config()
+            qs = urllib.parse.parse_qs(parsed.query)
+            ms = int(qs.get("ms", [cfg.get("haptic_ms", 18)])[0])
+            ok = trigger_haptic(ms)
+            self._send_json(200, {"ok": ok, "ms": ms})
+            return
+
+        if parsed.path == "/back":
+            cfg = load_config()
+            win_part, wl = get_active_context()
+            action, _rule = resolve_action(cfg, win_part, wl)
+
+            if cfg.get("haptic", True) and action != "none":
+                trigger_haptic(cfg.get("haptic_ms", 18))
 
             keys = PRESETS.get(action, PRESETS["universal"])
-            env = os.environ.copy()
-            env["YDOTOOL_SOCKET"] = "/run/ydotool.socket"
-            subprocess.Popen(["ydotool", "key"] + keys, env=env)
+            if keys and os.path.exists(YDOTOOL_SOCK):
+                env = os.environ.copy()
+                env["YDOTOOL_SOCKET"] = YDOTOOL_SOCK
+                subprocess.Popen(["ydotool", "key"] + keys, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         self.send_response(200)
         self.end_headers()
+
     def log_message(self, *args):
         pass
 
-http.server.HTTPServer(("127.0.0.1", 18923), Handler).serve_forever()
+
+if __name__ == "__main__":
+    load_config()
+    http.server.ThreadingHTTPServer(("127.0.0.1", 18923), Handler).serve_forever()

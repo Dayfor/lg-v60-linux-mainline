@@ -34,12 +34,80 @@ Item {
 
     property bool isVertical: false
 
+    // Personalización en vivo desde v60-nav-config.py / v60-nav-backd
+    property var buttonOrder: ["tasks", "home", "back", "close"]
+    property var buttonVisible: ({
+        tasks: true,
+        home: true,
+        back: true,
+        close: true,
+        rotate: true,
+        keyboard: true
+    })
+
+    function applyPanelLayout(p) {
+        if (!p) return;
+        if (p.order && p.order.length > 0) {
+            root.buttonOrder = p.order;
+        }
+        if (p.visible) {
+            root.buttonVisible = p.visible;
+        }
+    }
+
+    function fetchPanelLayout() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "http://127.0.0.1:18923/panel-layout", true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                try {
+                    root.applyPanelLayout(JSON.parse(xhr.responseText));
+                } catch (e) {}
+            }
+        };
+        xhr.send();
+    }
+
+    function watchPanelLayout() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (xhr.status === 200) {
+                    try {
+                        var obj = JSON.parse(xhr.responseText);
+                        if (obj && obj.panel) {
+                            root.applyPanelLayout(obj.panel);
+                        }
+                    } catch (e) {}
+                    watchRestartTimer.interval = 50;
+                } else {
+                    watchRestartTimer.interval = 2500;
+                }
+                watchRestartTimer.restart();
+            }
+        };
+        xhr.send();
+    }
+
+    Timer {
+        id: watchRestartTimer
+        interval: 100
+        repeat: false
+        onTriggered: root.watchPanelLayout()
+    }
+
+    Component.onCompleted: {
+        fetchPanelLayout();
+        watchPanelLayout();
+    }
+
     // drop shadow for icons
     MultiEffect {
         anchors.fill: icons
         visible: shadow
         source: icons
-        blurMax: 16
+        blurMax: 6
         shadowEnabled: true
         shadowVerticalOffset: 1
         shadowOpacity: 0.8
@@ -53,64 +121,110 @@ Item {
 
     Item {
         id: icons
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            topMargin: root.isVertical ? root.leftPadding : 0
+            bottomMargin: root.isVertical ? root.rightPadding : 0
+            leftMargin: root.isVertical ? 0 : root.leftPadding
+            rightMargin: root.isVertical ? 0 : root.rightPadding
+        }
 
-        property real buttonLength: 0
+        readonly property var activeOrder: {
+            var res = [];
+            for (var i = 0; i < root.buttonOrder.length; i++) {
+                var id = root.buttonOrder[i];
+                if (root.buttonVisible[id] !== false) {
+                    res.push(id);
+                }
+            }
+            return res;
+        }
+        readonly property int visibleCount: Math.max(1, activeOrder.length)
+        readonly property real spanLength: root.isVertical ? icons.height : icons.width
+        readonly property real buttonLength: Math.min(Kirigami.Units.gridUnit * 8, spanLength * 0.88 / visibleCount)
+        readonly property real startOffset: Math.max(0, (spanLength - visibleCount * buttonLength) / 2)
+        readonly property real cornerSize: Kirigami.Units.gridUnit * 2
 
+        function slotOf(id) {
+            return activeOrder.indexOf(id);
+        }
+
+        // Botón esquina: Rotación sugerida
         NavigationPanelButton {
             id: leftCornerButton
-            visible: root.leftCornerAction.visible
+            visible: (root.buttonVisible.rotate !== false) && (root.leftCornerAction ? root.leftCornerAction.visible : false)
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
-            enabled: root.leftCornerAction.enabled
-            shrinkSize: root.leftCornerAction.shrinkSize
-            iconSource: root.leftCornerAction.iconSource
+            enabled: root.leftCornerAction ? root.leftCornerAction.enabled : false
+            shrinkSize: root.leftCornerAction ? root.leftCornerAction.shrinkSize : 0
+            iconSource: root.leftCornerAction ? root.leftCornerAction.iconSource : ""
+            x: root.isVertical ? 0 : 0
+            y: root.isVertical ? Math.max(0, icons.height - icons.cornerSize) : 0
+            width: root.isVertical ? icons.width : icons.cornerSize
+            height: root.isVertical ? icons.cornerSize : icons.height
             onClicked: {
-                if (enabled) {
+                if (enabled && root.leftCornerAction) {
                     root.leftCornerAction.triggered();
                 }
             }
         }
 
-        // button row (anchors provided by state)
+        // Botón Multitarea ("tasks")
         NavigationPanelButton {
             id: leftButton
-            visible: root.leftAction.visible
+            readonly property int slot: icons.slotOf("tasks")
+            visible: slot >= 0 && (root.leftAction ? root.leftAction.visible : false)
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
-            enabled: root.leftAction.enabled
-            shrinkSize: root.leftAction.shrinkSize
-            iconSource: root.leftAction.iconSource
+            enabled: root.leftAction ? root.leftAction.enabled : false
+            shrinkSize: root.leftAction ? root.leftAction.shrinkSize : 0
+            iconSource: root.leftAction ? root.leftAction.iconSource : ""
+            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.isVertical ? icons.width : icons.buttonLength
+            height: root.isVertical ? icons.buttonLength : icons.height
             onClicked: {
-                if (enabled) {
+                if (enabled && root.leftAction) {
                     root.leftAction.triggered();
                 }
             }
         }
 
+        // Botón Inicio ("home")
         NavigationPanelButton {
             id: middleButton
-            visible: root.middleAction.visible
+            readonly property int slot: icons.slotOf("home")
+            visible: slot >= 0 && (root.middleAction ? root.middleAction.visible : false)
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
-            enabled: root.middleAction.enabled
-            shrinkSize: root.middleAction.shrinkSize
-            iconSource: root.middleAction.iconSource
+            enabled: root.middleAction ? root.middleAction.enabled : false
+            shrinkSize: root.middleAction ? root.middleAction.shrinkSize : 0
+            iconSource: root.middleAction ? root.middleAction.iconSource : ""
+            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.isVertical ? icons.width : icons.buttonLength
+            height: root.isVertical ? icons.buttonLength : icons.height
             onClicked: {
-                if (enabled) {
+                if (enabled && root.middleAction) {
                     root.middleAction.triggered();
                 }
             }
         }
 
+        // Botón Atrás ("back")
         NavigationPanelButton {
             id: backButton
-            visible: true
+            readonly property int slot: icons.slotOf("back")
+            visible: slot >= 0
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
             enabled: true
             shrinkSize: 0
             iconSource: "go-previous"
+            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.isVertical ? icons.width : icons.buttonLength
+            height: root.isVertical ? icons.buttonLength : icons.height
             onClicked: {
                 var xhr = new XMLHttpRequest();
                 xhr.open("GET", "http://127.0.0.1:18923/back", true);
@@ -118,185 +232,45 @@ Item {
             }
         }
 
+        // Botón Cerrar App ("close")
         NavigationPanelButton {
             id: rightButton
-            visible: root.rightAction.visible
+            readonly property int slot: icons.slotOf("close")
+            visible: slot >= 0 && (root.rightAction ? root.rightAction.visible : false)
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
-            enabled: root.rightAction.enabled
-            shrinkSize: root.rightAction.shrinkSize
-            iconSource: root.rightAction.iconSource
+            enabled: root.rightAction ? root.rightAction.enabled : false
+            shrinkSize: root.rightAction ? root.rightAction.shrinkSize : 0
+            iconSource: root.rightAction ? root.rightAction.iconSource : ""
+            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.isVertical ? icons.width : icons.buttonLength
+            height: root.isVertical ? icons.buttonLength : icons.height
             onClicked: {
-                if (enabled) {
+                if (enabled && root.rightAction) {
                     root.rightAction.triggered();
                 }
             }
         }
 
+        // Botón esquina: Teclado virtual
         NavigationPanelButton {
             id: rightCornerButton
-            visible: root.rightCornerAction.visible
+            visible: (root.buttonVisible.keyboard !== false) && (root.rightCornerAction ? root.rightCornerAction.visible : false)
             Kirigami.Theme.colorSet: root.foregroundColorGroup
             Kirigami.Theme.inherit: false
-            enabled: root.rightCornerAction.enabled
-            shrinkSize: root.rightCornerAction.shrinkSize
-            iconSource: root.rightCornerAction.iconSource
+            enabled: root.rightCornerAction ? root.rightCornerAction.enabled : false
+            shrinkSize: root.rightCornerAction ? root.rightCornerAction.shrinkSize : 0
+            iconSource: root.rightCornerAction ? root.rightCornerAction.iconSource : ""
+            x: root.isVertical ? 0 : Math.max(0, icons.width - icons.cornerSize)
+            y: root.isVertical ? 0 : 0
+            width: root.isVertical ? icons.width : icons.cornerSize
+            height: root.isVertical ? icons.cornerSize : icons.height
             onClicked: {
-                if (enabled) {
+                if (enabled && root.rightCornerAction) {
                     root.rightCornerAction.triggered();
                 }
             }
         }
     }
-
-    states: [
-        State {
-            name: "vertical"
-            when: root.isVertical
-            PropertyChanges {
-                target: icons
-                anchors {
-                    topMargin: root.leftPadding
-                    bottomMargin: root.rightPadding
-                }
-                buttonLength: Math.min(Kirigami.Units.gridUnit * 10, icons.height * 0.7 / 3)
-            }
-            AnchorChanges {
-                target: leftButton
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    top: middleButton.bottom
-                }
-            }
-            PropertyChanges {
-                target: leftButton
-                width: parent.width
-                height: icons.buttonLength
-            }
-            PropertyChanges {
-                target: middleButton
-                width: parent.width
-                height: icons.buttonLength
-            }
-            AnchorChanges {
-                target: rightButton
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    bottom: middleButton.top
-                }
-            }
-            PropertyChanges {
-                target: rightButton
-                height: icons.buttonLength
-                width: icons.width
-            }
-            AnchorChanges {
-                target: rightCornerButton
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    top: parent.top
-                }
-            }
-            PropertyChanges {
-                target: rightCornerButton
-                height: Kirigami.Units.gridUnit * 2
-                width: icons.width
-            }
-            AnchorChanges {
-                target: leftCornerButton
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    bottom: parent.bottom
-                }
-            }
-            PropertyChanges {
-                target: leftCornerButton
-                height: Kirigami.Units.gridUnit * 2
-                width: icons.width
-            }
-        }, State {
-            name: "horizontal"
-            when: !root.isVertical
-            PropertyChanges {
-                target: icons
-                anchors {
-                    leftMargin: root.leftPadding
-                    rightMargin: root.rightPadding
-                }
-                buttonLength: Math.min(Kirigami.Units.gridUnit * 8, icons.width * 0.88 / 4)
-            }
-            AnchorChanges {
-                target: leftButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    right: middleButton.left
-                }
-            }
-            PropertyChanges {
-                target: leftButton
-                height: parent.height
-                width: icons.buttonLength
-            }
-            AnchorChanges {
-                target: middleButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    right: parent.horizontalCenter
-                }
-            }
-            PropertyChanges {
-                target: middleButton
-                height: parent.height
-                width: icons.buttonLength
-            }
-            AnchorChanges {
-                target: backButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    left: parent.horizontalCenter
-                }
-            }
-            PropertyChanges {
-                target: backButton
-                height: parent.height
-                width: icons.buttonLength
-            }
-            AnchorChanges {
-                target: rightButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    left: backButton.right
-                }
-            }
-            PropertyChanges {
-                target: rightButton
-                height: parent.height
-                width: icons.buttonLength
-            }
-            AnchorChanges {
-                target: rightCornerButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    right: parent.right
-                }
-            }
-            PropertyChanges {
-                target: rightCornerButton
-                height: parent.height
-                width: Kirigami.Units.gridUnit * 2
-            }
-            AnchorChanges {
-                target: leftCornerButton
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    left: parent.left
-                }
-            }
-            PropertyChanges {
-                target: leftCornerButton
-                height: parent.height
-                width: Kirigami.Units.gridUnit * 2
-            }
-        }
-    ]
 }
