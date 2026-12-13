@@ -44,7 +44,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` sin `-EPERM`, `g_headset_type` seguro, `wcdon2bypass_get` `0/1` y calibración `ESS_0103`)
   - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
 - **Perfil ALSA UCM2:**
-  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/`
+  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/` (incluye `Headphones2` Quad DAC, `HDMI`, `Headset` y `Mic2` ASMR HiFi Estéreo 2 canales)
   - Repo (symlink): `userspace/alsa-ucm2/conf.d/sm8250/LG V60 ThinQ.conf` → `/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf`
 - **Conmutador de jack 3.5 mm:**
   - Repo: `userspace/bin/v60-jack-switch` → `/usr/local/bin/`
@@ -114,6 +114,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/lib/python/{v60_i18n.py,v60_hub_common.py,v60_phoc_common.py}` → `/usr/local/lib/python3.X/dist-packages/`
 - **Monitor V60 (`telemetry`):**
   - Repo: `userspace/bin/v60-telemetry.py`, `userspace/applications/system/v60-telemetry.desktop`
+- **Cámara Pro V60 (`camera`):**
+  - Repo: `userspace/bin/v60-camera.py`, `userspace/applications/system/v60-camera.desktop`
 - **Navegación V60 y barra Android 4 botones (`nav`):**
   - Repo: `userspace/bin/{v60-nav-config.py,v60-nav-back,v60-nav-backd.py}`, `userspace/systemd/user/v60-nav-back.service`, `userspace/systemd/system/ydotoold.service`, `userspace/plasma/mobileshell/{Constants.qml,NavigationPanel.qml,Panel.qml,AppLaunch.qml}`, `userspace/applications/system/v60-nav-config.desktop`
 - **Gestor de Apps V60 y Compactador de Ventanas (`app-manager`):**
