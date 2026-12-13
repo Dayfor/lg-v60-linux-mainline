@@ -57,7 +57,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 - **Servicio `hexagonrpcd`, orden de arranque de sensores y Polkit:**
   - Repo: `userspace/systemd/system/hexagonrpcd.service`, `hexagonrpcd.service.d/override.conf` → `/etc/systemd/system/`
   - Repo: `userspace/systemd/system/iio-sensor-proxy.service.d/override.conf` → `/etc/systemd/system/iio-sensor-proxy.service.d/`
-  - Repo: `userspace/sbin/v60-sensor-kick`, `userspace/systemd/system/v60-sensor-kick.service` → `/usr/local/sbin/` y `/etc/systemd/system/`
+  - Repo: `userspace/sbin/v60-sensor-kick`, `userspace/systemd/system/v60-sensor-kick.service` → `/usr/local/sbin/` y `/etc/systemd/system/` (`Type=simple`, verifica `HasAccelerometer = b true` sin reiniciar sensores sanos en arranque)
   - Repo: `userspace/polkit/50-v60-sensor-proxy.rules` → `/etc/polkit-1/rules.d/`
   - Repo: `userspace/udev/81-v60-ssc-sensors.rules` → `/etc/udev/rules.d/`
 - **Demonio de rotación por eventos y botón en barra superior:**
@@ -73,7 +73,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - NFC (`nfc0`): `kernel/dts/sm8250-lge-timelm.dts` (`&i2c1` `nfc@28` `nxp,nxp-nci-i2c`, módulos `nfc`/`nci`/`nxp_nci`).
 - **Módem 5G (`SDX55M`):**
   - Parches `mhi/host/sahara.c` y DTS en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
-  - Repo: `userspace/bin/v60-modem-setup`, `userspace/systemd/system/qcom-modem-setup.service.d/override.conf`
+  - Repo: `userspace/bin/v60-modem-setup`, `userspace/systemd/system/qcom-modem-setup.service.d/override.conf` (sondeo rápido QRTR vía `qrtr-lookup`, timeout 25 s)
+  - Repo: `userspace/geoclue/99-v60-plasma.conf` → `/etc/geoclue/conf.d/99-v60-plasma.conf` (permisos de ubicación Geoclue2 para Plasma Mobile / mapas / navegador)
   - Repo: `userspace/udev/78-v60-sdx55m-mm.rules`, `userspace/modules-load.d/sdx55m.conf`
 - **Háptica:**
   - Repo: `kernel/drivers/input/misc/{dw7800-haptics.c,qcom-spmi-haptics.c}`

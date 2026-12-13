@@ -160,6 +160,10 @@ chmod 0644 /etc/polkit-1/rules.d/50-v60-sensor-proxy.rules
 install -m 0644 "$US/modules-load.d/"*.conf /etc/modules-load.d/
 install -m 0644 "$US/sysctl.d/"*.conf /etc/sysctl.d/
 install -m 0644 "$US/networkmanager/"*.conf /etc/NetworkManager/conf.d/
+if [ -f "$US/geoclue/99-v60-plasma.conf" ]; then
+    install -d -m 0755 /etc/geoclue/conf.d
+    install -m 0644 "$US/geoclue/99-v60-plasma.conf" /etc/geoclue/conf.d/99-v60-plasma.conf
+fi
 
 echo "=== 5. Configurando sudoers mínimos de hardware ==="
 install_sudoer_clean "$US/sudoers/v60-waydroid-sync" "v60-waydroid-sync"
