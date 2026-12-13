@@ -31,12 +31,22 @@ get_max_soc_temp() {
     echo "$MAX_T"
 }
 
+get_skin_temp() {
+    for z in /sys/class/thermal/thermal_zone*; do
+        [ "$(cat "$z/type" 2>/dev/null)" = "skin-thermal" ] && cat "$z/temp" 2>/dev/null && return
+    done
+    echo 0
+}
+
 while true; do
-    # Solo limitar corriente hacia abajo por temperatura alta sin forzar 2.2A sobre cargadores lentos
+    BTEMP=$(cat "$BATT_TEMP" 2>/dev/null || echo 350)
+
+    # Limitar corriente hacia abajo por temperatura alta de bateria sin forzar hacia arriba
     if [ -f "$CHG_ONLINE" ] && [ "$(cat "$CHG_ONLINE" 2>/dev/null)" = "1" ] && [ -w "$CHG_MAX" ]; then
-        BTEMP=$(cat "$BATT_TEMP" 2>/dev/null || echo 350)
         CUR_I=$(cat "$CHG_MAX" 2>/dev/null || echo 0)
-        if [ "$BTEMP" -ge 410 ] && [ "$CUR_I" -gt 900000 ]; then
+        if [ "$BTEMP" -ge 450 ] && [ "$CUR_I" -gt 500000 ]; then
+            echo 500000 > "$CHG_MAX" 2>/dev/null || true
+        elif [ "$BTEMP" -ge 410 ] && [ "$CUR_I" -gt 900000 ]; then
             echo 900000 > "$CHG_MAX" 2>/dev/null || true
         elif [ "$BTEMP" -ge 380 ] && [ "$CUR_I" -gt 1500000 ]; then
             echo 1500000 > "$CHG_MAX" 2>/dev/null || true
@@ -59,16 +69,17 @@ while true; do
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600 ;;
     esac
 
-    # Solo reducir por debajo del perfil activo si la temperatura supera 82C (trip hardware en 90C)
+    # Reducir frecuencia CPU por temperatura alta de SoC, piel (skin-thermal) o bateria
     SOC_TEMP=$(get_max_soc_temp)
-    if [ "$SOC_TEMP" -ge 88000 ]; then
+    SKIN_TEMP=$(get_skin_temp)
+    if [ "$SOC_TEMP" -ge 88000 ] || [ "$BTEMP" -ge 450 ] || [ "$SKIN_TEMP" -ge 52000 ]; then
+        [ "$S_TGT" -gt 1248000 ] && S_TGT=1248000
+        [ "$G_TGT" -gt 1555200 ] && G_TGT=1555200
+        [ "$P_TGT" -gt 1612800 ] && P_TGT=1612800
+    elif [ "$SOC_TEMP" -ge 82000 ] || [ "$BTEMP" -ge 420 ] || [ "$SKIN_TEMP" -ge 46000 ]; then
         [ "$S_TGT" -gt 1516800 ] && S_TGT=1516800
-        [ "$G_TGT" -gt 1766400 ] && G_TGT=1766400
-        [ "$P_TGT" -gt 1804800 ] && P_TGT=1804800
-    elif [ "$SOC_TEMP" -ge 82000 ]; then
-        [ "$S_TGT" -gt 1804800 ] && S_TGT=1804800
-        [ "$G_TGT" -gt 2188800 ] && G_TGT=2188800
-        [ "$P_TGT" -gt 2419200 ] && P_TGT=2419200
+        [ "$G_TGT" -gt 1862400 ] && G_TGT=1862400
+        [ "$P_TGT" -gt 2073600 ] && P_TGT=2073600
     fi
     set_cpu_max "$S_TGT" "$G_TGT" "$P_TGT"
 
