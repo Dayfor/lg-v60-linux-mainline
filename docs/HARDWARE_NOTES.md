@@ -16,15 +16,18 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 
 ## 3. Estabilidad Wi-Fi (`ath11k`), Módem PCIe (`SDX55M`) y GPU/Batería
 - Una tabla OPP de overclock a `870 MHz` en Adreno 650 genera picos de corriente que disparan corte por bajo voltaje en el PMIC (`OFF:PS_HOLD(UVLO)`) cuando la batería está baja (~20–25%). `v60-power-tune` fija el tope stock en **`587000000` (587 MHz)** (y `v60-perf performance` limita el turbo a `670 MHz`).
+- **Termistores externos PMIC (`adc@3100` / `adc-tm@3500`)**: `sm8250-lge-timelm.dts` expone los 5 termistores reales de placa (`skin_therm` `0x4d`, `quiet_therm` `0x4e` en PM8150; `qtm_n_therm` `0x4d`, `qtm_e_therm` `0x4f` en PM8150B; `qtm_w_therm` `0x4f` en PM8150L) mediante `adc-tm@3500` y zonas térmicas pasivas.
 - **Wi-Fi y PCIe (`QCA6390` + `SDX55M`)**: activar `pcie_aspm = powersupersave`, `iw power_save on` o `power/control = auto` en PCIe provoca cortes de Wi-Fi (`ath11k_pci`) y fallos `mhi-pci-generic 0002:01:00.0: failed to resume device: -22` / `retraining failed`.
-  - Por ello, `v60-power-tune`, `v60-perf` y `60-v60-pcie-pm.rules` mantienen `power/control = "on"` en `0000:*` (Wi-Fi) y `0002:*` (Módem), junto con `wifi.powersave = 2` (`80-v60-wifi-powersave.conf`) e `iw dev ... set power_save off`.
+  - Por ello, `&pcie2` declara `vdda-supply` (`vreg_l9a_1p2`), `vddpe-3v3-supply` (`vreg_l11c_3p0`) y `aspm-no-l0s;`, mientras que `v60-power-tune`, `v60-perf` y `60-v60-pcie-pm.rules` mantienen `power/control = "on"` en `0000:*` (Wi-Fi) y `0002:*` (Módem), junto con `wifi.powersave = 2` (`80-v60-wifi-powersave.conf`) e `iw dev ... set power_save off`.
 - **Reglas opcionales de DisplayPort/USB hub (`userspace/udev/optional/`)**: mantener `88e8000.phy`, `ae90000.displayport-controller` y todos los hubs USB en `on` de forma permanente aumenta el consumo en reposo (~2.3–3.3 W), por lo que quedan fuera de la base limpia.
 
-## 4. DisplayPort / USB-C a HDMI
+## 4. DisplayPort / USB-C a HDMI, Audio DP/Jack y Lápiz Wacom AES
 - `&usb_1_qmpphy` necesita `orientation-switch;` en `sm8250-lge-timelm.dts` para evitar `phy initialization timed-out`.
 - En `drivers/phy/qualcomm/phy-qcom-qmp-combo.c` se eliminó la doble llamada a `clk_disable_unprepare(qmp->pipe_clk)` en la ruta de timeout.
 - En `drivers/gpu/drm/msm/dp/dp_panel.c` se fijó `max_supported_bpp = 24` (8-bit RGB) para compatibilidad estable con adaptadores USB-C a HDMI (`1920x1080@60Hz` / 4K30).
 - `v60-hdmi-dock` filtra modos `>= 3840` con `> 31 Hz` (evitando saturar 2 carriles DP), evita reinicios repetitivos de `iio-sensor-proxy` y solo ejecuta `kscreen-doctor` si la rotación de `DSI-1` realmente cambió.
+- **Audio DP, Micrófono Headset y Quad DAC (`es9218p.c`)**: `&sound` añade `mm5-dai-link` (`MultiMedia5` → `DISPLAY_PORT_RX`), `HiFi.conf` añade `SectionDevice."HDMI"` (`DP0 Jack`) y `SectionDevice."Headset"` (`AMIC2`/`ADC2`), y `es9218_chip_state_get()` evita sondeos repetitivos e impresiones excesivas en `dmesg` una vez verificada la revisión del chip (`g_ess_rev_check`).
+- **Táctil (`sw42902`) y lápiz activo Wacom AES**: `lg-sw42902.c` registra el dispositivo `LG SW42902 Stylus` (`BTN_TOOL_PEN`, `BTN_TOUCH`, `BTN_STYLUS`, `BTN_STYLUS2`, presión `0..4095`, inclinación `ABS_TILT_X/Y`) leyendo la estructura `sw42902_pen_data` cuando `info.pen_cnt != 0`.
 
 ## 5. Rotación automática y sensores SLPI
 - `iio-sensor-proxy` bloqueaba a `kwin_wayland` corriendo bajo `systemd --user` porque Polkit tenía `allow_any=no`: resuelto con `50-v60-sensor-proxy.rules`.
