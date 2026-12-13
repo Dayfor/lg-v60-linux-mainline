@@ -28,14 +28,14 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b` y
 |---|---|---|
 | SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` (`write back` nativo + `sysctl` balanceado) | Funcional (root en UFS `/dev/sda28`) |
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
-| Pantalla táctil (`sw42902`) | `lg-sw42902.c` | Funcional |
+| Pantalla táctil (`sw42902`) y Stylus Wacom AES | `lg-sw42902.c` (`BTN_TOOL_PEN`, presión 4096, inclinación) | Funcional (táctil + lápiz AES) |
 | Wi-Fi & Bluetooth | `ath11k_pci` + `qca6390` + `bluez` (`wifi.powersave = 2`, `iw power_save off`, PCIe `on`) | Funcional y estable |
 | Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
-| Altavoces estéreo & Jack 3.5 mm | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `conf.d/sm8250`) | Altavoces funcionales; Quad DAC/jack en ajuste |
+| Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` mic) | Altavoces, audio DisplayPort y perfiles Quad DAC/mic listos |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
 | Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
-| Energía, CPU & GPU | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` (tope GPU stock `587 MHz`, `0002:*` PCIe `on`) | Funcional (evita cortes UVLO y reinicios PCIe) |
+| Energía, CPU, GPU & Térmica PMIC | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` + 5 zonas `adc-tm@3500` (`pm8150/b/l`) + `pcie2` `SDX55M` | Funcional (GPU stock `587 MHz`, termistores externos y `0002:*` PCIe `on`) |
 
 ---
 

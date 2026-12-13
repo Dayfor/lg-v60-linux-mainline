@@ -52,6 +52,25 @@ struct sw42902_touch_data {
 	u32 width_minor:14;
 } __packed;
 
+struct sw42902_pen_data {
+	u16 in_range:1;
+	u16 contact:1;
+	u16 swit1:1;
+	u16 swit2:1;
+	u16 pressure:12;
+	u16 batt:2;
+	u16 rsvd0:14;
+	u32 id_upper:24;
+	u32 rsvd1:8;
+	u32 id_lower:28;
+	u32 rsvd2:4;
+	__le16 x;
+	__le16 y;
+	__le16 tilt;
+	__le16 azimuth;
+	__le32 rsvd4;
+} __packed;
+
 struct sw42902_touch_info {
 	__le32 ic_status;
 	__le32 tc_status;
@@ -63,21 +82,24 @@ struct sw42902_touch_info {
 	u32 curr_mode:3;
 	u32 rsvd2:4;
 	u32 palm_bit:1;
-	u8 pen[24];
+	struct sw42902_pen_data pen;
 	struct sw42902_touch_data data[MAX_FINGERS];
 } __packed;
 
 static_assert(sizeof(struct sw42902_touch_data) == 12);
+static_assert(sizeof(struct sw42902_pen_data) == 24);
 static_assert(sizeof(struct sw42902_touch_info) == 156);
 
 struct sw42902_ts {
 	struct i2c_client *client;
 	struct input_dev *input;
+	struct input_dev *pen_input;
 	struct touchscreen_properties prop;
 	struct gpio_desc *reset_gpio;
 	struct gpio_desc *vcl_gpio;
 	struct gpio_desc *vdd_gpio;
 	struct mutex lock;
+	u16 pen_prev_pressure;
 	u8 tx_buf[2 + 16];
 	u8 rx_buf[sizeof(struct sw42902_touch_info)];
 };
@@ -239,6 +261,54 @@ static int sw42902_init_ic(struct sw42902_ts *ts)
 	return 0;
 }
 
+static void sw42902_report_pen(struct sw42902_ts *ts,
+			       const struct sw42902_pen_data *pen)
+{
+	u16 x, y, tilt, azimuth, pressure;
+
+	if (!ts->pen_input)
+		return;
+
+	if (!pen->in_range && !pen->contact) {
+		input_report_key(ts->pen_input, BTN_STYLUS, 0);
+		input_report_key(ts->pen_input, BTN_STYLUS2, 0);
+		input_report_key(ts->pen_input, BTN_TOUCH, 0);
+		input_report_key(ts->pen_input, BTN_TOOL_PEN, 0);
+		input_report_abs(ts->pen_input, ABS_PRESSURE, 0);
+		input_report_abs(ts->pen_input, ABS_DISTANCE, 0);
+		input_report_abs(ts->pen_input, ABS_TILT_X, 0);
+		input_report_abs(ts->pen_input, ABS_TILT_Y, 0);
+		ts->pen_prev_pressure = 0;
+		input_sync(ts->pen_input);
+		return;
+	}
+
+	if (!pen->in_range && pen->contact)
+		return;
+
+	x = clamp_t(u16, le16_to_cpu(pen->x), 0, SW42902_MAX_X - 1);
+	y = clamp_t(u16, le16_to_cpu(pen->y), 0, SW42902_MAX_Y - 1);
+	tilt = clamp_t(u16, le16_to_cpu(pen->tilt), 0, 180);
+	azimuth = clamp_t(u16, le16_to_cpu(pen->azimuth), 0, 180);
+	pressure = pen->pressure;
+	if (pen->contact && pressure == 0)
+		pressure = ts->pen_prev_pressure ? ts->pen_prev_pressure : 1;
+
+	input_report_key(ts->pen_input, BTN_TOOL_PEN, 1);
+	input_report_key(ts->pen_input, BTN_TOUCH, pen->contact ? 1 : 0);
+	input_report_key(ts->pen_input, BTN_STYLUS, pen->swit1 ? 1 : 0);
+	input_report_key(ts->pen_input, BTN_STYLUS2, pen->swit2 ? 1 : 0);
+	input_report_abs(ts->pen_input, ABS_X, x);
+	input_report_abs(ts->pen_input, ABS_Y, y);
+	input_report_abs(ts->pen_input, ABS_PRESSURE, pressure);
+	input_report_abs(ts->pen_input, ABS_DISTANCE, 1);
+	input_report_abs(ts->pen_input, ABS_TILT_X, tilt);
+	input_report_abs(ts->pen_input, ABS_TILT_Y, azimuth);
+
+	ts->pen_prev_pressure = pressure;
+	input_sync(ts->pen_input);
+}
+
 static irqreturn_t sw42902_irq_handler(int irq, void *dev_id)
 {
 	struct sw42902_ts *ts = dev_id;
@@ -259,6 +329,9 @@ static irqreturn_t sw42902_irq_handler(int irq, void *dev_id)
 	intr_type = (le32_to_cpu(info.tc_status) >> 16) & 0x0f;
 	if (intr_type != INTR_TYPE_REPORT_PACKET || info.wakeup_type != ABS_MODE)
 		return IRQ_HANDLED;
+
+	if (info.pen_cnt)
+		sw42902_report_pen(ts, &info.pen);
 
 	count = min_t(u32, info.touch_cnt, MAX_FINGERS);
 	if (!(count > 0 && info.data[0].track_id == PALM_ID)) {
@@ -376,6 +449,28 @@ static int sw42902_probe(struct i2c_client *client)
 		return ret;
 
 	ret = input_register_device(input);
+	if (ret)
+		return ret;
+
+	ts->pen_input = devm_input_allocate_device(dev);
+	if (!ts->pen_input)
+		return -ENOMEM;
+
+	ts->pen_input->name = "LG SW42902 Stylus";
+	ts->pen_input->id.bustype = BUS_I2C;
+	__set_bit(INPUT_PROP_DIRECT, ts->pen_input->propbit);
+	input_set_capability(ts->pen_input, EV_KEY, BTN_TOOL_PEN);
+	input_set_capability(ts->pen_input, EV_KEY, BTN_TOUCH);
+	input_set_capability(ts->pen_input, EV_KEY, BTN_STYLUS);
+	input_set_capability(ts->pen_input, EV_KEY, BTN_STYLUS2);
+	input_set_abs_params(ts->pen_input, ABS_X, 0, SW42902_MAX_X - 1, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_Y, 0, SW42902_MAX_Y - 1, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_PRESSURE, 0, 4095, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_DISTANCE, 0, 1, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_TILT_X, 0, 180, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_TILT_Y, 0, 180, 0, 0);
+
+	ret = input_register_device(ts->pen_input);
 	if (ret)
 		return ret;
 

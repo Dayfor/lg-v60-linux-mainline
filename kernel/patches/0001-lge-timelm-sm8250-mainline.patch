@@ -28,18 +28,21 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..5a8b35e6d 100644
+index cebbb2da2..f871334cb 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-@@ -10,7 +10,6 @@
+@@ -10,9 +10,9 @@
  #include <dt-bindings/clock/qcom,dispcc-sm8250.h>
  #include <dt-bindings/clock/qcom,gcc-sm8250.h>
  #include <dt-bindings/gpio/gpio.h>
 -#include <dt-bindings/interconnect/qcom,sm8250.h>
  #include <dt-bindings/usb/pd.h>
  #include <dt-bindings/input/input.h>
++#include <dt-bindings/iio/qcom,spmi-vadc.h>
  #include <dt-bindings/interrupt-controller/irq.h>
-@@ -188,6 +187,29 @@ battery: battery {
+ #include <dt-bindings/leds/common.h>
+ #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+@@ -188,6 +188,29 @@ battery: battery {
  		energy-full-design-microwatt-hours = <19350000>;
  		voltage-min-design-microvolt = <3400000>;
  		voltage-max-design-microvolt = <4450000>;
@@ -69,7 +72,76 @@ index cebbb2da2..5a8b35e6d 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -537,8 +559,7 @@ &ufs_mem_phy {
+@@ -291,6 +314,68 @@ usb_1_sbu_mux: endpoint {
+ 			};
+ 		};
+ 	};
++
++	thermal-zones {
++		skin-thermal {
++			thermal-sensors = <&pm8150_adc_tm 0>;
++
++			trips {
++				active-config0 {
++					temperature = <125000>;
++					hysteresis = <1000>;
++					type = "passive";
++				};
++			};
++		};
++
++		quiet-thermal {
++			thermal-sensors = <&pm8150_adc_tm 1>;
++
++			trips {
++				active-config0 {
++					temperature = <125000>;
++					hysteresis = <1000>;
++					type = "passive";
++				};
++			};
++		};
++
++		qtm-n-thermal {
++			thermal-sensors = <&pm8150b_adc_tm 0>;
++
++			trips {
++				active-config0 {
++					temperature = <125000>;
++					hysteresis = <1000>;
++					type = "passive";
++				};
++			};
++		};
++
++		qtm-e-thermal {
++			thermal-sensors = <&pm8150b_adc_tm 1>;
++
++			trips {
++				active-config0 {
++					temperature = <125000>;
++					hysteresis = <1000>;
++					type = "passive";
++				};
++			};
++		};
++
++		qtm-w-thermal {
++			thermal-sensors = <&pm8150l_adc_tm 0>;
++
++			trips {
++				active-config0 {
++					temperature = <125000>;
++					hysteresis = <1000>;
++					type = "passive";
++				};
++			};
++		};
++	};
+ };
+ 
+ &apps_rsc {
+@@ -537,8 +622,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -79,7 +151,7 @@ index cebbb2da2..5a8b35e6d 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +707,19 @@ data-pins {
+@@ -686,19 +770,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -102,7 +174,7 @@ index cebbb2da2..5a8b35e6d 100644
  			bias-pull-up;
  		};
  	};
-@@ -886,15 +907,13 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
+@@ -886,15 +970,13 @@ cam_rear_w_io_default: cam-rear-w-io-default-state {
  	};
  };
  
@@ -119,7 +191,7 @@ index cebbb2da2..5a8b35e6d 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +921,61 @@ &gpu_zap_shader {
+@@ -902,53 +984,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -202,6 +274,135 @@ index cebbb2da2..5a8b35e6d 100644
 -		opp-peak-kBps = <2136718>;
  	};
  };
+ 
+@@ -1029,6 +1119,7 @@ touchscreen@28 {
+ &pcie0 {
+ 	vdda-supply = <&vreg_l9a_1p2>;
+ 	vddpe-3v3-supply = <&vreg_l11c_3p0>;
++	aspm-no-l0s;
+ 	status = "okay";
+ };
+ 
+@@ -1054,6 +1145,95 @@ wlan0: wifi@0 {
+ 	};
+ };
+ 
++/* PM8150 / PM8150B / PM8150L External Thermistors & ADC-TM5 */
++&pm8150_adc {
++	channel@4d {
++		reg = <ADC5_AMUX_THM1_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		label = "skin_therm";
++	};
++
++	channel@4e {
++		reg = <ADC5_AMUX_THM2_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		label = "quiet_therm";
++	};
++};
++
++&pm8150_adc_tm {
++	status = "okay";
++
++	skin-therm@0 {
++		reg = <0>;
++		io-channels = <&pm8150_adc ADC5_AMUX_THM1_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time-us = <200>;
++	};
++
++	quiet-therm@1 {
++		reg = <1>;
++		io-channels = <&pm8150_adc ADC5_AMUX_THM2_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time-us = <200>;
++	};
++};
++
++&pm8150b_adc {
++	channel@4d {
++		reg = <ADC5_AMUX_THM1_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		label = "qtm_n_therm";
++	};
++
++	channel@4f {
++		reg = <ADC5_AMUX_THM3_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		label = "qtm_e_therm";
++	};
++};
++
++&pm8150b_adc_tm {
++	status = "okay";
++
++	qtm-n-therm@0 {
++		reg = <0>;
++		io-channels = <&pm8150b_adc ADC5_AMUX_THM1_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time-us = <200>;
++	};
++
++	qtm-e-therm@1 {
++		reg = <1>;
++		io-channels = <&pm8150b_adc ADC5_AMUX_THM3_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time-us = <200>;
++	};
++};
++
++&pm8150l_adc {
++	channel@4f {
++		reg = <ADC5_AMUX_THM3_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time = <200>;
++		label = "qtm_w_therm";
++	};
++};
++
++&pm8150l_adc_tm {
++	status = "okay";
++
++	qtm-w-therm@0 {
++		reg = <0>;
++		io-channels = <&pm8150l_adc ADC5_AMUX_THM3_100K_PU>;
++		qcom,ratiometric;
++		qcom,hw-settle-time-us = <200>;
++	};
++};
++
+ /* PM8150B Battery Fuel Gauge & Charger */
+ &pm8150b_charger {
+ 	monitored-battery = <&battery>;
+@@ -1096,6 +1276,9 @@ &intc {
+ };
+ 
+ &pcie2 {
++	vdda-supply = <&vreg_l9a_1p2>;
++	vddpe-3v3-supply = <&vreg_l11c_3p0>;
++	aspm-no-l0s;
+ 	msi-parent = <&intc>;
+ 	status = "okay";
+ 
+@@ -1402,6 +1585,14 @@ cpu {
+ 		};
+ 	};
+ 
++	mm5-dai-link {
++		link-name = "MultiMedia5";
++
++		cpu {
++			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA5>;
++		};
++	};
++
+ 	speaker-dai-link {
+ 		link-name = "Speaker Playback";
  
 diff --git a/drivers/bus/mhi/host/sahara.c b/drivers/bus/mhi/host/sahara.c
 index 106ec0422..834ee88c9 100644

@@ -3041,7 +3041,7 @@ static int es9218_headset_type_get(struct snd_kcontrol *kcontrol,
 {
     ucontrol->value.integer.value[0] = g_headset_type;
 
-    pr_info("%s(): type = %d \n", __func__, g_headset_type);
+    pr_debug("%s(): type = %d \n", __func__, g_headset_type);
 
     return 0;
 }
@@ -3478,7 +3478,7 @@ static int es9218_clk_source_get(struct snd_kcontrol *kcontrol,
         struct snd_ctl_elem_value *ucontrol)
 {
     ucontrol->value.integer.value[0] = clk_source;
-    pr_info("%s() clk_source = %d ,,,, 0: X-tal( 45.1584MHz), 1: MCLK : 19.2MHz, 3: BCLK \n", __func__, clk_source);
+    pr_debug("%s() clk_source = %d ,,,, 0: X-tal( 45.1584MHz), 1: MCLK : 19.2MHz, 3: BCLK \n", __func__, clk_source);
 
     return 0;
 }
@@ -3587,9 +3587,13 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
 
     pr_debug("%s(): enter, es9218_power_state=%s.\n", __func__, power_state[es9218_power_state]);
 
+    if (g_ess_rev_check) {
+        ucontrol->value.enumerated.item[0] = 1;
+        return 0;
+    }
 
     if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
-        pr_info("%s() hifi_ext_mclk enable\n", __func__);
+        pr_debug("%s() hifi_ext_mclk enable\n", __func__);
         ret = clk_prepare_enable(hifi_ext_mclk);
         if (ret)
             pr_err("%s() : ext clk enable failed\n", __func__);
@@ -3607,20 +3611,20 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
             readChipStatus = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_CHIPSTATUS);
             chipId = readChipStatus & 0xFC;
 
-            pr_err("%s: chipId:0x%x readCnt : %d \n", __func__, chipId , readCnt);
+            pr_debug("%s: chipId:0x%x readCnt : %d \n", __func__, chipId , readCnt);
 
             if (chipId == 0xd0){
-                pr_err("%s: ESS revsion = ESS_9218p\n", __func__);
+                pr_debug("%s: ESS revsion = ESS_9218p\n", __func__);
                 g_ess_rev_check = true;
                 break;
             }
             else if (chipId == 0x8c){
-                pr_err("%s: ESS revsion = ESS_9219\n", __func__);
+                pr_debug("%s: ESS revsion = ESS_9219\n", __func__);
                 g_ess_rev_check = true;
                 break;
             }
             else if (chipId == 0xe0){
-                pr_err("%s: ESS revsion = ESS_9228\n", __func__);
+                pr_debug("%s: ESS revsion = ESS_9228\n", __func__);
                 g_ess_rev_check = true;
                 break;
             }
@@ -3632,7 +3636,7 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
         pr_err("%s : i2_read fail : %d\n",__func__ ,ret);
         ucontrol->value.enumerated.item[0] = 0; // fail
     } else {
-        pr_notice("%s : i2_read success : %d\n",__func__ ,ret);
+        pr_debug("%s : i2_read success : %d\n",__func__ ,ret);
         ucontrol->value.enumerated.item[0] = 1; // true
     }
 
@@ -3640,19 +3644,19 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
         es9218_reset_gpio_L();
 
         if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
-            pr_info("%s() hifi_ext_mclk disable\n", __func__);
+            pr_debug("%s() hifi_ext_mclk disable\n", __func__);
             clk_disable_unprepare(hifi_ext_mclk);
         }
 
         // power off when ess chis becomes shutdown
         if( g_es9218_priv->es9218_data->always_power_on == false ) {
             if( es9218_power_state == ESS_PS_BYPASS ) {
-                pr_info("%s(): headphones is already inserted from booting up. call es9218p_standby2lpb() to re-enter to lpb. \n", __func__);
+                pr_debug("%s(): headphones is already inserted from booting up. call es9218p_standby2lpb() to re-enter to lpb. \n", __func__);
                 es9218p_standby2lpb();
                 //////////////////////////////////////////////////////////////////////////////////////
                 // Sabre is now powered on in Low Power Bypass mode[ResetB Low and GPIO2(switch) High]
                 //////////////////////////////////////////////////////////////////////////////////////
-                pr_info("%s(): re-enter to lpb by calling es9218p_standby2lpb(). \n", __func__);
+                pr_debug("%s(): re-enter to lpb by calling es9218p_standby2lpb(). \n", __func__);
             } else {
                 es9218_power_gpio_L();
             }
