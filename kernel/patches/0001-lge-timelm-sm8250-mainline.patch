@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..f4f5e913b 100644
+index cebbb2da2..ec021c63b 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -42,7 +42,7 @@ index cebbb2da2..f4f5e913b 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/leds/common.h>
  #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
-@@ -160,6 +160,26 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
+@@ -160,6 +160,36 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
  		pinctrl-0 = <&cam_rear_w_io_default>;
  	};
  
@@ -52,6 +52,16 @@ index cebbb2da2..f4f5e913b 100644
 +		regulator-min-microvolt = <2800000>;
 +		regulator-max-microvolt = <2800000>;
 +		gpio = <&pm8150l_gpios 3 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		vin-supply = <&vreg_bob>;
++	};
++
++	vreg_cam_rear_n_afvdd: regulator-cam-rear-n-afvdd {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_cam_rear_n_afvdd";
++		regulator-min-microvolt = <3000000>;
++		regulator-max-microvolt = <3000000>;
++		gpio = <&pm8150l_gpios 11 GPIO_ACTIVE_HIGH>;
 +		enable-active-high;
 +		vin-supply = <&vreg_bob>;
 +	};
@@ -69,7 +79,7 @@ index cebbb2da2..f4f5e913b 100644
  	gpio-keys {
  		compatible = "gpio-keys";
  		pinctrl-0 = <&vol_up_n &hot1_key_n>;
-@@ -182,12 +202,71 @@ key-assistant {
+@@ -182,12 +212,71 @@ key-assistant {
  		};
  	};
  
@@ -141,7 +151,7 @@ index cebbb2da2..f4f5e913b 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +370,68 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +380,68 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -210,7 +220,7 @@ index cebbb2da2..f4f5e913b 100644
  };
  
  &apps_rsc {
-@@ -412,6 +553,7 @@ regulators-1 {
+@@ -412,6 +563,7 @@ regulators-1 {
  		vdd-s7-supply = <&vph_pwr>;
  		vdd-s8-supply = <&vph_pwr>;
  		vdd-l4-l5-l6-supply = <&vreg_bob>;
@@ -218,7 +228,7 @@ index cebbb2da2..f4f5e913b 100644
  		vdd-l7-l11-supply = <&vreg_bob>;
  		vdd-l9-l10-supply = <&vreg_bob>;
  		vdd-bob-supply = <&vph_pwr>;
-@@ -432,6 +574,13 @@ vreg_bob: bob {
+@@ -432,6 +584,13 @@ vreg_bob: bob {
  			regulator-always-on;
  		};
  
@@ -232,7 +242,16 @@ index cebbb2da2..f4f5e913b 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -537,8 +686,7 @@ &ufs_mem_phy {
+@@ -487,7 +646,7 @@ hot1_key_n: hot1-key-n-state {
+ &pm8150l_flash {
+ 	status = "okay";
+ 
+-	led-0 {
++	led_flash_0: led-0 {
+ 		function = LED_FUNCTION_FLASH;
+ 		color = <LED_COLOR_ID_WHITE>;
+ 		led-sources = <1>, <2>;
+@@ -537,8 +696,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -242,7 +261,7 @@ index cebbb2da2..f4f5e913b 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +834,19 @@ data-pins {
+@@ -686,19 +844,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -265,7 +284,7 @@ index cebbb2da2..f4f5e913b 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1026,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1036,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -351,7 +370,7 @@ index cebbb2da2..f4f5e913b 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1109,61 @@ &gpu_zap_shader {
+@@ -902,53 +1119,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -435,7 +454,7 @@ index cebbb2da2..f4f5e913b 100644
  	};
  };
  
-@@ -1029,6 +1244,7 @@ touchscreen@28 {
+@@ -1029,6 +1254,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -443,7 +462,7 @@ index cebbb2da2..f4f5e913b 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1270,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1280,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -539,7 +558,7 @@ index cebbb2da2..f4f5e913b 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1390,26 @@ nfc@28 {
+@@ -1085,6 +1400,26 @@ nfc@28 {
  	};
  };
  
@@ -566,7 +585,7 @@ index cebbb2da2..f4f5e913b 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1421,9 @@ &intc {
+@@ -1096,6 +1431,9 @@ &intc {
  };
  
  &pcie2 {
@@ -576,7 +595,7 @@ index cebbb2da2..f4f5e913b 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1129,6 +1457,14 @@ &camss {
+@@ -1129,6 +1467,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -591,7 +610,7 @@ index cebbb2da2..f4f5e913b 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1472,45 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1482,55 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -607,6 +626,13 @@ index cebbb2da2..f4f5e913b 100644
 +};
 +
 +&cci0_i2c0 {
++	vcm_rear_main: actuator@72 {
++		compatible = "onnn,lc898219xi";
++		reg = <0x72>;
++		vdd-supply = <&vreg_cam_rear_n_afvdd>;
++		vana-supply = <&vreg_l1c_1p8>;
++	};
++
 +	camera@3d {
 +		compatible = "samsung,s5kgw1";
 +		reg = <0x3d>;
@@ -623,6 +649,9 @@ index cebbb2da2..f4f5e913b 100644
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&cam_mclk0_default &cam_rear_n_reset>;
 +
++		lens-focus = <&vcm_rear_main>;
++		flash-leds = <&led_flash_0>;
++
 +		orientation = <1>;
 +		rotation = <90>;
 +
@@ -637,11 +666,16 @@ index cebbb2da2..f4f5e913b 100644
  	};
  };
  
-@@ -1169,6 +1544,36 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1564,43 @@ s5k3m5_out: endpoint {
  	};
  };
  
 +&cci1_i2c0 {
++	vcm_front: actuator@c {
++		compatible = "dongwoon,dw9807-vcm";
++		reg = <0x0c>;
++	};
++
 +	camera@2d {
 +		compatible = "samsung,s5k3j1";
 +		reg = <0x2d>;
@@ -657,6 +691,8 @@ index cebbb2da2..f4f5e913b 100644
 +
 +		pinctrl-names = "default";
 +		pinctrl-0 = <&cam_mclk2_default &cam_front_reset>;
++
++		lens-focus = <&vcm_front>;
 +
 +		orientation = <0>;
 +		rotation = <270>;
@@ -674,7 +710,7 @@ index cebbb2da2..f4f5e913b 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1402,6 +1807,14 @@ cpu {
+@@ -1402,6 +1834,14 @@ cpu {
  		};
  	};
  
@@ -869,6 +905,105 @@ index a3b2d75a0..f66971193 100644
  obj-$(CONFIG_VIDEO_S5KJN1) += s5kjn1.o
  obj-$(CONFIG_VIDEO_SAA6588) += saa6588.o
  obj-$(CONFIG_VIDEO_SAA6752HS) += saa6752hs.o
+diff --git a/drivers/media/i2c/lc898217xc.c b/drivers/media/i2c/lc898217xc.c
+index 03e07a173..1b4cbf397 100644
+--- a/drivers/media/i2c/lc898217xc.c
++++ b/drivers/media/i2c/lc898217xc.c
+@@ -5,6 +5,7 @@
+ #include <linux/i2c.h>
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
++#include <linux/property.h>
+ #include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ #include <media/v4l2-async.h>
+@@ -18,9 +19,26 @@
+ #define LC898217XC_NAME "lc898217xc"
+ /* Actuator has 11 bit resolution */
+ #define LC898217XC_MAX_FOCUS_POS (2048 - 1)
++#define LC898219XI_MAX_FOCUS_POS (1024 - 1)
+ #define LC898217XC_MIN_FOCUS_POS 0
+ #define LC898217XC_FOCUS_STEPS 1
+ #define LC898217XC_DAC_ADDR CCI_REG16(0x84)
++#define LC898219XI_INIT_ADDR CCI_REG8(0xe0)
++
++struct lc898217xc_chip_info {
++	u16 max_focus_pos;
++	bool init_download;
++};
++
++static const struct lc898217xc_chip_info lc898217xc_info = {
++	.max_focus_pos = LC898217XC_MAX_FOCUS_POS,
++	.init_download = false,
++};
++
++static const struct lc898217xc_chip_info lc898219xi_info = {
++	.max_focus_pos = LC898219XI_MAX_FOCUS_POS,
++	.init_download = true,
++};
+ 
+ static const char *const lc898217xc_supply_names[] = {
+ 	"vdd",
+@@ -28,6 +46,7 @@ static const char *const lc898217xc_supply_names[] = {
+ };
+ 
+ struct lc898217xc {
++	const struct lc898217xc_chip_info *info;
+ 	struct regulator_bulk_data supplies[ARRAY_SIZE(lc898217xc_supply_names)];
+ 	struct v4l2_ctrl_handler ctrls;
+ 	struct v4l2_subdev sd;
+@@ -61,6 +80,20 @@ static int lc898217xc_power_on(struct lc898217xc *lc898217xc)
+ 		return ret;
+ 
+ 	usleep_range(8000, 10000);
++
++	if (lc898217xc->info && lc898217xc->info->init_download) {
++		struct i2c_client *client = v4l2_get_subdevdata(&lc898217xc->sd);
++
++		ret = cci_write(lc898217xc->regmap, LC898219XI_INIT_ADDR, 0x01, NULL);
++		if (ret) {
++			dev_warn(&client->dev, "failed to trigger EEPROM download: %d\n", ret);
++			regulator_bulk_disable(ARRAY_SIZE(lc898217xc_supply_names),
++					       lc898217xc->supplies);
++			return ret;
++		}
++		usleep_range(5000, 6000);
++	}
++
+ 	return 0;
+ }
+ 
+@@ -146,7 +179,8 @@ static int lc898217xc_init_controls(struct lc898217xc *lc898217xc)
+ 
+ 	v4l2_ctrl_new_std(hdl, ops, V4L2_CID_FOCUS_ABSOLUTE,
+ 			  LC898217XC_MIN_FOCUS_POS,
+-			  LC898217XC_MAX_FOCUS_POS,
++			  lc898217xc->info ? lc898217xc->info->max_focus_pos :
++					     LC898217XC_MAX_FOCUS_POS,
+ 			  LC898217XC_FOCUS_STEPS, 0);
+ 
+ 	if (hdl->error)
+@@ -168,6 +202,10 @@ static int lc898217xc_probe(struct i2c_client *client)
+ 	if (!lc898217xc)
+ 		return -ENOMEM;
+ 
++	lc898217xc->info = device_get_match_data(dev);
++	if (!lc898217xc->info)
++		lc898217xc->info = &lc898217xc_info;
++
+ 	lc898217xc->regmap = devm_cci_regmap_init_i2c(client, 8);
+ 	if (IS_ERR(lc898217xc->regmap))
+ 		return dev_err_probe(dev, PTR_ERR(lc898217xc->regmap),
+@@ -263,7 +301,8 @@ static void lc898217xc_remove(struct i2c_client *client)
+ }
+ 
+ static const struct of_device_id lc898217xc_of_table[] = {
+-	{ .compatible = "onnn,lc898217xc" },
++	{ .compatible = "onnn,lc898217xc", .data = &lc898217xc_info },
++	{ .compatible = "onnn,lc898219xi", .data = &lc898219xi_info },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, lc898217xc_of_table);
 diff --git a/drivers/media/platform/qcom/camss/camss-csiphy.c b/drivers/media/platform/qcom/camss/camss-csiphy.c
 index cd1674385..134fcb811 100644
 --- a/drivers/media/platform/qcom/camss/camss-csiphy.c

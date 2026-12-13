@@ -18,7 +18,7 @@
 #include <media/v4l2-fwnode.h>
 
 #define S5KGW1_LINK_FREQ			1248000000ULL
-#define S5KGW1_PIXEL_RATE			855771428ULL
+#define S5KGW1_PIXEL_RATE			1920000000ULL
 #define S5KGW1_MCLK_FREQ			(19200 * HZ_PER_KHZ)
 #define S5KGW1_DATA_LANES			3
 
@@ -39,11 +39,10 @@
 #define S5KGW1_EXPOSURE_MARGIN		16
 
 #define S5KGW1_REG_AGAIN			CCI_REG16(0x0204)
-#define S5KGW1_AGAIN_MIN			1
-#define S5KGW1_AGAIN_MAX			16
+#define S5KGW1_AGAIN_MIN			32
+#define S5KGW1_AGAIN_MAX			512
 #define S5KGW1_AGAIN_STEP			1
-#define S5KGW1_AGAIN_DEFAULT		1
-#define S5KGW1_AGAIN_SHIFT			5
+#define S5KGW1_AGAIN_DEFAULT		32
 
 #define S5KGW1_REG_VTS			CCI_REG16(0x0340)
 #define S5KGW1_VTS_MAX			0xffff
@@ -1396,7 +1395,7 @@ static int s5kgw1_set_ctrl(struct v4l2_ctrl *ctrl)
 	switch (ctrl->id) {
 	case V4L2_CID_ANALOGUE_GAIN:
 		ret = cci_write(sensor->regmap, S5KGW1_REG_AGAIN,
-				ctrl->val << S5KGW1_AGAIN_SHIFT, NULL);
+				ctrl->val, NULL);
 		break;
 	case V4L2_CID_EXPOSURE:
 		ret = cci_write(sensor->regmap, S5KGW1_REG_EXPOSURE, ctrl->val, NULL);
@@ -1475,12 +1474,12 @@ static int s5kgw1_init_controls(struct s5kgw1 *sensor)
 				     0, 0, s5kgw1_test_pattern_menu);
 
 	sensor->hflip = v4l2_ctrl_new_std(ctrl_hdlr, &s5kgw1_ctrl_ops,
-					  V4L2_CID_HFLIP, 0, 1, 1, 1);
+					  V4L2_CID_HFLIP, 0, 1, 1, 0);
 	if (sensor->hflip)
 		sensor->hflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 
 	sensor->vflip = v4l2_ctrl_new_std(ctrl_hdlr, &s5kgw1_ctrl_ops,
-					  V4L2_CID_VFLIP, 0, 1, 1, 1);
+					  V4L2_CID_VFLIP, 0, 1, 1, 0);
 	if (sensor->vflip)
 		sensor->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 

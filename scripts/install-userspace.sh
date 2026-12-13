@@ -165,10 +165,14 @@ echo "=== 5. Configurando sudoers mínimos de hardware ==="
 install_sudoer_clean "$US/sudoers/v60-waydroid-sync" "v60-waydroid-sync"
 install_sudoer_clean "$US/sudoers/v60-perf" "v60-perf"
 
-echo "=== 6. Instalando perfil ALSA UCM2 (LG timelm) ==="
+echo "=== 6. Instalando perfil ALSA UCM2 (LG timelm) y tuning libcamera SoftISP ==="
 install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250
 install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
 ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf"
+if [ -d "$US/libcamera/ipa/simple" ]; then
+    install -d -m 0755 /usr/share/libcamera/ipa/simple
+    install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
+fi
 
 echo "=== 7. Instalando Quick Settings de hardware (rotación y escala) ==="
 install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui
