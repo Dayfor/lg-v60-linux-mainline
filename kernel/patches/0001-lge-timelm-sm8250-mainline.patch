@@ -869,6 +869,80 @@ index a3b2d75a0..f66971193 100644
  obj-$(CONFIG_VIDEO_S5KJN1) += s5kjn1.o
  obj-$(CONFIG_VIDEO_SAA6588) += saa6588.o
  obj-$(CONFIG_VIDEO_SAA6752HS) += saa6752hs.o
+diff --git a/drivers/media/platform/qcom/camss/camss-csiphy.c b/drivers/media/platform/qcom/camss/camss-csiphy.c
+index cd1674385..134fcb811 100644
+--- a/drivers/media/platform/qcom/camss/camss-csiphy.c
++++ b/drivers/media/platform/qcom/camss/camss-csiphy.c
+@@ -130,6 +130,9 @@ static u8 csiphy_get_bpp(const struct csiphy_format_info *formats,
+ 	return formats[0].bpp;
+ }
+ 
++static bool __printf(2, 3)
++csiphy_match_clock_name(const char *clock_name, const char *format, ...);
++
+ /*
+  * csiphy_set_clock_rates - Calculate and set clock rates on CSIPHY module
+  * @csiphy: CSIPHY device
+@@ -152,25 +155,31 @@ static int csiphy_set_clock_rates(struct csiphy_device *csiphy)
+ 		struct camss_clock *clock = &csiphy->clock[i];
+ 
+ 		if (csiphy->rate_set[i]) {
++			bool is_timer = csiphy_match_clock_name(clock->name,
++								"csiphy%d_timer",
++								csiphy->id);
+ 			u64 min_rate = link_freq / 4;
+ 			long round_rate;
+ 
+-			camss_add_clock_margin(&min_rate);
+-
+-			for (j = 0; j < clock->nfreqs; j++)
+-				if (min_rate < clock->freq[j])
+-					break;
+-
+-			if (j == clock->nfreqs) {
+-				dev_err(dev,
+-					"Pixel clock is too high for CSIPHY\n");
+-				return -EINVAL;
+-			}
+-
+-			/* if sensor pixel clock is not available */
+-			/* set highest possible CSIPHY clock rate */
+-			if (min_rate == 0)
++			if (is_timer || min_rate == 0) {
++				/*
++				 * Timer clock has a fixed max rate (e.g. 300 MHz
++				 * on SM8250) used only for settle_cnt math.
++				 */
+ 				j = clock->nfreqs - 1;
++			} else {
++				camss_add_clock_margin(&min_rate);
++
++				for (j = 0; j < clock->nfreqs; j++)
++					if (min_rate < clock->freq[j])
++						break;
++
++				if (j == clock->nfreqs) {
++					dev_err(dev,
++						"Pixel clock is too high for CSIPHY\n");
++					return -EINVAL;
++				}
++			}
+ 
+ 			round_rate = clk_round_rate(clock->clk, clock->freq[j]);
+ 			if (round_rate < 0) {
+@@ -179,9 +188,10 @@ static int csiphy_set_clock_rates(struct csiphy_device *csiphy)
+ 				return -EINVAL;
+ 			}
+ 
+-			csiphy->timer_clk_rate = round_rate;
++			if (is_timer || !csiphy->timer_clk_rate)
++				csiphy->timer_clk_rate = round_rate;
+ 
+-			ret = clk_set_rate(clock->clk, csiphy->timer_clk_rate);
++			ret = clk_set_rate(clock->clk, round_rate);
+ 			if (ret < 0) {
+ 				dev_err(dev, "clk set rate failed: %d\n", ret);
+ 				return ret;
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
 index cdcfad2e8..0c9059757 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
