@@ -1771,6 +1771,7 @@
 		compatible = "dac,es9218-codec";
 		reg = <0x48>;
 		dac,use-internal-ldo;
+		dac,es9219;
 		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
 		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
 		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;

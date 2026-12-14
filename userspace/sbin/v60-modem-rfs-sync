@@ -1,0 +1,86 @@
+#!/bin/sh
+# Synchronize SDX55M RFS calibration data (/persist/rfs/mdm/mpss) and
+# modem_pr MCFG carrier/HW configs (/image/modem_pr on modem_b/modem_a)
+# into the paths expected by tqftpserv (/var/lib/tqftpserv and /lib/firmware).
+
+set -eu
+
+PERSIST_DEV="/dev/disk/by-partlabel/persist"
+TQFTPSERV_DIR="/var/lib/tqftpserv"
+MODEM_PR_DST="/lib/firmware/modem_pr"
+
+MOUNT_PERSIST=""
+MOUNT_MODEM=""
+
+cleanup() {
+    if [ -n "$MOUNT_PERSIST" ] && mountpoint -q "$MOUNT_PERSIST" 2>/dev/null; then
+        umount "$MOUNT_PERSIST" 2>/dev/null || true
+    fi
+    if [ -n "$MOUNT_MODEM" ] && mountpoint -q "$MOUNT_MODEM" 2>/dev/null; then
+        umount "$MOUNT_MODEM" 2>/dev/null || true
+    fi
+    [ -n "$MOUNT_PERSIST" ] && rmdir "$MOUNT_PERSIST" 2>/dev/null || true
+    [ -n "$MOUNT_MODEM" ] && rmdir "$MOUNT_MODEM" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$TQFTPSERV_DIR" "$TQFTPSERV_DIR/rfs/mdm/mpss" "$TQFTPSERV_DIR/rfs/shared" "$TQFTPSERV_DIR/shared"
+
+if [ -b "$PERSIST_DEV" ]; then
+    MOUNT_PERSIST=$(mktemp -d /tmp/v60-persist.XXXXXX)
+    if mount -o ro,noatime "$PERSIST_DEV" "$MOUNT_PERSIST" 2>/dev/null; then
+        if [ -d "$MOUNT_PERSIST/rfs/mdm/mpss" ]; then
+            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/" 2>/dev/null || \
+                cp -r "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/"
+            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/rfs/mdm/mpss/" 2>/dev/null || \
+                cp -r "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/rfs/mdm/mpss/"
+        fi
+        if [ -d "$MOUNT_PERSIST/rfs/shared" ]; then
+            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/shared/" 2>/dev/null || \
+                cp -r "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/shared/"
+            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/rfs/shared/" 2>/dev/null || \
+                cp -r "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/rfs/shared/"
+        fi
+        if [ -d "$MOUNT_PERSIST/hlos_rfs/shared" ]; then
+            mkdir -p "$TQFTPSERV_DIR/hlos_rfs/shared"
+            cp -rn "$MOUNT_PERSIST/hlos_rfs/shared/." "$TQFTPSERV_DIR/hlos_rfs/shared/" 2>/dev/null || true
+        fi
+    fi
+fi
+
+chmod -R a+rX "$TQFTPSERV_DIR" || true
+touch "$TQFTPSERV_DIR/readwrite_ready"
+
+if [ ! -f "$MODEM_PR_DST/mcfg/configs/mcfg_hw/mbn_hw.txt" ]; then
+    MODEM_DEV=""
+    for part in /dev/disk/by-partlabel/modem_b /dev/disk/by-partlabel/modem_a; do
+        if [ -b "$part" ]; then
+            MODEM_DEV="$part"
+            break
+        fi
+    done
+    if [ -n "$MODEM_DEV" ]; then
+        MOUNT_MODEM=$(mktemp -d /tmp/v60-modem.XXXXXX)
+        if mount -o ro,noatime "$MODEM_DEV" "$MOUNT_MODEM" 2>/dev/null; then
+            if [ -d "$MOUNT_MODEM/image/modem_pr" ]; then
+                mkdir -p "$MODEM_PR_DST"
+                cp -a "$MOUNT_MODEM/image/modem_pr/." "$MODEM_PR_DST/"
+            fi
+        fi
+    fi
+fi
+
+if [ -d "$MODEM_PR_DST" ]; then
+    mkdir -p /lib/firmware/image /firmware
+    if [ ! -e /lib/firmware/image/modem_pr ]; then
+        ln -s ../modem_pr /lib/firmware/image/modem_pr
+    fi
+    if [ ! -e /firmware/image ]; then
+        ln -s /lib/firmware /firmware/image
+    fi
+    if [ ! -e /firmware/modem_pr ]; then
+        ln -s "$MODEM_PR_DST" /firmware/modem_pr
+    fi
+fi
+
+exit 0

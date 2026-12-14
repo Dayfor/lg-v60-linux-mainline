@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..40455984e 100644
+index cebbb2da2..cda0d1f48 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -841,7 +841,15 @@ index cebbb2da2..40455984e 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1252,6 +1782,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1241,6 +1771,7 @@ es9218_dac: es9218-codec@48 {
+ 		compatible = "dac,es9218-codec";
+ 		reg = <0x48>;
+ 		dac,use-internal-ldo;
++		dac,es9219;
+ 		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
+ 		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
+ 		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
+@@ -1252,6 +1783,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -867,7 +875,7 @@ index cebbb2da2..40455984e 100644
  };
  
  &rxmacro {
-@@ -1402,6 +1951,14 @@ cpu {
+@@ -1402,6 +1952,14 @@ cpu {
  		};
  	};
  
@@ -882,7 +890,7 @@ index cebbb2da2..40455984e 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2055,112 @@ platform {
+@@ -1498,3 +2056,112 @@ platform {
  		};
  	};
  };

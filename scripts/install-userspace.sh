@@ -130,16 +130,16 @@ install -d -m 0755 /usr/local/bin /usr/local/sbin
 for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
-for f in v60-automount v60-bt-printer-setup v60-power-tune v60-sensor-kick v60-waydroid-sync; do
+for f in v60-automount v60-bt-printer-setup v60-modem-rfs-sync v60-power-tune v60-sensor-kick v60-waydroid-sync; do
     install -m 0755 "$US/sbin/$f" "/usr/local/sbin/$f"
 done
 
 echo "=== 3. Instalando unidades systemd hardware y drop-ins ==="
 install -d -m 0755 /etc/systemd/system
-for svc in hexagonrpcd.service v60-automount@.service v60-cpu-efficiency.service v60-display-wake.service v60-power-tune.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
+for svc in hexagonrpcd.service v60-automount@.service v60-cpu-efficiency.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
     install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
 done
-for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d qcom-modem-setup.service.d sddm.service.d; do
+for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d qcom-modem-setup.service.d sddm.service.d tqftpserv.service.d; do
     install -d -m 0755 "/etc/systemd/system/$d"
     install -m 0644 "$US/systemd/system/$d/override.conf" "/etc/systemd/system/$d/override.conf"
 done
@@ -189,6 +189,12 @@ fi
 if [ -d "$US/wireplumber/wireplumber.conf.d" ]; then
     install -d -m 0755 /etc/wireplumber/wireplumber.conf.d
     install -m 0644 "$US/wireplumber/wireplumber.conf.d/"*.conf /etc/wireplumber/wireplumber.conf.d/
+fi
+if [ -f "$US/plasma/plasmaparc" ]; then
+    install -d -m 0755 /etc/xdg
+    install -m 0644 "$US/plasma/plasmaparc" /etc/xdg/plasmaparc
+    install -d -m 0700 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config"
+    install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/plasma/plasmaparc" "$TARGET_HOME/.config/plasmaparc"
 fi
 
 echo "=== 7. Instalando Quick Settings de hardware (rotación y escala) ==="
@@ -260,17 +266,17 @@ if ! is_chroot_like; then
     systemctl daemon-reload
     udevadm control --reload-rules && udevadm trigger || true
     sysctl --system >/dev/null 2>&1 || true
-    systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service v60-sim-hotplug.service hexagonrpcd.service || true
+    systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service hexagonrpcd.service || true
     systemctl enable v60-display-wake.service || true
     TARGET_UID="$(id -u "$TARGET_USER")"
     if [ -S "/run/user/$TARGET_UID/bus" ]; then
         su -s /bin/sh "$TARGET_USER" -c "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user daemon-reload && XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service" 2>/dev/null || true
     fi
 else
-    systemctl enable v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service v60-sim-hotplug.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
+    systemctl enable v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
 fi
 
-for bad_unit in eg25-manager.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer; do
+for bad_unit in eg25-manager.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer tqftpserv-populate-readwrite.service; do
     if ! is_chroot_like; then
         systemctl disable --now "$bad_unit" 2>/dev/null || true
     else
