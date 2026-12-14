@@ -40,7 +40,7 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` (boost 10V `tfa98xx.cnt` + TDM 24-bit) + `es9218p.c` (24-bit/192 kHz, `ESS_0103`, cambio en vivo Normal/HiFi2/AUX) + `q6dsp-lpass-ports.c`/`sm8250.c` + PipeWire (`50-v60-audio-hires`, `51-v60-speaker-dsp`) + ALSA UCM2 (`LG/timelm` + `VoiceCall` + `Mic2` ASMR stock) + `v60-audio-ctl` | Altavoces 10V DSP, llamadas (`VoiceCall`), audio DP, Quad DAC Hi-Res 24-bit/192 kHz bit-perfect, mic headset y ASMR `AMIC1+AMIC5` |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
 | Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
-| Energía, CPU, GPU & Térmica PMIC | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` + 5 zonas `adc-tm@3500` (`pm8150/b/l`, `skin-thermal` con `cooling-maps`) + `pcie2` `SDX55M` | Funcional (GPU stock `587 MHz`, termistores + `cooling-maps` en `skin-thermal` y `0002:*` PCIe `on`) |
+| Energía, CPU, GPU & Térmica PMIC | `llcc_bwmon` (`2736 MHz` LPDDR5) + `cpu_bwmon` (`1000 MHz` LLCC) + `&gpu` `gfx-mem` (`150–800 MHz` estable con esquinas RPMh + guardia anti-UVLO) + `cpu4/cpu7` máx. `10.43 GB/s` + `v60-power-tune` + `v60-perf` (`powersave`/`balanced`/`performance`/`turbo`) + `v60-thermal-manager.sh` + `skin-thermal` (`50°C/56°C`) | Rendimiento bruto Snapdragon 865/865+ (`1.80/2.42/2.84 GHz` CPU, GPU `587/670/800 MHz`) y PCIe `on` |
 
 ---
 

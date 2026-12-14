@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..eb5c9d67c 100644
+index cebbb2da2..40455984e 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -195,19 +195,19 @@ index cebbb2da2..eb5c9d67c 100644
 +
 +			trips {
 +				skin_alert0: skin-alert0 {
-+					temperature = <48000>;
++					temperature = <50000>;
 +					hysteresis = <2000>;
 +					type = "passive";
 +				};
 +
 +				skin_alert1: skin-alert1 {
-+					temperature = <54000>;
-+					hysteresis = <2000>;
++					temperature = <56000>;
++					hysteresis = <3000>;
 +					type = "passive";
 +				};
 +
 +				skin_crit: skin-crit {
-+					temperature = <65000>;
++					temperature = <68000>;
 +					hysteresis = <2000>;
 +					type = "critical";
 +				};
@@ -359,7 +359,7 @@ index cebbb2da2..eb5c9d67c 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1095,104 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1095,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -461,97 +461,97 @@ index cebbb2da2..eb5c9d67c 100644
  };
  
  &gpu {
- 	status = "okay";
--	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
--	interconnect-names = "gfx-mem";
+-	status = "okay";
+ 	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
+ 	interconnect-names = "gfx-mem";
++	status = "okay";
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1200,61 @@ &gpu_zap_shader {
+@@ -902,53 +1202,63 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
--	opp-670000000 {
--		opp-hz = /bits/ 64 <670000000>;
--		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
 +	/delete-node/ opp-490000000;
 +	/delete-node/ opp-441600000;
 +
-+	opp-870000000 {
-+		opp-hz = /bits/ 64 <870000000>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
- 		opp-supported-hw = <0xf>;
--		opp-peak-kBps = <8171875>;
- 	};
- 
--	opp-587000000 {
--		opp-hz = /bits/ 64 <587000000>;
--		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
-+	opp-855000000 {
-+		opp-hz = /bits/ 64 <855000000>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
- 		opp-supported-hw = <0xf>;
--		opp-peak-kBps = <8171875>;
- 	};
- 
--	opp-525000000 {
--		opp-hz = /bits/ 64 <525000000>;
 +	opp-800000000 {
 +		opp-hz = /bits/ 64 <800000000>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
++		opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
++		opp-peak-kBps = <10437000>;
 +		opp-supported-hw = <0xf>;
 +	};
 +
-+	opp-670000000 {
-+		opp-hz = /bits/ 64 <670000000>;
- 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
++	opp-750000000 {
++		opp-hz = /bits/ 64 <750000000>;
++		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
++		opp-peak-kBps = <10437000>;
++		opp-supported-hw = <0xf>;
++	};
++
+ 	opp-670000000 {
+ 		opp-hz = /bits/ 64 <670000000>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
++		opp-peak-kBps = <10437000>;
  		opp-supported-hw = <0xf>;
--		opp-peak-kBps = <7046875>;
+-		opp-peak-kBps = <8171875>;
  	};
  
+ 	opp-587000000 {
+ 		opp-hz = /bits/ 64 <587000000>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
++		opp-peak-kBps = <10437000>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <8171875>;
+ 	};
+ 
+ 	opp-525000000 {
+ 		opp-hz = /bits/ 64 <525000000>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
++		opp-peak-kBps = <7980000>;
+ 		opp-supported-hw = <0xf>;
+-		opp-peak-kBps = <7046875>;
+-	};
+-
 -	opp-490000000 {
 -		opp-hz = /bits/ 64 <490000000>;
 -		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L1>;
-+	opp-587000000 {
-+		opp-hz = /bits/ 64 <587000000>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
- 		opp-supported-hw = <0xf>;
+-		opp-supported-hw = <0xf>;
 -		opp-peak-kBps = <6074218>;
- 	};
- 
+-	};
+-
 -	opp-441600000 {
 -		opp-hz = /bits/ 64 <441600000>;
-+	opp-525000000 {
-+		opp-hz = /bits/ 64 <525000000>;
- 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
- 		opp-supported-hw = <0xf>;
+-		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+-		opp-supported-hw = <0xf>;
 -		opp-peak-kBps = <5285156>;
  	};
  
  	opp-400000000 {
  		opp-hz = /bits/ 64 <400000000>;
--		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
++		opp-peak-kBps = <5161000>;
  		opp-supported-hw = <0xf>;
 -		opp-peak-kBps = <3972656>;
  	};
  
  	opp-305000000 {
  		opp-hz = /bits/ 64 <305000000>;
--		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+ 		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
++		opp-peak-kBps = <2086000>;
 +		opp-supported-hw = <0xf>;
 +	};
 +
 +	opp-150000000 {
 +		opp-hz = /bits/ 64 <150000000>;
-+		opp-level = <RPMH_REGULATOR_LEVEL_RETENTION>;
++		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
++		opp-peak-kBps = <762000>;
  		opp-supported-hw = <0xf>;
 -		opp-peak-kBps = <2136718>;
  	};
  };
  
-@@ -1029,6 +1335,7 @@ touchscreen@28 {
+@@ -1029,6 +1339,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -559,7 +559,7 @@ index cebbb2da2..eb5c9d67c 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1361,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1365,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -655,7 +655,7 @@ index cebbb2da2..eb5c9d67c 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1481,26 @@ nfc@28 {
+@@ -1085,6 +1485,26 @@ nfc@28 {
  	};
  };
  
@@ -682,7 +682,7 @@ index cebbb2da2..eb5c9d67c 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1512,9 @@ &intc {
+@@ -1096,6 +1516,9 @@ &intc {
  };
  
  &pcie2 {
@@ -692,7 +692,7 @@ index cebbb2da2..eb5c9d67c 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1129,6 +1548,14 @@ &camss {
+@@ -1129,6 +1552,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -707,7 +707,7 @@ index cebbb2da2..eb5c9d67c 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1563,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1567,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -766,7 +766,7 @@ index cebbb2da2..eb5c9d67c 100644
  	};
  };
  
-@@ -1152,6 +1631,7 @@ camera@10 {
+@@ -1152,6 +1635,7 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
@@ -774,7 +774,7 @@ index cebbb2da2..eb5c9d67c 100644
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1649,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1653,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -819,7 +819,7 @@ index cebbb2da2..eb5c9d67c 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1226,6 +1744,10 @@ top_spkr: tfa9878@34 {
+@@ -1226,6 +1748,10 @@ top_spkr: tfa9878@34 {
  		pinctrl-0 = <&tfa_reset_default>;
  		sound-channel = <0>;
  		sound-name-prefix = "Top Speaker";
@@ -830,7 +830,7 @@ index cebbb2da2..eb5c9d67c 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1234,6 +1756,10 @@ bottom_spkr: tfa9878@35 {
+@@ -1234,6 +1760,10 @@ bottom_spkr: tfa9878@35 {
  		reg = <0x35>;
  		sound-channel = <1>;
  		sound-name-prefix = "Bottom Speaker";
@@ -841,7 +841,7 @@ index cebbb2da2..eb5c9d67c 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1252,6 +1778,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1252,6 +1782,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -867,7 +867,7 @@ index cebbb2da2..eb5c9d67c 100644
  };
  
  &rxmacro {
-@@ -1402,6 +1947,14 @@ cpu {
+@@ -1402,6 +1951,14 @@ cpu {
  		};
  	};
  
@@ -882,6 +882,119 @@ index cebbb2da2..eb5c9d67c 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
+@@ -1498,3 +2055,112 @@ platform {
+ 		};
+ 	};
+ };
++
++&cpu4_opp17 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&cpu4_opp18 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&cpu7_opp17 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&cpu7_opp18 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&cpu7_opp19 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&cpu7_opp20 {
++	opp-peak-kBps = <10437000 51609600>;
++};
++
++&soc {
++	llcc_bwmon: pmu@9091000 {
++		compatible = "qcom,sc7280-llcc-bwmon";
++		reg = <0 0x09091000 0 0x1000>;
++		interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
++		interconnects = <&mc_virt MASTER_LLCC 3 &mc_virt SLAVE_EBI_CH0 3>;
++		operating-points-v2 = <&llcc_bwmon_opp_table>;
++
++		llcc_bwmon_opp_table: opp-table {
++			compatible = "operating-points-v2";
++
++			opp-0 {
++				opp-peak-kBps = <762000>;
++			};
++			opp-1 {
++				opp-peak-kBps = <1144000>;
++			};
++			opp-2 {
++				opp-peak-kBps = <1720000>;
++			};
++			opp-3 {
++				opp-peak-kBps = <2086000>;
++			};
++			opp-4 {
++				opp-peak-kBps = <2597000>;
++			};
++			opp-5 {
++				opp-peak-kBps = <2929000>;
++			};
++			opp-6 {
++				opp-peak-kBps = <3879000>;
++			};
++			opp-7 {
++				opp-peak-kBps = <5161000>;
++			};
++			opp-8 {
++				opp-peak-kBps = <5931000>;
++			};
++			opp-9 {
++				opp-peak-kBps = <6881000>;
++			};
++			opp-10 {
++				opp-peak-kBps = <7980000>;
++			};
++			opp-11 {
++				opp-peak-kBps = <10437000>;
++			};
++		};
++	};
++
++	cpu_bwmon: pmu@90b6400 {
++		compatible = "qcom,sdm845-bwmon";
++		reg = <0 0x090b6400 0 0x600>;
++		interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
++		interconnects = <&gem_noc MASTER_AMPSS_M0 3 &gem_noc SLAVE_LLCC 3>;
++		operating-points-v2 = <&cpu_bwmon_opp_table>;
++
++		cpu_bwmon_opp_table: opp-table {
++			compatible = "operating-points-v2";
++
++			opp-0 {
++				opp-peak-kBps = <2288000>;
++			};
++			opp-1 {
++				opp-peak-kBps = <4577000>;
++			};
++			opp-2 {
++				opp-peak-kBps = <7110000>;
++			};
++			opp-3 {
++				opp-peak-kBps = <9155000>;
++			};
++			opp-4 {
++				opp-peak-kBps = <12298000>;
++			};
++			opp-5 {
++				opp-peak-kBps = <14236000>;
++			};
++			opp-6 {
++				opp-peak-kBps = <15258000>;
++			};
++		};
++	};
++};
 diff --git a/drivers/bus/mhi/host/sahara.c b/drivers/bus/mhi/host/sahara.c
 index 106ec0422..834ee88c9 100644
 --- a/drivers/bus/mhi/host/sahara.c

@@ -407,19 +407,19 @@
 
 			trips {
 				skin_alert0: skin-alert0 {
-					temperature = <48000>;
+					temperature = <50000>;
 					hysteresis = <2000>;
 					type = "passive";
 				};
 
 				skin_alert1: skin-alert1 {
-					temperature = <54000>;
-					hysteresis = <2000>;
+					temperature = <56000>;
+					hysteresis = <3000>;
 					type = "passive";
 				};
 
 				skin_crit: skin-crit {
-					temperature = <65000>;
+					temperature = <68000>;
 					hysteresis = <2000>;
 					type = "critical";
 				};
@@ -1192,6 +1192,8 @@
 };
 
 &gpu {
+	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
+	interconnect-names = "gfx-mem";
 	status = "okay";
 };
 
@@ -1203,57 +1205,59 @@
 	/delete-node/ opp-490000000;
 	/delete-node/ opp-441600000;
 
-	opp-870000000 {
-		opp-hz = /bits/ 64 <870000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
-		opp-supported-hw = <0xf>;
-	};
-
-	opp-855000000 {
-		opp-hz = /bits/ 64 <855000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
-		opp-supported-hw = <0xf>;
-	};
-
 	opp-800000000 {
 		opp-hz = /bits/ 64 <800000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+		opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
+		opp-peak-kBps = <10437000>;
+		opp-supported-hw = <0xf>;
+	};
+
+	opp-750000000 {
+		opp-hz = /bits/ 64 <750000000>;
+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
+		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-670000000 {
 		opp-hz = /bits/ 64 <670000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
+		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-587000000 {
 		opp-hz = /bits/ 64 <587000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
+		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-525000000 {
 		opp-hz = /bits/ 64 <525000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L0>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
+		opp-peak-kBps = <7980000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-400000000 {
 		opp-hz = /bits/ 64 <400000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
+		opp-peak-kBps = <5161000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-305000000 {
 		opp-hz = /bits/ 64 <305000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
+		opp-peak-kBps = <2086000>;
 		opp-supported-hw = <0xf>;
 	};
 
 	opp-150000000 {
 		opp-hz = /bits/ 64 <150000000>;
-		opp-level = <RPMH_REGULATOR_LEVEL_RETENTION>;
+		opp-level = <RPMH_REGULATOR_LEVEL_MIN_SVS>;
+		opp-peak-kBps = <762000>;
 		opp-supported-hw = <0xf>;
 	};
 };
@@ -2048,6 +2052,115 @@
 
 		platform {
 			sound-dai = <&q6routing>;
+		};
+	};
+};
+
+&cpu4_opp17 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&cpu4_opp18 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&cpu7_opp17 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&cpu7_opp18 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&cpu7_opp19 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&cpu7_opp20 {
+	opp-peak-kBps = <10437000 51609600>;
+};
+
+&soc {
+	llcc_bwmon: pmu@9091000 {
+		compatible = "qcom,sc7280-llcc-bwmon";
+		reg = <0 0x09091000 0 0x1000>;
+		interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
+		interconnects = <&mc_virt MASTER_LLCC 3 &mc_virt SLAVE_EBI_CH0 3>;
+		operating-points-v2 = <&llcc_bwmon_opp_table>;
+
+		llcc_bwmon_opp_table: opp-table {
+			compatible = "operating-points-v2";
+
+			opp-0 {
+				opp-peak-kBps = <762000>;
+			};
+			opp-1 {
+				opp-peak-kBps = <1144000>;
+			};
+			opp-2 {
+				opp-peak-kBps = <1720000>;
+			};
+			opp-3 {
+				opp-peak-kBps = <2086000>;
+			};
+			opp-4 {
+				opp-peak-kBps = <2597000>;
+			};
+			opp-5 {
+				opp-peak-kBps = <2929000>;
+			};
+			opp-6 {
+				opp-peak-kBps = <3879000>;
+			};
+			opp-7 {
+				opp-peak-kBps = <5161000>;
+			};
+			opp-8 {
+				opp-peak-kBps = <5931000>;
+			};
+			opp-9 {
+				opp-peak-kBps = <6881000>;
+			};
+			opp-10 {
+				opp-peak-kBps = <7980000>;
+			};
+			opp-11 {
+				opp-peak-kBps = <10437000>;
+			};
+		};
+	};
+
+	cpu_bwmon: pmu@90b6400 {
+		compatible = "qcom,sdm845-bwmon";
+		reg = <0 0x090b6400 0 0x600>;
+		interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
+		interconnects = <&gem_noc MASTER_AMPSS_M0 3 &gem_noc SLAVE_LLCC 3>;
+		operating-points-v2 = <&cpu_bwmon_opp_table>;
+
+		cpu_bwmon_opp_table: opp-table {
+			compatible = "operating-points-v2";
+
+			opp-0 {
+				opp-peak-kBps = <2288000>;
+			};
+			opp-1 {
+				opp-peak-kBps = <4577000>;
+			};
+			opp-2 {
+				opp-peak-kBps = <7110000>;
+			};
+			opp-3 {
+				opp-peak-kBps = <9155000>;
+			};
+			opp-4 {
+				opp-peak-kBps = <12298000>;
+			};
+			opp-5 {
+				opp-peak-kBps = <14236000>;
+			};
+			opp-6 {
+				opp-peak-kBps = <15258000>;
+			};
 		};
 	};
 };
