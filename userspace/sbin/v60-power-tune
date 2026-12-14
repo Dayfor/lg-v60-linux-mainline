@@ -1,15 +1,18 @@
 #!/bin/sh
-# Power & connectivity tuning for LG V60 ThinQ (SM8250 timelm)
+# Power, raw performance profile & connectivity tuning for LG V60 ThinQ (SM8250 timelm)
 
-# 1. Balanced CPU frequency caps when no persistent user profile overrides them
-if [ ! -r /var/lib/v60-perf-profile ]; then
-    [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq ] && echo 1516800 > /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null || true
-    [ -w /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq ] && echo 1862400 > /sys/devices/system/cpu/cpufreq/policy4/scaling_max_freq 2>/dev/null || true
-    [ -w /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq ] && echo 2073600 > /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq 2>/dev/null || true
+# 1. Restore saved performance profile (defaults to balanced = full stock 1.80/2.42/2.84 GHz + 587 MHz GPU)
+PROF="balanced"
+if [ -r /var/lib/v60-perf-profile ]; then
+    PROF=$(cat /var/lib/v60-perf-profile 2>/dev/null || echo balanced)
 fi
-
-# 1b. Cap Adreno 650 GPU to stock 587 MHz to prevent 870 MHz UVLO power spikes
-[ -w /sys/class/devfreq/3d00000.gpu/max_freq ] && echo 587000000 > /sys/class/devfreq/3d00000.gpu/max_freq 2>/dev/null || true
+case "$PROF" in
+    powersave|balanced|performance|turbo) ;;
+    *) PROF="balanced" ;;
+esac
+if [ -x /usr/local/bin/v60-perf ]; then
+    /usr/local/bin/v60-perf "$PROF" || true
+fi
 
 # 2. PCIe runtime PM: keep Wi-Fi (0000:*) and SDX55M modem (0002:*) active ("on")
 # Avoiding D3cold/powersupersave prevents ath11k drops and mhi-pci-generic resume -22 errors

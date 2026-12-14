@@ -40,13 +40,21 @@ set_gpu() {
 }
 
 show_status() {
+  prof="balanced"
+  if [ -r /var/lib/v60-perf-profile ]; then
+    prof=$(cat /var/lib/v60-perf-profile 2>/dev/null || echo balanced)
+  elif [ -r /run/v60-perf-profile ]; then
+    prof=$(cat /run/v60-perf-profile 2>/dev/null || echo balanced)
+  fi
+  echo "Profile: $prof"
   echo "=== CPU ==="
   for pol in policy0 policy4 policy7; do
     base="/sys/devices/system/cpu/cpufreq/$pol"
     if [ -d "$base" ]; then
-      printf "%s: cur=%s max=%s rate_limit_us=%s\n" \
+      printf "%s: cur=%s min=%s max=%s rate_limit_us=%s\n" \
         "$pol" \
         "$(cat "$base/scaling_cur_freq" 2>/dev/null || echo N/A)" \
+        "$(cat "$base/scaling_min_freq" 2>/dev/null || echo N/A)" \
         "$(cat "$base/scaling_max_freq" 2>/dev/null || echo N/A)" \
         "$(cat "$base/schedutil/rate_limit_us" 2>/dev/null || echo N/A)"
     fi
@@ -54,21 +62,22 @@ show_status() {
   echo "=== GPU ==="
   gpu="/sys/class/devfreq/3d00000.gpu"
   if [ -d "$gpu" ]; then
-    printf "3d00000.gpu: cur=%s max=%s polling_interval=%s\n" \
+    printf "3d00000.gpu: cur=%s min=%s max=%s polling_interval=%s\n" \
       "$(cat "$gpu/cur_freq" 2>/dev/null || echo N/A)" \
+      "$(cat "$gpu/min_freq" 2>/dev/null || echo N/A)" \
       "$(cat "$gpu/max_freq" 2>/dev/null || echo N/A)" \
       "$(cat "$gpu/polling_interval" 2>/dev/null || echo N/A)"
   fi
   echo "=== BATTERY ==="
   batt="/sys/class/power_supply/qcom-battery"
   if [ -d "$batt" ]; then
-    grep -E "^POWER_SUPPLY_(STATUS|CAPACITY|CURRENT_NOW|TEMP)=" "$batt/uevent" 2>/dev/null || true
+    grep -E "^POWER_SUPPLY_(STATUS|CAPACITY|CURRENT_NOW|VOLTAGE_NOW|TEMP)=" "$batt/uevent" 2>/dev/null || true
   fi
   echo "=== TEMPS ==="
   for z in /sys/class/thermal/thermal_zone*; do
     tname=$(cat "$z/type" 2>/dev/null || true)
     case "$tname" in
-      pm8150l-thermal|cluster0-thermal|cluster1-thermal)
+      skin-thermal|pm8150l-thermal|cluster0-thermal|cluster1-thermal)
         printf "%s: %s mC\n" "$tname" "$(cat "$z/temp" 2>/dev/null || echo N/A)"
         ;;
     esac
@@ -83,33 +92,41 @@ save_profile() {
 case "${1:-status}" in
   powersave)
     save_profile powersave
-    set_policy policy0 300000 1248000 20000
-    set_policy policy4 710400 1478400 25000
-    set_policy policy7 844800 1516800 30000
-    set_gpu 150000000 400000000 150
+    set_policy policy0 300000 1344000 10000
+    set_policy policy4 710400 1670400 10000
+    set_policy policy7 844800 1862400 10000
+    set_gpu 150000000 400000000 100
     apply_common
     ;;
   balanced)
     save_profile balanced
-    set_policy policy0 300000 1516800 10000
-    set_policy policy4 710400 1862400 15000
-    set_policy policy7 844800 2073600 20000
-    set_gpu 150000000 587000000 100
+    set_policy policy0 300000 1804800 1000
+    set_policy policy4 710400 2419200 1000
+    set_policy policy7 844800 2841600 1000
+    set_gpu 150000000 587000000 30
     apply_common
     ;;
   performance)
     save_profile performance
-    set_policy policy0 300000 1804800 2000
-    set_policy policy4 710400 2419200 2000
-    set_policy policy7 844800 2841600 2000
-    set_gpu 150000000 670000000 50
+    set_policy policy0 300000 1804800 500
+    set_policy policy4 710400 2419200 500
+    set_policy policy7 844800 2841600 500
+    set_gpu 150000000 670000000 15
+    apply_common
+    ;;
+  turbo)
+    save_profile turbo
+    set_policy policy0 979200 1804800 500
+    set_policy policy4 1286400 2419200 500
+    set_policy policy7 1401600 2841600 500
+    set_gpu 305000000 800000000 10
     apply_common
     ;;
   status)
     show_status
     ;;
   *)
-    echo "Usage: $0 {powersave|balanced|performance|status}" >&2
+    echo "Usage: $0 {powersave|balanced|performance|turbo|status}" >&2
     exit 1
     ;;
 esac

@@ -15,15 +15,18 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - `docs/HARDWARE_NOTES.md` (sección 2)
   - `docs/diagnostics/diagnostico_carga.txt`
 
-## 2. Consumo de energía, GPU 587 MHz y estabilidad térmica
-- **Control de energía y frecuencia GPU/CPU:**
+## 2. Consumo de energía, rendimiento bruto CPU/GPU/DDR y estabilidad térmica
+- **Hardware BWMON y tablas OPP/Interconnect en DTS (`kernel/dts/sm8250-lge-timelm.dts`):**
+  - `llcc_bwmon: pmu@9091000` (`qcom,sc7280-llcc-bwmon`, 12 pasos hasta `10437000 kBps` / 2736 MHz LPDDR5) y `cpu_bwmon: pmu@90b6400` (`qcom,sdm845-bwmon`, 7 pasos hasta `15258000 kBps` / 1000 MHz LLCC).
+  - `&cpu4_opp17`/`18` y `&cpu7_opp17`..`20` con voto `opp-peak-kBps = <10437000 51609600>`, más `&gpu` con `interconnect-names = "gfx-mem"` y OPPs estables con voltaje RPMh (`587 MHz NOM`, `670 MHz NOM_L1`, `750 MHz NOM_L2`, `800 MHz TURBO`).
+- **Control de energía, perfiles y guardia anti-UVLO:**
   - Repo: `userspace/sbin/v60-power-tune` → Sistema: `/usr/local/sbin/v60-power-tune`
   - Repo: `userspace/systemd/system/v60-power-tune.service` → Sistema: `/etc/systemd/system/v60-power-tune.service`
   - Repo: `userspace/systemd/system/v60-thermal-manager.service` → Sistema: `/etc/systemd/system/v60-thermal-manager.service`
-  - Repo: `userspace/systemd/system/v60-cpu-efficiency.service` → Sistema: `/etc/systemd/system/v60-cpu-efficiency.service`
-  - Repo: `userspace/bin/v60-perf` → Sistema: `/usr/local/bin/v60-perf`
+  - Repo: `userspace/systemd/system/v60-cpu-efficiency.service` → Sistema: `/etc/systemd/system/v60-cpu-efficiency.service` (`schedutil` `rate_limit_us = 1000`)
+  - Repo: `userspace/bin/v60-perf` → Sistema: `/usr/local/bin/v60-perf` (`powersave`, `balanced` = stock completo `1.80/2.42/2.84 GHz` + GPU `587 MHz`, `performance` = `670 MHz`, `turbo` = `800 MHz`)
   - Repo: `userspace/sudoers/v60-perf` → Sistema: `/etc/sudoers.d/v60-perf`
-  - Qué resuelve: fija GPU Adreno 650 a 587 MHz stock (`587000000`) evitando cortes UVLO, mantiene perfil equilibrado por defecto en `/var/lib/v60-perf-profile`, desactiva `iw power_save` en Wi-Fi y mantiene los endpoints PCIe (`0000:*` y `0002:*`) en `on`.
+  - Qué resuelve: restaura el rendimiento bruto completo Snapdragon 865/865+ sin throttling artificial en `balanced`, mantiene Wi-Fi (`iw power_save off`) y PCIe (`0000:*` y `0002:*`) en `on`, y aplica guardia anti-UVLO (`< 25%` o `< 3.55 V` descarga → GPU `587 MHz`).
 - **DTS experimental OC 870 MHz (referencia no activa por defecto):**
   - Repo: `kernel/dts/experimental/timelm_oc_870mhz.dts` (ver `docs/diagnostics/diagnostico_reinicio_steam.txt` sobre riesgo UVLO con batería baja).
 

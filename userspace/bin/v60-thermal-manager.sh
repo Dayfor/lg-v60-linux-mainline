@@ -2,7 +2,12 @@
 
 CHG_MAX="/sys/class/power_supply/pm8150b-charger/current_max"
 CHG_ONLINE="/sys/class/power_supply/pm8150b-charger/online"
-BATT_TEMP="/sys/class/power_supply/qcom-battery/temp"
+BATT_DIR="/sys/class/power_supply/qcom-battery"
+BATT_TEMP="$BATT_DIR/temp"
+BATT_CAP="$BATT_DIR/capacity"
+BATT_VOLT="$BATT_DIR/voltage_now"
+BATT_STAT="$BATT_DIR/status"
+GPU_MAX="/sys/class/devfreq/3d00000.gpu/max_freq"
 
 set_cpu_max() {
     S_MAX="$1"
@@ -40,6 +45,9 @@ get_skin_temp() {
 
 while true; do
     BTEMP=$(cat "$BATT_TEMP" 2>/dev/null || echo 350)
+    BCAP=$(cat "$BATT_CAP" 2>/dev/null || echo 50)
+    BVOLT=$(cat "$BATT_VOLT" 2>/dev/null || echo 3900000)
+    BSTAT=$(cat "$BATT_STAT" 2>/dev/null || echo Discharging)
 
     # Limitar corriente hacia abajo por temperatura alta de bateria sin forzar hacia arriba
     if [ -f "$CHG_ONLINE" ] && [ "$(cat "$CHG_ONLINE" 2>/dev/null)" = "1" ] && [ -w "$CHG_MAX" ]; then
@@ -53,7 +61,7 @@ while true; do
         fi
     fi
 
-    # Respetar el perfil de energía seleccionado por el usuario (Ahorro / Equilibrado / Máximo)
+    # Respetar perfil de rendimiento seleccionado (powersave / balanced / performance / turbo)
     PROF="balanced"
     if [ -r /var/lib/v60-perf-profile ]; then
         PROF=$(cat /var/lib/v60-perf-profile 2>/dev/null)
@@ -62,26 +70,41 @@ while true; do
     fi
     case "$PROF" in
         powersave)
-            S_TGT=1248000; G_TGT=1478400; P_TGT=1516800 ;;
+            S_TGT=1344000; G_TGT=1670400; P_TGT=1862400; GPU_TGT=400000000 ;;
         balanced)
-            S_TGT=1516800; G_TGT=1862400; P_TGT=2073600 ;;
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
+        performance)
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=670000000 ;;
+        turbo)
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=800000000 ;;
         *)
-            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600 ;;
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
     esac
 
-    # Reducir frecuencia CPU por temperatura alta de SoC, piel (skin-thermal) o bateria
+    # Protección anti-UVLO: si la batería está baja (<25% o <3.55V) sin cargador, limitar GPU a 587 MHz
+    if [ "$BSTAT" != "Charging" ]; then
+        if [ "$BCAP" -lt 25 ] || [ "$BVOLT" -lt 3550000 ]; then
+            [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
+        fi
+    fi
+
+    # Protección térmica progresiva calibrada para rendimiento sostenido
     SOC_TEMP=$(get_max_soc_temp)
     SKIN_TEMP=$(get_skin_temp)
-    if [ "$SOC_TEMP" -ge 88000 ] || [ "$BTEMP" -ge 450 ] || [ "$SKIN_TEMP" -ge 52000 ]; then
+    if [ "$SOC_TEMP" -ge 92000 ] || [ "$BTEMP" -ge 460 ] || [ "$SKIN_TEMP" -ge 55000 ]; then
         [ "$S_TGT" -gt 1248000 ] && S_TGT=1248000
         [ "$G_TGT" -gt 1555200 ] && G_TGT=1555200
         [ "$P_TGT" -gt 1612800 ] && P_TGT=1612800
-    elif [ "$SOC_TEMP" -ge 82000 ] || [ "$BTEMP" -ge 420 ] || [ "$SKIN_TEMP" -ge 46000 ]; then
+        [ "$GPU_TGT" -gt 400000000 ] && GPU_TGT=400000000
+    elif [ "$SOC_TEMP" -ge 86000 ] || [ "$BTEMP" -ge 430 ] || [ "$SKIN_TEMP" -ge 50000 ]; then
         [ "$S_TGT" -gt 1516800 ] && S_TGT=1516800
-        [ "$G_TGT" -gt 1862400 ] && G_TGT=1862400
-        [ "$P_TGT" -gt 2073600 ] && P_TGT=2073600
+        [ "$G_TGT" -gt 2054400 ] && G_TGT=2054400
+        [ "$P_TGT" -gt 2361600 ] && P_TGT=2361600
+        [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
     fi
+
     set_cpu_max "$S_TGT" "$G_TGT" "$P_TGT"
+    [ -w "$GPU_MAX" ] && echo "$GPU_TGT" > "$GPU_MAX" 2>/dev/null || true
 
     sleep 10
 done
