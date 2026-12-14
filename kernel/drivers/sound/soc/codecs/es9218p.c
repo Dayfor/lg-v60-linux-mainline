@@ -2027,6 +2027,15 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     int register_47_value = 0;
     int register_48_value = 0;
 
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_13, 0x00);// Enable THD comp
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14, 0x25);// set Soft start type and time
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_21, 0x09);// ABG tune 2.5V/2.8V
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_06, 0x47);// set vol rate to fast
+    }
+#endif
+
     pr_info("%s(): entry: state = %s\n", __func__, power_state[es9218_power_state]);
 
 #ifdef USE_HPAHiQ   // Reg#48 = 0x0F => 2mA more and THD 2dB, Reg#48 = 0x07 => nornal mode
@@ -2062,7 +2071,12 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     // This block is different for HiFi2
     //
 
+#ifdef ES9219C
+    if (!g_es9218_priv->es9218_data->is_es9219c)
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_03, 0x18); // ATC to min
+#else
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_03, 0x18); // ATC to min
+#endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R03 = %X \n", __func__, 0x18);
     mdelay(g_debug_delay);
@@ -2074,7 +2088,15 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     mdelay(g_debug_delay);
 #endif
 
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x0C); // CPH_WEAK = 1, APDB = 1
+    } else {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x08); // CPH_WEAK = 1 preset high voltage chargepump for weak mode
+    }
+#else
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x08); // CPH_WEAK = 1 preset high voltage chargepump for weak mode
+#endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
     mdelay(g_debug_delay);
@@ -2085,6 +2107,11 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
     mdelay(g_debug_delay);
+#endif
+
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c)
+        mdelay(5);
 #endif
 
     //0x1c
@@ -2103,15 +2130,35 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 
     mdelay(5); // required to allow Vref (APDB) voltage to settle before enabling AVDD_DAC regulator (AREG_PDB)
 
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x02); // Enable ENSM PS
+        mdelay(1);
+    }
+#endif
+
     //0x7c
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x60); // ENHPA = 1, AREG_PDB = 1 enable internal AVCC_DAC regulator
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c)
+        mdelay(1);
+#endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
     mdelay(g_debug_delay);
 #endif
 
-    //0x81
+    //0x81 / 0x83 for ES9219C
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x03); // SHTINB = 1, SHTOUTB = 1
+        mdelay(1);
+    } else {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x01); // SHTINB = 1 disengage amplifier input shunt
+    }
+#else
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x01); // SHTINB = 1 disengage amplifier input shunt
+#endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
     mdelay(g_debug_delay);
@@ -2119,6 +2166,10 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 
     //0x4F
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, register_48_value |= 0x40); // ENHPA_OUT = 1 enable amplifier output stage
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c)
+        mdelay(20);
+#endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R48 = %X \n", __func__, register_48_value);
     mdelay(g_debug_delay);
@@ -2162,8 +2213,17 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     mdelay(g_debug_delay);
 #endif
 
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14,  0xA5); // soft start = 1
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_135, 0x17); // FB amp on + enable jdet comparator
+    }
+#endif
+
     if( g_es9218_priv->es9218_data->use_internal_ldo ) {
-        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value = 0x03); // SHTOUTB = 1, disable overrides, amp input shunt and output shunt both disengaged
+        if (!g_es9218_priv->es9218_data->is_es9219c) {
+            es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value = 0x03); // SHTOUTB = 1, disable overrides, amp input shunt and output shunt both disengaged
+        }
     } else {
         register_46_value = 0x03; // SHTOUTB = 1, disable overrides.  Register 32 will take over control and hold sabre in HiFi2.
         register_46_value |= 0x04; // use external LDO, set SEL1V bit.
@@ -2286,7 +2346,7 @@ static int  es9218p_sabre_hifione2lpb(void)
 
     es9218_reset_gpio_L();  // RESETb LOW move to Low Power Bypass mode
 
-    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
         pr_info("%s() hifi_ext_mclk disable\n", __func__);
         clk_disable_unprepare(hifi_ext_mclk);
     }
@@ -2311,7 +2371,34 @@ static int  es9218p_sabre_hifitwo2lpb(void)
     // rv = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07); //WARNING this register read will slow down the transition! Would be faster to know what R7 value is already.
     // es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, rv |= 0x01);
     //
+#ifdef ES9219C
+    if (g_es9218_priv->es9218_data->is_es9219c) {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14, 0x25); // soft start disable (ramp down)
+        mdelay(40);
+
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_02, 0x34);
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_135, 0x10);  // disable ATR
+        mdelay(2);
+
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  // engage output shunt
+        mdelay(2);
+
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, 0x07);  // disable enhpa out
+        mdelay(3);
+
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);  // switch to CoreOn
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  // engage output shunt
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x80);  // engage input shunt
+        mdelay(2);
+
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x01);  // switch to LowFi
+        mdelay(5);
+    } else {
+        es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);      // amp mode core on, amp mode gpio set to trigger Core On
+    }
+#else
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);      // amp mode core on, amp mode gpio set to trigger Core On
+#endif
 
     ///////////////////////////////
     // sabre is now in LowFi mode controlled by GPIO2
@@ -2320,10 +2407,12 @@ static int  es9218p_sabre_hifitwo2lpb(void)
     if(g_dop_flag) {
         pr_debug("%s: add 300ms delay before reset gpio set for dop playback case.\n",__func__);
         msleep(300);
+    } else if (g_es9218_priv->es9218_data->is_es9219c) {
+        msleep(100);
     }
     es9218_reset_gpio_L();  // RESETb LOW move to Low Power Bypass mode
 
-    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
         pr_info("%s() hifi_ext_mclk disable\n", __func__);
         clk_disable_unprepare(hifi_ext_mclk);
     }
@@ -2350,7 +2439,7 @@ static int es9218p_sabre_bypass2hifi(void)
         return -EINVAL;
     }
 
-    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
         pr_info("%s() hifi_ext_mclk enable\n", __func__);
         ret = clk_prepare_enable(hifi_ext_mclk);
         if (ret)
@@ -3576,7 +3665,7 @@ static void es9218_chip_revision_get(void)
     pr_debug("%s(): enter, es9218_power_state=%s.\n", __func__, power_state[es9218_power_state]);
 
 
-    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
         pr_info("%s() hifi_ext_mclk enable\n", __func__);
         ret = clk_prepare_enable(hifi_ext_mclk);
         if (ret)
@@ -3604,6 +3693,7 @@ static void es9218_chip_revision_get(void)
             }
             else if (chipId == 0x8c){
                 pr_err("%s: ESS revsion = ESS_9219\n", __func__);
+                g_es9218_priv->es9218_data->is_es9219c = true;
                 g_ess_rev_check = true;
                 break;
             }
@@ -3618,7 +3708,7 @@ static void es9218_chip_revision_get(void)
     if(es9218_power_state < ESS_PS_HIFI){
         es9218_reset_gpio_L();
 
-        if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+        if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
             pr_info("%s() hifi_ext_mclk disable\n", __func__);
             clk_disable_unprepare(hifi_ext_mclk);
 
@@ -3664,7 +3754,7 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
         return 0;
     }
 
-    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+    if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
         pr_debug("%s() hifi_ext_mclk enable\n", __func__);
         ret = clk_prepare_enable(hifi_ext_mclk);
         if (ret)
@@ -3692,6 +3782,7 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
             }
             else if (chipId == 0x8c){
                 pr_debug("%s: ESS revsion = ESS_9219\n", __func__);
+                g_es9218_priv->es9218_data->is_es9219c = true;
                 g_ess_rev_check = true;
                 break;
             }
@@ -3715,7 +3806,7 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
     if(es9218_power_state < ESS_PS_HIFI){
         es9218_reset_gpio_L();
 
-        if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1) {
+        if (g_es9218_priv->es9218_data->is_es9219c && clk_source == 1 && !IS_ERR_OR_NULL(hifi_ext_mclk)) {
             pr_debug("%s() hifi_ext_mclk disable\n", __func__);
             clk_disable_unprepare(hifi_ext_mclk);
         }
@@ -4099,6 +4190,12 @@ static int es9218_populate_get_pdata(struct device *dev,
 
     if (of_property_read_bool(dev->of_node, "dac,use-internal-ldo"))
         pdata->use_internal_ldo = true;
+
+    if (of_property_read_bool(dev->of_node, "dac,es9219") ||
+        of_property_read_bool(dev->of_node, "dac,is-es9219c"))
+        pdata->is_es9219c = true;
+
+    pdata->headset_state = 1;
 
     return 0;
 }

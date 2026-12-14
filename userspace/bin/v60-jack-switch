@@ -55,7 +55,10 @@ def session_env():
 
 
 def run_cmd(cmd, timeout=5.0):
-    return subprocess.run(cmd, env=session_env(), capture_output=True, text=True, timeout=timeout)
+    try:
+        return subprocess.run(cmd, env=session_env(), capture_output=True, text=True, timeout=timeout)
+    except Exception:
+        return subprocess.CompletedProcess(cmd, 1, "", "")
 
 
 def find_jack_numids():
@@ -266,9 +269,66 @@ class AudioHotplugRouter:
         self.numids = find_jack_numids()
         self.last_sink_name = None
         self.last_source_name = None
+        self.avrcp_boosted_macs = set()
 
     def trigger(self, reason: str):
         self.events.put(reason)
+
+    def boost_avrcp13_bt_volume(self, sink_name: str, reason: str):
+        m = re.match(r"^bluez_output\.([0-9A-Fa-f_]{17})(?:\.|$)", sink_name)
+        if not m or not shutil.which("busctl"):
+            return
+        mac_us = m.group(1)
+        if mac_us in self.avrcp_boosted_macs:
+            return
+        dev_path = f"/org/bluez/hci0/dev_{mac_us}"
+        try:
+            ctrl = subprocess.run(
+                ["busctl", "--system", "get-property", "org.bluez", dev_path,
+                 "org.bluez.MediaControl1", "Connected"],
+                capture_output=True, text=True, timeout=3.0
+            )
+            if ctrl.returncode != 0 or "true" not in ctrl.stdout.lower():
+                return
+            tree = subprocess.run(
+                ["busctl", "--system", "tree", "--list", "org.bluez"],
+                capture_output=True, text=True, timeout=3.0
+            )
+            fd_paths = re.findall(rf"(/org/bluez/hci\d+/dev_{re.escape(mac_us)}/sep\d+/fd\d+)", tree.stdout)
+            for fd_path in fd_paths:
+                vol_prop = subprocess.run(
+                    ["busctl", "--system", "get-property", "org.bluez", fd_path,
+                     "org.bluez.MediaTransport1", "Volume"],
+                    capture_output=True, text=True, timeout=3.0
+                )
+                if vol_prop.returncode == 0 and "q " in vol_prop.stdout:
+                    # Remote supports AVRCP 1.4+ Absolute Volume; PipeWire controls it directly.
+                    self.avrcp_boosted_macs.add(mac_us)
+                    return
+        except Exception:
+            return
+
+        self.avrcp_boosted_macs.add(mac_us)
+
+        def _send_up():
+            ok = 0
+            for _ in range(10):
+                try:
+                    r = subprocess.run(
+                        ["busctl", "--system", "call", "org.bluez", dev_path,
+                         "org.bluez.MediaControl1", "VolumeUp"],
+                        capture_output=True, text=True, timeout=3.0
+                    )
+                    if r.returncode == 0:
+                        ok += 1
+                    else:
+                        break
+                except Exception:
+                    break
+                time.sleep(0.12)
+            print(f"[{reason}] bt avrcp13 VolumeUp ({ok}/10) -> {mac_us}")
+
+        threading.Thread(target=_send_up, daemon=True).start()
 
     def sync_routes(self, reason: str):
         sinks, sources = {}, {}
@@ -279,6 +339,13 @@ class AudioHotplugRouter:
             time.sleep(0.3)
         if not sinks:
             return
+
+        active_bt_macs = set()
+        for n in sinks:
+            m = re.match(r"^bluez_output\.([0-9A-Fa-f_]{17})(?:\.|$)", n)
+            if m:
+                active_bt_macs.add(m.group(1))
+        self.avrcp_boosted_macs &= active_bt_macs
 
         hp_plugged = read_jack_plugged(self.numids.get("Headphone Jack"))
         mic_plugged = read_jack_plugged(self.numids.get("Mic Jack"))
@@ -306,8 +373,13 @@ class AudioHotplugRouter:
             run_cmd(["wpctl", "set-default", str(sink_id)])
             run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
             vol = get_sink_volume(sink_id)
-            if vol is not None and vol < 0.80:
+            if sink_name.startswith(("bluez_output.", "alsa_output.usb-")) or sink_name in (QUAD_DAC_SINK_NAME, HEADPHONE_SINK_NAME):
+                if vol is not None and vol < 0.95:
+                    run_cmd(["wpctl", "set-volume", str(sink_id), "1.0"])
+            elif vol is not None and vol < 0.80:
                 run_cmd(["wpctl", "set-volume", str(sink_id), "0.90"])
+            if sink_name.startswith("bluez_output."):
+                self.boost_avrcp13_bt_volume(sink_name, reason)
             move_active_sink_inputs(sink_name)
             self.last_sink_name = sink_name
             print(

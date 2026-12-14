@@ -1,0 +1,13 @@
+[Unit]
+Description=LG V60 SDX55M Modem RFS & MCFG Sync for tqftpserv
+Requires=dev-disk-by\x2dpartlabel-persist.device
+After=local-fs.target dev-disk-by\x2dpartlabel-persist.device
+Before=tqftpserv.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/v60-modem-rfs-sync
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
