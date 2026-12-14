@@ -191,15 +191,24 @@ def move_active_sink_inputs(target_sink_name):
     if not shutil.which("pactl"):
         return
     try:
-        r = run_cmd(["pactl", "list", "short", "sink-inputs"])
+        r = run_cmd(["pactl", "list", "sink-inputs"])
     except Exception:
         return
     if r.returncode != 0:
         return
+    cur_id = None
+    skip_cur = False
     for line in r.stdout.splitlines():
-        parts = line.split()
-        if parts and parts[0].isdigit():
-            run_cmd(["pactl", "move-sink-input", parts[0], target_sink_name])
+        m = re.match(r"^Sink Input #(\d+)", line)
+        if m:
+            if cur_id and not skip_cur:
+                run_cmd(["pactl", "move-sink-input", cur_id, target_sink_name])
+            cur_id = m.group(1)
+            skip_cur = False
+        elif cur_id and 'node.name = "effect_output.v60_speaker_dsp"' in line:
+            skip_cur = True
+    if cur_id and not skip_cur:
+        run_cmd(["pactl", "move-sink-input", cur_id, target_sink_name])
 
 
 def move_active_source_outputs(target_source_name):
@@ -289,12 +298,16 @@ class AudioHotplugRouter:
 
         sink_name, sink_id = pick_best_sink(sinks, hp_plugged, dp_plugged)
         if sink_name and sink_id is not None and sink_name != self.last_sink_name:
+            if sink_name == QUAD_DAC_SINK_NAME:
+                try:
+                    run_cmd(["amixer", "-c", "0", "cset", "name='Es9018 HEADSET TYPE'", "2"])
+                except Exception:
+                    pass
             run_cmd(["wpctl", "set-default", str(sink_id)])
             run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
-            if not sink_name.startswith("bluez_output."):
-                vol = get_sink_volume(sink_id)
-                if vol is not None and vol < 0.35:
-                    run_cmd(["wpctl", "set-volume", str(sink_id), "0.50"])
+            vol = get_sink_volume(sink_id)
+            if vol is not None and vol < 0.80:
+                run_cmd(["wpctl", "set-volume", str(sink_id), "0.90"])
             move_active_sink_inputs(sink_name)
             self.last_sink_name = sink_name
             print(
