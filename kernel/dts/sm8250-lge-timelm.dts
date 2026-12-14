@@ -1744,6 +1744,10 @@
 		pinctrl-0 = <&tfa_reset_default>;
 		sound-channel = <0>;
 		sound-name-prefix = "Top Speaker";
+		max-coil-current = <9>;
+		second-boost-voltage = <63>;
+		first-boost-trip-lvl = <10>;
+		second-boost-trip-lvl = <16>;
 		#sound-dai-cells = <0>;
 	};
 
@@ -1752,6 +1756,10 @@
 		reg = <0x35>;
 		sound-channel = <1>;
 		sound-name-prefix = "Bottom Speaker";
+		max-coil-current = <9>;
+		second-boost-voltage = <63>;
+		first-boost-trip-lvl = <10>;
+		second-boost-trip-lvl = <16>;
 		#sound-dai-cells = <0>;
 	};
 

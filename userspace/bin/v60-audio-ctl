@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Controlador CLI de audio Hi-Fi y altavoces SmartPA para LG V60 ThinQ (timelm)
+
+CARD="${V60_ALSA_CARD:-0}"
+SYS_CONF="/etc/v60-audio.conf"
+USER_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/v60-audio.conf"
+
+usage() {
+    cat <<'EOF'
+Uso: v60-audio-ctl <comando> [argumentos]
+
+Comandos:
+  status                        Muestra el estado actual de Quad DAC y TFA9878
+  dac-mode <normal|high|aux>    Cambia ganancia/modo ES9218P (Normal 1V, HiFi2 2V, AUX)
+  dac-filter <short|sharp|slow|0..11>  Cambia el filtro digital ESS Sabre
+  dac-balance <L> <R>           Atenuación digital L/R (0..255 en pasos de 0.5 dB)
+  spk-gain <0..15>              Ajusta ganancia TDM de ambos altavoces (stock = 11)
+  spk-boost <on|off>            Activa o desactiva el boost DC-DC de 10V en TFA9878
+  apply                         Aplica preferencias guardadas en v60-audio.conf
+EOF
+}
+
+cset() {
+    amixer -c "$CARD" -q cset "name=$1" "$2"
+}
+
+cget_val() {
+    amixer -c "$CARD" cget "name=$1" 2>/dev/null | awk -F= '/: values=/{print $2; exit}'
+}
+
+save_pref() {
+    local key="$1" val="$2" cfg="$USER_CONF"
+    if [ "$(id -u)" -eq 0 ]; then
+        cfg="$SYS_CONF"
+    fi
+    mkdir -p "$(dirname "$cfg")"
+    touch "$cfg"
+    if grep -q "^${key}=" "$cfg" 2>/dev/null; then
+        sed -i "s/^${key}=.*/${key}=${val}/" "$cfg"
+    else
+        echo "${key}=${val}" >> "$cfg"
+    fi
+}
+
+cmd_status() {
+    local ctls=(
+        "Es9018 HEADSET TYPE"
+        "HIFI Custom Filter"
+        "Es9018 Master Volume"
+        "Es9018 AVC Volume"
+        "Es9018 Left Volume"
+        "Es9018 Right Volume"
+        "Es9218 Bypass"
+        "Top Speaker Boost Switch"
+        "Bottom Speaker Boost Switch"
+        "Top Speaker Speaker Gain"
+        "Bottom Speaker Speaker Gain"
+    )
+    for c in "${ctls[@]}"; do
+        printf "%-30s = %s\n" "$c" "$(cget_val "$c" || echo 'N/A')"
+    done
+}
+
+cmd_dac_mode() {
+    case "${1:-}" in
+        normal|1)
+            cset "Es9018 HEADSET TYPE" 1
+            cset "Es9018 AVC Volume" 10
+            cset "Es9018 Master Volume" 5
+            save_pref DAC_MODE normal
+            ;;
+        high|advanced|hifi2|2)
+            cset "Es9018 HEADSET TYPE" 2
+            cset "Es9018 AVC Volume" 0
+            cset "Es9018 Master Volume" 0
+            save_pref DAC_MODE high
+            ;;
+        aux|line|3)
+            cset "Es9018 HEADSET TYPE" 3
+            cset "Es9018 AVC Volume" 0
+            cset "Es9018 Master Volume" 0
+            save_pref DAC_MODE aux
+            ;;
+        *)
+            echo "Modo DAC inválido: '${1:-}' (usa normal|high|aux)" >&2
+            exit 1
+            ;;
+    esac
+}
+
+cmd_dac_filter() {
+    local idx
+    case "${1:-}" in
+        short) idx=9 ;;
+        sharp) idx=4 ;;
+        slow)  idx=5 ;;
+        *)
+            if [[ "${1:-}" =~ ^([0-9]|1[0-1])$ ]]; then
+                idx="$1"
+            else
+                echo "Filtro inválido: '${1:-}' (usa short|sharp|slow|0..11)" >&2
+                exit 1
+            fi
+            ;;
+    esac
+    cset "HIFI Custom Filter" "$idx"
+    save_pref DAC_FILTER "$idx"
+}
+
+cmd_dac_balance() {
+    local l="${1:-}" r="${2:-}"
+    if ! [[ "$l" =~ ^[0-9]+$ && "$r" =~ ^[0-9]+$ ]] || [ "$l" -gt 255 ] || [ "$r" -gt 255 ]; then
+        echo "Balance inválido (0..255): L='$l' R='$r'" >&2
+        exit 1
+    fi
+    cset "Es9018 Left Volume" "$l"
+    cset "Es9018 Right Volume" "$r"
+    save_pref DAC_BAL_L "$l"
+    save_pref DAC_BAL_R "$r"
+}
+
+cmd_spk_gain() {
+    local g="${1:-}"
+    if ! [[ "$g" =~ ^[0-9]+$ ]] || [ "$g" -gt 15 ]; then
+        echo "Ganancia inválida (0..15): '$g'" >&2
+        exit 1
+    fi
+    cset "Top Speaker Speaker Gain" "$g"
+    cset "Bottom Speaker Speaker Gain" "$g"
+    save_pref SPK_GAIN "$g"
+}
+
+cmd_spk_boost() {
+    local v
+    case "${1:-}" in
+        on|1)  v=1 ;;
+        off|0) v=0 ;;
+        *)
+            echo "Valor boost inválido: '${1:-}' (usa on|off)" >&2
+            exit 1
+            ;;
+    esac
+    cset "Top Speaker Boost Switch" "$v"
+    cset "Bottom Speaker Boost Switch" "$v"
+    save_pref SPK_BOOST "$v"
+}
+
+cmd_apply() {
+    for cfg in "$SYS_CONF" "$USER_CONF"; do
+        [ -f "$cfg" ] || continue
+        # shellcheck disable=SC1090
+        source "$cfg"
+    done
+    [ -z "${DAC_MODE:-}" ] || cmd_dac_mode "$DAC_MODE"
+    [ -z "${DAC_FILTER:-}" ] || cmd_dac_filter "$DAC_FILTER"
+    if [ -n "${DAC_BAL_L:-}" ] && [ -n "${DAC_BAL_R:-}" ]; then
+        cmd_dac_balance "$DAC_BAL_L" "$DAC_BAL_R"
+    fi
+    [ -z "${SPK_GAIN:-}" ] || cmd_spk_gain "$SPK_GAIN"
+    if [ -n "${SPK_BOOST:-}" ]; then
+        cmd_spk_boost "$SPK_BOOST"
+    fi
+}
+
+case "${1:-}" in
+    status)      cmd_status ;;
+    dac-mode)    cmd_dac_mode "${2:-}" ;;
+    dac-filter)  cmd_dac_filter "${2:-}" ;;
+    dac-balance) cmd_dac_balance "${2:-}" "${3:-}" ;;
+    spk-gain)    cmd_spk_gain "${2:-}" ;;
+    spk-boost)   cmd_spk_boost "${2:-}" ;;
+    apply)       cmd_apply ;;
+    *)           usage; exit 1 ;;
+esac

@@ -89,6 +89,7 @@ static int  es9218p_standby2lpb(void);
 static int  es9218p_lpb2standby(void);
 static int es9218p_set_volume_rate(unsigned int sample_rate, unsigned int ess_mode);
 static int es9218p_set_bit_width(unsigned int bit_width, unsigned int ess_mode);
+static int es9218p_set_sample_rate(unsigned int bit_width, unsigned int sample_rate, unsigned int ess_mode);
 static void es9218p_initialize_registers(unsigned int ess_mode);
 static int es9218_sabre_cfg_custom_filter(struct sabre_custom_filter *sabre_filter);
 
@@ -358,7 +359,7 @@ static const char *power_state[] = {
 static unsigned int es9218_start = 0;
 static unsigned int es9218_power_state = ESS_PS_CLOSE;
 static unsigned int es9218_is_amp_on = 0;
-static unsigned int es9218_bps = 16;
+static unsigned int es9218_bps = 24;
 static unsigned int es9218_rate = 48000;
 #ifdef ES9218P_NCO
 static unsigned int es9218_mclk = 49152000;
@@ -2424,8 +2425,10 @@ static int es9218p_sabre_bypass2hifi(void)
         // re-init. PCM reg.
         es9218p_initialize_registers(ESS_MODE_PCM);
 
-        // set bit width to ESS
+        // set bit width and sample rate to ESS
         es9218p_set_bit_width(es9218_bps, ESS_MODE_PCM);
+        es9218p_set_sample_rate(es9218_bps, es9218_rate, ESS_MODE_PCM);
+        es9218p_set_volume_rate(es9218_rate, ESS_MODE_PCM);
     }
     else if (g_dop_flag > 0) { //  DOP
         pr_info("%s(): DOP Format Reg Initial in es9218p_sabre_bypass2hifi() \n", __func__);
@@ -2846,8 +2849,10 @@ static void es9218_sabre_hifi_in_standby_work(struct work_struct *work)
     es9218p_sabre_bypass2hifi();
 
     if( g_dop_flag == 0 ) { // PCM
-        // set bit width to ESS
+        // set bit width and sample rate to ESS
         es9218p_set_bit_width(es9218_bps, ESS_MODE_PCM);
+        es9218p_set_sample_rate(es9218_bps, es9218_rate, ESS_MODE_PCM);
+        es9218p_set_volume_rate(es9218_rate, ESS_MODE_PCM);
         es9218p_set_sample_rate(es9218_bps, es9218_rate, ESS_MODE_PCM);
         // set volume rate to ESS
         es9218p_set_volume_rate(es9218_rate, ESS_MODE_PCM);
@@ -3108,6 +3113,7 @@ static int es9218_headset_type_put(struct snd_kcontrol *kcontrol,
         struct snd_ctl_elem_value *ucontrol)
 {
     int value = 0;
+    int prev_type = g_headset_type;
 
     value = (int)ucontrol->value.integer.value[0];
 
@@ -3138,8 +3144,16 @@ static int es9218_headset_type_put(struct snd_kcontrol *kcontrol,
         return 0;
     }
 
+    if (prev_type != g_headset_type) {
+        mutex_lock(&g_es9218_priv->power_lock);
+        es9218p_sabre_hifi2lpb();
+        es9218p_sabre_bypass2hifi();
+        es9218_call_avc_check();
+        mutex_unlock(&g_es9218_priv->power_lock);
+        return 0;
+    }
+
     es9218_set_thd(g_es9218_priv->i2c_client, g_headset_type);
-    // es9218p_sabre_bypass2hifi();  // unnecessary code, but remain it as histroy.
 
     return 0;
 }
