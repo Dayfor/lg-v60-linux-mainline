@@ -1,0 +1,17 @@
+# LG V60 ThinQ (timelm) Hot-Plug Peripherals & Auto-Mount udev Rules
+
+# Keep DisplayPort / USB-C Alt Mode PHY active for monitor hot-plug without reboot
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="ae01000.display-controller|ae90000.displayport-controller|88e8000.phy", TEST=="power/control", ATTR{power/control}="on"
+
+# Keep USB hubs and hot-plugged peripherals (HID mice/keyboards, Audio, Printers, Storage) responsive
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="09", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="01", TEST=="../power/control", ATTR{../power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="03", TEST=="../power/control", ATTR{../power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="07", TEST=="../power/control", ATTR{../power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="08", TEST=="../power/control", ATTR{../power/control}="on"
+
+# Auto-mount hot-plugged USB storage partitions via udisks2 helper
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ENV{ID_FS_USAGE}=="filesystem", ENV{ID_BUS}=="usb", ENV{UDISKS_AUTO}="1", ENV{UDISKS_FILESYSTEM_SHARED}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}="v60-automount@%k.service"
+
+# Auto-mount hot-plugged microSD partitions via udisks2 helper
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]p[0-9]*", ENV{DEVTYPE}=="partition", ENV{ID_FS_USAGE}=="filesystem", ENV{UDISKS_AUTO}="1", ENV{UDISKS_FILESYSTEM_SHARED}="1", TAG+="systemd", ENV{SYSTEMD_WANTS}="v60-automount@%k.service"

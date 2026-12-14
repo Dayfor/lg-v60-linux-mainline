@@ -1,0 +1,11 @@
+[Unit]
+Description=LG V60 Hot-Plug Removable Storage Auto-Mount (%i)
+BindsTo=dev-%i.device
+After=dev-%i.device udisks2.service
+Wants=udisks2.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/v60-automount mount %i
+ExecStop=/usr/local/sbin/v60-automount unmount %i

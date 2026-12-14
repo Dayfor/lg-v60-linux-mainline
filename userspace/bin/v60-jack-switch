@@ -1,8 +1,22 @@
 #!/usr/bin/env python3
-"""Event-driven 3.5mm jack auto-switcher for LG V60 PipeWire/WirePlumber."""
+"""Unified event-driven audio hot-plug & auto-switch router for LG V60.
+
+Watches:
+- PipeWire/PulseAudio events via `pactl subscribe` (Bluetooth, USB audio, HDMI/DP, DSP)
+- EV_SW input devices (`LG V60 ThinQ Headset Jack`, `LG V60 ThinQ DP0 Jack`)
+- ALSA card jack controls (`Headphone Jack`, `Mic Jack`, `DP0 Jack`)
+
+Priority order (without rebooting):
+  Playback: Bluetooth (bluez_output.*) > USB Audio (alsa_output.usb-*) >
+            3.5mm Quad DAC (Headphones2/Headphones) > HDMI/DP (DP0 Jack) >
+            Internal Speaker (effect_input.v60_speaker_dsp / Speaker)
+  Capture:  Bluetooth (bluez_input.*) > USB Mic (alsa_input.usb-*) >
+            3.5mm Headset Mic (Mic Jack) > Internal Mic
+"""
 
 import json
 import os
+import queue
 import re
 import select
 import shutil
@@ -10,17 +24,26 @@ import signal
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 EV_SW = 0x05
-SW_HEADPHONE_INSERT = 2
-SW_MICROPHONE_INSERT = 4
 INPUT_EVENT_FMT = "llHHi"
 INPUT_EVENT_SIZE = struct.calcsize(INPUT_EVENT_FMT)
 
+CARD_NAME = "alsa_card.platform-sound"
+HIFI_MIC_PROFILE = "HiFi (Headphones, Headphones2, Mic, Speaker)"
+HIFI_HEADSET_PROFILE = "HiFi (Headphones, Headphones2, Headset, Speaker)"
+HDMI_PROFILE = "HDMI"
+
 QUAD_DAC_SINK_NAME = "alsa_output.platform-sound.HiFi__Headphones2__sink"
 HEADPHONE_SINK_NAME = "alsa_output.platform-sound.HiFi__Headphones__sink"
+HDMI_SINK_NAME = "alsa_output.platform-sound.HDMI__HDMI__sink"
+DSP_SPEAKER_SINK_NAME = "effect_input.v60_speaker_dsp"
 SPEAKER_SINK_NAME = "alsa_output.platform-sound.HiFi__Speaker__sink"
+
+HEADSET_MIC_NAME = "alsa_input.platform-sound.HiFi__Headset__source"
+INTERNAL_MIC_NAME = "alsa_input.platform-sound.HiFi__Mic__source"
 
 
 def session_env():
@@ -35,18 +58,28 @@ def run_cmd(cmd, timeout=5.0):
     return subprocess.run(cmd, env=session_env(), capture_output=True, text=True, timeout=timeout)
 
 
-def find_jack_numid():
+def find_jack_numids():
+    names = ("Headphone Jack", "Mic Jack", "DP0 Jack")
+    numids = {}
     for dev in ("hw:0", "0"):
         cmd = ["amixer", "-D", dev, "controls"] if dev.startswith("hw:") else ["amixer", "-c", dev, "controls"]
-        r = run_cmd(cmd)
+        try:
+            r = run_cmd(cmd)
+        except Exception:
+            continue
         if r.returncode != 0:
             continue
         for line in r.stdout.splitlines():
-            if "iface=CARD" in line and "name='Headphone Jack'" in line:
-                m = re.search(r"numid=(\d+)", line)
-                if m:
-                    return m.group(1)
-    return None
+            if "iface=CARD" not in line:
+                continue
+            for name in names:
+                if f"name='{name}'" in line:
+                    m = re.search(r"numid=(\d+)", line)
+                    if m:
+                        numids[name] = m.group(1)
+        if numids:
+            break
+    return numids
 
 
 def read_jack_plugged(numid):
@@ -54,7 +87,10 @@ def read_jack_plugged(numid):
         return False
     for dev in ("hw:0", "0"):
         cmd = ["amixer", "-D", dev, "cget", f"numid={numid}"] if dev.startswith("hw:") else ["amixer", "-c", dev, "cget", f"numid={numid}"]
-        r = run_cmd(cmd)
+        try:
+            r = run_cmd(cmd)
+        except Exception:
+            continue
         if r.returncode != 0:
             continue
         for line in r.stdout.splitlines():
@@ -63,49 +99,101 @@ def read_jack_plugged(numid):
     return False
 
 
-def find_jack_event_dev():
+def find_jack_event_devs():
+    devs = []
     try:
         with open("/proc/bus/input/devices", "r", encoding="utf-8") as f:
             txt = f.read()
     except OSError:
-        return None
+        return devs
     for block in txt.split("\n\n"):
-        if "LG V60 ThinQ Headset Jack" in block:
+        if "LG V60 ThinQ Headset Jack" in block or "LG V60 ThinQ DP0 Jack" in block:
             m = re.search(r"Handlers=.*?(event\d+)", block)
             if m:
                 path = f"/dev/input/{m.group(1)}"
                 if os.access(path, os.R_OK):
-                    return path
+                    devs.append(path)
+    return devs
+
+
+def get_active_card_profile():
+    try:
+        r = run_cmd(["pactl", "list", "cards"])
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None
+    in_card = False
+    for line in r.stdout.splitlines():
+        s = line.strip()
+        if s.startswith("Name:"):
+            in_card = (s.split(":", 1)[1].strip() == CARD_NAME)
+        elif in_card and s.startswith("Active Profile:"):
+            return s.split(":", 1)[1].strip()
     return None
 
 
-def get_sink_info(target_node_name):
-    r = run_cmd(["pw-dump"])
+def ensure_card_profile(target_profile: str):
+    cur = get_active_card_profile()
+    if cur == target_profile:
+        return False
+    try:
+        r = run_cmd(["pactl", "set-card-profile", CARD_NAME, target_profile])
+    except Exception:
+        return False
+    if r.returncode == 0:
+        time.sleep(0.35)
+        return True
+    return False
+
+
+def list_pw_nodes():
+    """Return (sinks_by_name, sources_by_name) from pw-dump Audio/Sink and Audio/Source."""
+    sinks = {}
+    sources = {}
+    try:
+        r = run_cmd(["pw-dump"])
+    except Exception:
+        return sinks, sources
     if r.returncode != 0:
-        return None
+        return sinks, sources
     try:
         objs = json.loads(r.stdout)
     except Exception:
-        return None
+        return sinks, sources
     for o in objs:
-        props = o.get("info", {}).get("props", {})
-        if props.get("node.name") == target_node_name:
-            return o.get("id")
-    return None
+        info = o.get("info") or {}
+        props = info.get("props") or {}
+        mc = props.get("media.class", "")
+        name = props.get("node.name")
+        oid = o.get("id")
+        if not name or oid is None:
+            continue
+        if mc == "Audio/Sink":
+            sinks[name] = oid
+        elif mc in ("Audio/Source", "Audio/Source/Virtual"):
+            sources[name] = oid
+    return sinks, sources
 
 
 def get_sink_volume(sink_id):
-    r = run_cmd(["wpctl", "get-volume", str(sink_id)])
+    try:
+        r = run_cmd(["wpctl", "get-volume", str(sink_id)])
+    except Exception:
+        return None
     if r.returncode != 0:
         return None
     m = re.search(r"Volume:\s*([0-9.]+)", r.stdout)
     return float(m.group(1)) if m else None
 
 
-def move_active_streams(target_sink_name):
+def move_active_sink_inputs(target_sink_name):
     if not shutil.which("pactl"):
         return
-    r = run_cmd(["pactl", "list", "short", "sink-inputs"])
+    try:
+        r = run_cmd(["pactl", "list", "short", "sink-inputs"])
+    except Exception:
+        return
     if r.returncode != 0:
         return
     for line in r.stdout.splitlines():
@@ -114,90 +202,219 @@ def move_active_streams(target_sink_name):
             run_cmd(["pactl", "move-sink-input", parts[0], target_sink_name])
 
 
-def apply_route(plugged: bool):
-    candidates = [QUAD_DAC_SINK_NAME, HEADPHONE_SINK_NAME] if plugged else [SPEAKER_SINK_NAME]
-    sink_id = None
-    chosen_name = candidates[0]
-    for _ in range(5):
-        for name in candidates:
-            sink_id = get_sink_info(name)
-            if sink_id is not None:
-                chosen_name = name
+def move_active_source_outputs(target_source_name):
+    if not shutil.which("pactl"):
+        return
+    try:
+        r = run_cmd(["pactl", "list", "short", "source-outputs"])
+    except Exception:
+        return
+    if r.returncode != 0:
+        return
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if parts and parts[0].isdigit():
+            run_cmd(["pactl", "move-source-output", parts[0], target_source_name])
+
+
+def pick_best_sink(sinks, hp_plugged: bool, dp_plugged: bool):
+    for name in sorted(sinks):
+        if name.startswith("bluez_output."):
+            return name, sinks[name]
+    for name in sorted(sinks):
+        if name.startswith("alsa_output.usb-"):
+            return name, sinks[name]
+    if hp_plugged:
+        for cand in (QUAD_DAC_SINK_NAME, HEADPHONE_SINK_NAME):
+            if cand in sinks:
+                return cand, sinks[cand]
+    if dp_plugged and HDMI_SINK_NAME in sinks:
+        return HDMI_SINK_NAME, sinks[HDMI_SINK_NAME]
+    for cand in (DSP_SPEAKER_SINK_NAME, SPEAKER_SINK_NAME):
+        if cand in sinks:
+            return cand, sinks[cand]
+    return None, None
+
+
+def pick_best_source(sources, mic_plugged: bool):
+    for name in sorted(sources):
+        if name.startswith("bluez_input."):
+            return name, sources[name]
+    for name in sorted(sources):
+        if name.startswith("alsa_input.usb-"):
+            return name, sources[name]
+    if mic_plugged and HEADSET_MIC_NAME in sources:
+        return HEADSET_MIC_NAME, sources[HEADSET_MIC_NAME]
+    if INTERNAL_MIC_NAME in sources:
+        return INTERNAL_MIC_NAME, sources[INTERNAL_MIC_NAME]
+    return None, None
+
+
+class AudioHotplugRouter:
+    def __init__(self):
+        self.running = True
+        self.events = queue.Queue()
+        self.numids = find_jack_numids()
+        self.last_sink_name = None
+        self.last_source_name = None
+
+    def trigger(self, reason: str):
+        self.events.put(reason)
+
+    def sync_routes(self, reason: str):
+        sinks, sources = {}, {}
+        for _ in range(4):
+            sinks, sources = list_pw_nodes()
+            if sinks:
                 break
-        if sink_id is not None:
-            break
-        time.sleep(0.5)
-    if sink_id is None:
-        print(f"Sink {candidates} not found", file=sys.stderr)
-        return False
-    run_cmd(["wpctl", "set-default", str(sink_id)])
-    run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
-    vol = get_sink_volume(sink_id)
-    if vol is not None and vol < 0.40:
-        run_cmd(["wpctl", "set-volume", str(sink_id), "0.50"])
-    move_active_streams(chosen_name)
-    print(f"Jack plugged={plugged} -> default sink {sink_id} ({chosen_name})")
-    return True
+            time.sleep(0.3)
+        if not sinks:
+            return
+
+        hp_plugged = read_jack_plugged(self.numids.get("Headphone Jack"))
+        mic_plugged = read_jack_plugged(self.numids.get("Mic Jack"))
+        dp_plugged = read_jack_plugged(self.numids.get("DP0 Jack"))
+
+        has_bt_or_usb = any(
+            n.startswith("bluez_output.") or n.startswith("alsa_output.usb-")
+            for n in sinks
+        )
+        if dp_plugged and not hp_plugged and not has_bt_or_usb:
+            if ensure_card_profile(HDMI_PROFILE):
+                sinks, sources = list_pw_nodes()
+        else:
+            desired_hifi = HIFI_HEADSET_PROFILE if mic_plugged else HIFI_MIC_PROFILE
+            if ensure_card_profile(desired_hifi):
+                sinks, sources = list_pw_nodes()
+
+        sink_name, sink_id = pick_best_sink(sinks, hp_plugged, dp_plugged)
+        if sink_name and sink_id is not None and sink_name != self.last_sink_name:
+            run_cmd(["wpctl", "set-default", str(sink_id)])
+            run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
+            if not sink_name.startswith("bluez_output."):
+                vol = get_sink_volume(sink_id)
+                if vol is not None and vol < 0.35:
+                    run_cmd(["wpctl", "set-volume", str(sink_id), "0.50"])
+            move_active_sink_inputs(sink_name)
+            self.last_sink_name = sink_name
+            print(
+                f"[{reason}] sink -> {sink_id} ({sink_name}) "
+                f"[hp={hp_plugged}, dp={dp_plugged}]"
+            )
+
+        src_name, src_id = pick_best_source(sources, mic_plugged)
+        if src_name and src_id is not None and src_name != self.last_source_name:
+            run_cmd(["wpctl", "set-default", str(src_id)])
+            move_active_source_outputs(src_name)
+            self.last_source_name = src_name
+            print(f"[{reason}] source -> {src_id} ({src_name}) [mic={mic_plugged}]")
+
+    def evdev_worker(self):
+        devs = find_jack_event_devs()
+        fds = {}
+        for path in devs:
+            try:
+                fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                print(f"Watching {path} for EV_SW jack events")
+            except OSError:
+                pass
+        if not fds:
+            return
+        while self.running:
+            rlist, _, _ = select.select(list(fds.keys()), [], [], 1.5)
+            if not rlist:
+                continue
+            changed = False
+            for fd in list(rlist):
+                while True:
+                    try:
+                        data = os.read(fd, INPUT_EVENT_SIZE)
+                    except BlockingIOError:
+                        break
+                    except OSError:
+                        os.close(fd)
+                        fds.pop(fd, None)
+                        break
+                    if len(data) < INPUT_EVENT_SIZE:
+                        break
+                    _, _, etype, _, _ = struct.unpack(INPUT_EVENT_FMT, data)
+                    if etype == EV_SW:
+                        changed = True
+            if changed:
+                time.sleep(0.15)
+                self.trigger("evdev-jack")
+        for fd in list(fds.keys()):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def pactl_worker(self):
+        if not shutil.which("pactl"):
+            return
+        while self.running:
+            proc = None
+            try:
+                proc = subprocess.Popen(
+                    ["pactl", "subscribe"],
+                    env=session_env(),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                )
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    if not self.running:
+                        break
+                    low = line.lower()
+                    if (
+                        ("event 'new'" in low or "event 'remove'" in low or "event 'change'" in low)
+                        and ("on sink #" in low or "on source #" in low or "on card #" in low)
+                    ):
+                        self.trigger("pactl-event")
+            except Exception:
+                pass
+            finally:
+                if proc is not None:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
+            if self.running:
+                time.sleep(2.0)
 
 
 def main():
-    running = True
+    router = AudioHotplugRouter()
 
     def stop_handler(signum, frame):
-        nonlocal running
-        running = False
+        router.running = False
+        router.trigger("stop")
 
     signal.signal(signal.SIGTERM, stop_handler)
     signal.signal(signal.SIGINT, stop_handler)
 
-    numid = find_jack_numid()
-    last_state = read_jack_plugged(numid)
-    apply_route(last_state)
+    router.sync_routes("startup")
 
-    ev_path = find_jack_event_dev()
-    fd = None
-    if ev_path:
+    threading.Thread(target=router.evdev_worker, daemon=True).start()
+    threading.Thread(target=router.pactl_worker, daemon=True).start()
+
+    while router.running:
         try:
-            fd = os.open(ev_path, os.O_RDONLY | os.O_NONBLOCK)
-            print(f"Watching {ev_path} for EV_SW jack events (numid={numid})")
-        except OSError:
-            fd = None
-
-    while running:
-        if fd is not None:
-            rlist, _, _ = select.select([fd], [], [], 2.0)
-            if not rlist:
-                continue
-            changed = False
+            reason = router.events.get(timeout=5.0)
+            if not router.running:
+                break
+            time.sleep(0.20)
             while True:
                 try:
-                    data = os.read(fd, INPUT_EVENT_SIZE)
-                except BlockingIOError:
+                    router.events.get_nowait()
+                except queue.Empty:
                     break
-                except OSError:
-                    os.close(fd)
-                    fd = None
-                    break
-                if len(data) < INPUT_EVENT_SIZE:
-                    break
-                _, _, etype, code, _ = struct.unpack(INPUT_EVENT_FMT, data)
-                if etype == EV_SW and code in (SW_HEADPHONE_INSERT, SW_MICROPHONE_INSERT):
-                    changed = True
-            if changed:
-                time.sleep(0.15)
-                cur = read_jack_plugged(numid)
-                if cur != last_state:
-                    apply_route(cur)
-                    last_state = cur
-        else:
-            time.sleep(1.0)
-            cur = read_jack_plugged(numid)
-            if cur != last_state:
-                apply_route(cur)
-                last_state = cur
-
-    if fd is not None:
-        os.close(fd)
+            router.sync_routes(reason)
+        except queue.Empty:
+            router.sync_routes("poll")
 
 
 if __name__ == "__main__":

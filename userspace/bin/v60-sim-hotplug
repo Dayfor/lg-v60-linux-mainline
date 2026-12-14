@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""SIM card tray hot-plug watcher for LG V60 (SDX55M via QRTR + ModemManager)."""
+
+import os
+import re
+import signal
+import subprocess
+import time
+
+POLL_INTERVAL_S = 8.0
+NO_MODEM_GRACE_S = 75.0
+RESTART_COOLDOWN_S = 180.0
+
+
+def run_cmd(cmd, timeout=8.0):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except Exception:
+        return None
+
+
+def find_uim_node():
+    r = run_cmd(["qrtr-lookup"], timeout=4.0)
+    if r and r.returncode == 0:
+        for line in r.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[0] == "11":
+                return parts[3]
+    return None
+
+
+def ensure_dms_online(node):
+    r = run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-get-operating-mode"], timeout=5.0)
+    if not r or r.returncode != 0:
+        return
+    txt = r.stdout.lower()
+    if "mode: 'offline'" in txt and "hw restricted: 'no'" in txt:
+        r2 = run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-set-operating-mode=online"], timeout=6.0)
+        if not r2 or r2.returncode != 0:
+            run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-set-operating-mode=low-power"], timeout=6.0)
+            time.sleep(1.0)
+            run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-set-operating-mode=online"], timeout=6.0)
+
+
+def get_mm_modem_state():
+    """Return ('healthy'|'sim-missing'|'none', raw_info)."""
+    r = run_cmd(["mmcli", "-L"], timeout=5.0)
+    if not r or r.returncode != 0:
+        return "none", ""
+    m = re.search(r"/Modem/(\d+)", r.stdout)
+    if not m:
+        return "none", ""
+    mid = m.group(1)
+    r2 = run_cmd(["mmcli", "-m", mid], timeout=5.0)
+    if not r2 or r2.returncode != 0:
+        return "none", ""
+    txt = r2.stdout.lower()
+    if ("failed-reason: sim-missing" in txt) or ("sim: none" in txt):
+        return "sim-missing", r2.stdout
+    return "healthy", r2.stdout
+
+
+def query_uim_state(node):
+    r = run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--uim-get-card-status"], timeout=6.0)
+    if not r or r.returncode != 0:
+        return False, "", False
+    txt = r.stdout
+    present = "Card state: 'present'" in txt
+    aids = re.findall(r"AID:\s*([0-9A-Fa-f: ]+)", txt)
+    slots = re.findall(r"Slot \[(\d+)\]:", txt)
+    sig = f"slots={','.join(slots)};aids={','.join(a.strip() for a in aids)}"
+    needs_prov = present and ("Primary GW:   session doesn't exist" in txt)
+    return present, sig, needs_prov
+
+
+def provision_if_needed(node: str, needs_prov: bool):
+    if needs_prov and os.path.exists("/usr/local/bin/v60-modem-setup"):
+        run_cmd(["/usr/local/bin/v60-modem-setup"], timeout=25.0)
+    ensure_dms_online(node)
+    run_cmd(["mmcli", "-S"], timeout=8.0)
+
+
+def main():
+    running = True
+
+    def stop_handler(signum, frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop_handler)
+    signal.signal(signal.SIGINT, stop_handler)
+
+    last_present = None
+    last_sig = None
+    no_modem_since = None
+    scan_sent_for_gap = False
+    cooldown_until = 0.0
+
+    while running:
+        mm_state, _ = get_mm_modem_state()
+        now = time.monotonic()
+
+        if mm_state == "healthy":
+            no_modem_since = None
+            scan_sent_for_gap = False
+        else:
+            node = find_uim_node()
+            if node:
+                present, sig, needs_prov = query_uim_state(node)
+                transition_insert = (last_present is False and present)
+                sig_changed = (present and last_sig is not None and sig != last_sig)
+
+                if transition_insert or sig_changed:
+                    print(f"SIM hot-plug detected on qrtr://{node} ({sig}); reprobing modem")
+                    provision_if_needed(node, needs_prov)
+                    cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+                elif present and mm_state == "sim-missing" and now >= cooldown_until:
+                    print(f"SIM present on qrtr://{node} while MM reports sim-missing; refreshing once")
+                    provision_if_needed(node, needs_prov)
+                    time.sleep(5.0)
+                    mm_after, _ = get_mm_modem_state()
+                    if mm_after == "sim-missing":
+                        print("Restarting ModemManager once to clear sim-missing state")
+                        run_cmd(["systemctl", "restart", "ModemManager.service"], timeout=20.0)
+                    cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+                elif mm_state == "none":
+                    if no_modem_since is None:
+                        no_modem_since = now
+                    elif (now - no_modem_since) >= NO_MODEM_GRACE_S and not scan_sent_for_gap:
+                        print(f"QRTR UIM active on qrtr://{node} with no MM modem after {NO_MODEM_GRACE_S:.0f}s; triggering mmcli -S")
+                        provision_if_needed(node, needs_prov)
+                        scan_sent_for_gap = True
+                        time.sleep(5.0)
+                        mm_after, _ = get_mm_modem_state()
+                        if mm_after == "none" and now >= cooldown_until:
+                            print("Restarting ModemManager once after post-UIM gap")
+                            run_cmd(["systemctl", "restart", "ModemManager.service"], timeout=20.0)
+                            cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+
+                last_present = present
+                last_sig = sig
+
+        for _ in range(int(POLL_INTERVAL_S * 2)):
+            if not running:
+                break
+            time.sleep(0.5)
+
+
+if __name__ == "__main__":
+    main()
