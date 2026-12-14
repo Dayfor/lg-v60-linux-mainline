@@ -28,8 +28,8 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 |---|---|---|
 | SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` (`write back` nativo + `sysctl` balanceado) | Funcional (root en UFS `/dev/sda28`) |
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
-| Pantalla táctil (`sw42902`) y Stylus Wacom AES | `lg-sw42902.c` (`BTN_TOOL_PEN`, presión 4096, inclinación) | Funcional (táctil + lápiz AES) |
-| Wi-Fi, Bluetooth & NFC | `ath11k_pci` + `qca6390` + `bluez` (`BT_LE`, `BT_RFCOMM`, `BT_BNEP`, `wifi.powersave = 2`, `iw power_save off`, PCIe `on`) + `nxp-nci-i2c` (`@0x28` en `&i2c1`, `nfc0`) | Funcional y estable (audio BT HFP/BLE + NFC) |
+| Pantalla táctil (`sw42902`) y Stylus Wacom AES | `lg-sw42902.c` (`BTN_TOOL_PEN`, presión 4096, inclinación, `dev_pm_ops` + `enable_irq_wake`) | Funcional (táctil + lápiz AES + wakeup) |
+| Wi-Fi, Bluetooth, NFC & Radio FM | `ath11k_pci` + `qca6390` + `bluez` (`BT_LE`, `BT_RFCOMM`, `BT_BNEP`, `wifi.powersave = 2`, `iw power_save off`, PCIe `on`) + `nxp-nci-i2c` (`@0x28` en `&i2c1`, `nfc0`) + `radio-rtc6226` (`@0x64` en `&i2c15`) | Funcional (audio BT HFP/BLE + NFC + módulo FM V4L2) |
 | Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V, `DCIN` habilitado) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
 | Carga inalámbrica Qi (`IDT P9222`) | `idtp9222_charger.c` (`&i2c4` `@0x61`, BPP/EPP + FOD, GPIOs `11`/`83`/`pm8150b_2`) | Soportado en kernel/DTS (`power_supply/wireless`) |
 | Switches Hall / Funda Dual Screen | `gpio-keys-cover` (`SW_LID` GPIO 126, `SW_TABLET_MODE` GPIO 134, `SW_DOCK` GPIO 121) | Soportado en DTS |
@@ -37,10 +37,10 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | Cámara trasera principal 64/16 MP (`s5kgw1`) | `s5kgw1.c` + `s5kgw1_ois_fw.h` (`@0x3d`, C-PHY 3 tríos `1.248 Gbps`, 3 modos a 30 fps base: `4624x3468`, `4624x2600@30/60`, `2320x1304@30/120`, ganancia `1..16 << 5`) + VCM `lc898219xi` + **OIS `lc898124ep3` (`@0x3e`, firmware stock + checksum + gyro)** + Flash V4L2 + `s5kgw1.yaml` (CCM) + `51-v60-cameras.conf` | Funcional (exposición 33.3 ms + OIS hardware completo + AF/Flash + CCM + predeterminada en PipeWire) |
 | Cámara frontal 10 MP (`s5k3j1`) | `s5k3j1.c` (`@0x2d`, D-PHY 4 carriles `905.6 Mbps`, modos `3648x2736@30` y `3648x2052@30`, `rotation = <90>`, ganancia `1..16 << 5`) + VCM `dw9800` (`dw9807-vcm.c` tolerante a fallos `pm_runtime`) + `s5k3j1.yaml` (CCM) | Funcional (orientación correcta + 2 modos + AF + CCM) |
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
-| Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` (kcontrols armónicos `0..255`, THD V60 `ESS_0103`, mixer ALSA sin `-EPERM`) + ALSA UCM2 (`LG/timelm` + `HDMI` `MultiMedia5` + `Headset` + **`Mic2` ASMR HiFi Estéreo**) | Altavoces, audio DP, Quad DAC nativo (`spa.alsa`), mic headset y perfil ASMR 2 canales |
+| Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` + `es9218p.c` (kcontrols armónicos `0..255`, THD V60 `ESS_0103`, mixer ALSA sin `-EPERM`) + ALSA UCM2 (`LG/timelm` + `HiFi` + `HDMI` `MultiMedia5` + `VoiceCall` + `Headset` + **`Mic2` ASMR HiFi Estéreo**) | Altavoces, llamadas (`VoiceCall`), audio DP, Quad DAC nativo (`spa.alsa`), mic headset y perfil ASMR 2 canales |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
 | Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
-| Energía, CPU, GPU & Térmica PMIC | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` + 5 zonas `adc-tm@3500` (`pm8150/b/l`) + `pcie2` `SDX55M` | Funcional (GPU stock `587 MHz`, termistores externos y `0002:*` PCIe `on`) |
+| Energía, CPU, GPU & Térmica PMIC | `v60-power-tune` + `v60-perf` + `v60-thermal-manager.sh` + 5 zonas `adc-tm@3500` (`pm8150/b/l`, `skin-thermal` con `cooling-maps`) + `pcie2` `SDX55M` | Funcional (GPU stock `587 MHz`, termistores + `cooling-maps` en `skin-thermal` y `0002:*` PCIe `on`) |
 
 ---
 

@@ -14,6 +14,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/pm.h>
 #include <linux/types.h>
 
 #define SW42902_TC_IC_STATUS		0x0600
@@ -483,6 +484,32 @@ static int sw42902_probe(struct i2c_client *client)
 	return 0;
 }
 
+static int sw42902_suspend(struct device *dev)
+{
+	struct i2c_client *client = to_i2c_client(dev);
+
+	if (device_may_wakeup(dev))
+		enable_irq_wake(client->irq);
+	else
+		disable_irq(client->irq);
+
+	return 0;
+}
+
+static int sw42902_resume(struct device *dev)
+{
+	struct i2c_client *client = to_i2c_client(dev);
+
+	if (device_may_wakeup(dev))
+		disable_irq_wake(client->irq);
+	else
+		enable_irq(client->irq);
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(sw42902_pm_ops, sw42902_suspend, sw42902_resume);
+
 static const struct of_device_id sw42902_of_match[] = {
 	{ .compatible = "lg,sw42902" },
 	{ }
@@ -493,6 +520,7 @@ static struct i2c_driver sw42902_driver = {
 	.driver = {
 		.name = "lg-sw42902",
 		.of_match_table = sw42902_of_match,
+		.pm = pm_sleep_ptr(&sw42902_pm_ops),
 	},
 	.probe = sw42902_probe,
 };

@@ -10,7 +10,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Qué resuelve: rango continuo `5V–12V` (`0x0c`), modo `SW_OVERRIDE_HC_MODE` (`CMD_ICL_OVERRIDE = 0`) para superar 500 mA, lectura de contratos `tcpm-source-psy-*` (`USB-PD`), desbloqueo `DCIN` (`0x440`), receptor inalámbrico Qi `IDT P9222` en `&i2c4` (`power_supply/wireless`), exposición de `CHARGE_FULL`/`CHARGE_NOW`/`ENERGY_FULL_DESIGN` para `upower` y switches Hall Dual Screen (`SW_LID`, `SW_TABLET_MODE`, `SW_DOCK`).
 - **Protección térmica de carga y rendimiento en userspace:**
   - Repo: `userspace/bin/v60-thermal-manager.sh` → Sistema: `/usr/local/bin/v60-thermal-manager.sh`
-  - Respeta la negociación USB-C TCPM (sin forzar 2.2 A hacia arriba), limita la corriente de carga por temperatura de batería (`>= 38°C / >= 41°C / >= 45°C`) y aplica escalado térmico de CPU para `SOC`, batería y `skin-thermal`.
+  - Respeta la negociación USB-C TCPM (sin forzar 2.2 A hacia arriba), limita la corriente de carga por temperatura de batería (`>= 38°C / >= 41°C / >= 45°C`) y aplica escalado térmico de CPU para `SOC`, batería y `skin-thermal` (apoyado por `cooling-maps` pasivos/activos en `kernel/dts/sm8250-lge-timelm.dts`).
 - **Notas y diagnóstico histórico:**
   - `docs/HARDWARE_NOTES.md` (sección 2)
   - `docs/diagnostics/diagnostico_carga.txt`
@@ -44,7 +44,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` sin `-EPERM`, `g_headset_type` seguro, `wcdon2bypass_get` `0/1` y calibración `ESS_0103`)
   - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
 - **Perfil ALSA UCM2:**
-  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf}` → `/usr/share/alsa/ucm2/LG/timelm/` (incluye `Headphones2` Quad DAC, `HDMI`, `Headset` y `Mic2` ASMR HiFi Estéreo 2 canales)
+  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf,VoiceCall.conf}` → `/usr/share/alsa/ucm2/LG/timelm/` (incluye `Headphones2` Quad DAC, `HDMI`, `VoiceCall` para llamadas en módem sin ruta HDMI, `Headset` y `Mic2` ASMR HiFi Estéreo 2 canales)
   - Repo (symlink): `userspace/alsa-ucm2/conf.d/sm8250/LG V60 ThinQ.conf` → `/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf`
 - **Conmutador de jack 3.5 mm:**
   - Repo: `userspace/bin/v60-jack-switch` → `/usr/local/bin/`
@@ -71,6 +71,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/networkmanager/10-v60-usb.conf`, `80-v60-wifi-powersave.conf` (`wifi.powersave = 2`) → `/etc/NetworkManager/conf.d/` (`install-userspace.sh` desactiva `systemd-networkd` redundante).
   - Repo: `userspace/udev/{60-v60-pcie-pm.rules,60-v60-bt-stability.rules,99-qca6390-bt-nosuspend.rules}` → `/etc/udev/rules.d/`
   - NFC (`nfc0`): `kernel/dts/sm8250-lge-timelm.dts` (`&i2c1` `nfc@28` `nxp,nxp-nci-i2c`, módulos `nfc`/`nci`/`nxp_nci`).
+  - Radio FM V4L2 (`rtc6226`): `kernel/drivers/media/radio/rtc6226/{Makefile,radio-rtc6226.h,radio-rtc6226-common.c,radio-rtc6226-i2c.c}` (`&i2c15` `fm-radio@64`, `CONFIG_RADIO_RTC6226=m`).
 - **Módem 5G (`SDX55M`):**
   - Parches `mhi/host/sahara.c` y DTS en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
   - Repo: `userspace/bin/v60-modem-setup`, `userspace/systemd/system/qcom-modem-setup.service.d/override.conf` (sondeo rápido QRTR vía `qrtr-lookup`, timeout 25 s)
