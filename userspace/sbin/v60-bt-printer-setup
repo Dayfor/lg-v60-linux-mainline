@@ -47,11 +47,21 @@ PY
 if [ -f /etc/bluetooth/main.conf ]; then
     set_kv_in_section /etc/bluetooth/main.conf General ControllerMode dual
     set_kv_in_section /etc/bluetooth/main.conf General MultiProfile multiple
-    set_kv_in_section /etc/bluetooth/main.conf General FastConnectable true
-    set_kv_in_section /etc/bluetooth/main.conf General JustWorksRepairing confirmations
+    set_kv_in_section /etc/bluetooth/main.conf General FastConnectable false
+    set_kv_in_section /etc/bluetooth/main.conf General JustWorksRepairing always
     set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectAttempts 7
     set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectIntervals "1,2,4,8,16,32,64"
     set_kv_in_section /etc/bluetooth/main.conf Policy AutoEnable true
+fi
+
+if [ -f /lib/firmware/qcom/sm8250/lge/timelm/htbtfw20.tlv ] && [ -f /lib/firmware/qcom/sm8250/lge/timelm/htnv20.bin ]; then
+    install -d -m 0755 /lib/firmware/qca
+    for fw in htbtfw20.tlv htnv20.bin; do
+        if [ -f "/lib/firmware/qca/$fw" ] && [ ! -f "/lib/firmware/qca/$fw.debian-bak" ]; then
+            cp -a "/lib/firmware/qca/$fw" "/lib/firmware/qca/$fw.debian-bak"
+        fi
+        install -m 0644 "/lib/firmware/qcom/sm8250/lge/timelm/$fw" "/lib/firmware/qca/$fw"
+    done
 fi
 
 if [ -f /etc/bluetooth/input.conf ]; then
@@ -78,6 +88,10 @@ text = upsert(text, "CreateIPPPrinterQueues", "All")
 with open(path, "w", encoding="utf-8") as f:
     f.write(text)
 PY
+fi
+
+if command -v btmgmt >/dev/null 2>&1 && [ -d /sys/class/bluetooth/hci0 ]; then
+    btmgmt connectable on >/dev/null 2>&1 || true
 fi
 
 exit 0
