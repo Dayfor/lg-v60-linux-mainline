@@ -1,0 +1,83 @@
+#!/bin/sh
+# Configure Bluetooth dual-mode/HID/audio hot-reconnect and CUPS network/USB printer discovery.
+set -eu
+
+set_kv_in_section() {
+    file="$1"
+    section="$2"
+    key="$3"
+    value="$4"
+    [ -f "$file" ] || return 0
+    python3 - "$file" "$section" "$key" "$value" <<'PY'
+import re, sys
+path, section, key, value = sys.argv[1:5]
+with open(path, "r", encoding="utf-8") as f:
+    lines = f.read().splitlines()
+
+target_sec = f"[{section}]"
+sec_idx = None
+next_sec_idx = len(lines)
+for i, line in enumerate(lines):
+    s = line.strip()
+    if s == target_sec:
+        sec_idx = i
+        continue
+    if sec_idx is not None and s.startswith("[") and s.endswith("]"):
+        next_sec_idx = i
+        break
+
+if sec_idx is None:
+    lines.extend(["", target_sec, f"{key} = {value}"])
+else:
+    pat = re.compile(rf"^[#\s]*{re.escape(key)}\s*=")
+    replaced = False
+    for i in range(sec_idx + 1, next_sec_idx):
+        if pat.match(lines[i]):
+            lines[i] = f"{key} = {value}"
+            replaced = True
+            break
+    if not replaced:
+        lines.insert(sec_idx + 1, f"{key} = {value}")
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+PY
+}
+
+if [ -f /etc/bluetooth/main.conf ]; then
+    set_kv_in_section /etc/bluetooth/main.conf General ControllerMode dual
+    set_kv_in_section /etc/bluetooth/main.conf General MultiProfile multiple
+    set_kv_in_section /etc/bluetooth/main.conf General FastConnectable true
+    set_kv_in_section /etc/bluetooth/main.conf General JustWorksRepairing confirmations
+    set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectAttempts 7
+    set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectIntervals "1,2,4,8,16,32,64"
+    set_kv_in_section /etc/bluetooth/main.conf Policy AutoEnable true
+fi
+
+if [ -f /etc/bluetooth/input.conf ]; then
+    set_kv_in_section /etc/bluetooth/input.conf General UserspaceHID true
+    set_kv_in_section /etc/bluetooth/input.conf General ClassicBondedOnly false
+fi
+
+if [ -f /etc/cups/cups-browsed.conf ]; then
+    python3 - /etc/cups/cups-browsed.conf <<'PY'
+import re, sys
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    text = f.read()
+
+def upsert(txt, key, val):
+    pat = re.compile(rf"(?m)^[#\s]*{re.escape(key)}\b.*$")
+    line = f"{key} {val}"
+    if pat.search(txt):
+        return pat.sub(line, txt, count=1)
+    return txt.rstrip() + f"\n{line}\n"
+
+text = upsert(text, "BrowseRemoteProtocols", "dnssd cups")
+text = upsert(text, "CreateIPPPrinterQueues", "All")
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text)
+PY
+fi
+
+exit 0

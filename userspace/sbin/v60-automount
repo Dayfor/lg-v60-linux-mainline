@@ -1,0 +1,25 @@
+#!/bin/sh
+# Auto-mount/unmount helper for hot-plugged USB drives and microSD partitions on LG V60.
+set -eu
+
+ACTION="${1:-mount}"
+DEVNAME="${2:-}"
+[ -n "$DEVNAME" ] || exit 0
+DEVNODE="/dev/${DEVNAME#/dev/}"
+
+case "$ACTION" in
+    mount)
+        [ -b "$DEVNODE" ] || exit 0
+        if findmnt -rn "$DEVNODE" >/dev/null 2>&1; then
+            exit 0
+        fi
+        udisksctl mount -b "$DEVNODE" --no-user-interaction >/dev/null 2>&1 || true
+        ;;
+    unmount)
+        if findmnt -rn "$DEVNODE" >/dev/null 2>&1; then
+            udisksctl unmount -b "$DEVNODE" --no-user-interaction --force >/dev/null 2>&1 \
+                || umount -l "$DEVNODE" >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+exit 0

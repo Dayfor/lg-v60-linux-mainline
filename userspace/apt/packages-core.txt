@@ -1,5 +1,10 @@
+avahi-daemon
+bluez-cups
 ca-certificates
+cups
+cups-browsed
 curl
+exfatprogs
 feedbackd
 firmware-misc-nonfree
 firmware-qcom-soc
@@ -11,6 +16,7 @@ mobian-base
 mobian-multimedia
 mobian-phone-base
 mobian-plasma-mobile-base
+ntfs-3g
 openssh-server
 pipewire-libcamera
 plasma-mobile-tweaks
@@ -19,4 +25,5 @@ qmlkonsole
 rfkill
 sddm
 systemd-zram-generator
+udisks2
 wl-clipboard

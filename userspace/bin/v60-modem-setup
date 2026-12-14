@@ -38,8 +38,8 @@ if ! echo "$QMI_CARDS" | grep -Fq "Card state: 'present'"; then
 fi
 
 if ! echo "$QMI_CARDS" | grep -Fq "Primary GW:   session doesn't exist"; then
-    echo "W: Application was already selected."
-    $QMICLI --uim-change-provisioning-session="activate=no,session-type=primary-gw-provisioning" >/dev/null 2>&1 || true
+    echo "I: Primary GW already provisioned on qrtr://$NODE"
+    exit 0
 fi
 
 FIRST_PRESENT_SLOT=$(echo "$QMI_CARDS" | grep "Card state: 'present'" -m1 -B1 | head -n1 | cut -c7-7)
