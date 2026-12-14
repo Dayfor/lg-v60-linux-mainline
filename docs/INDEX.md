@@ -41,10 +41,14 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 4. Audio, Altavoces estéreo (`TFA987x`), Quad DAC (`ES9218P`) y Jack 3.5 mm
 - **Drivers y parches ASoC:**
-  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (incluye fix de kcontrols `*_HARMONIC_*` `0..255` sin `-EPERM`, `g_headset_type` seguro, `wcdon2bypass_get` `0/1` y calibración `ESS_0103`)
-  - `tfa987x.c`, `Kconfig`, `Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
+  - Repo: `kernel/drivers/sound/soc/codecs/es9218p.c`, `es9218p.h` → Kernel: `sound/soc/codecs/` (24-bit por defecto, sample-rate sync en `bypass2hifi`, cambio en vivo `HEADSET TYPE 1/2/3`, kcontrols `*_HARMONIC_*` `0..255` sin `-EPERM`, calibración `ESS_0103`)
+  - `tfa987x.c` (boost 10V `0x78` `tfa98xx.cnt` + TDM 24-bit + kcontrols `Boost Switch`/`Speaker Gain`/`Amp Gain`), `sm8250.c` (24-bit `PRI_MI2S`, Hi-Res pass-through + BCLK dinámico `TERT_MI2S`), `q6dsp-lpass-ports.c` (`TERT_MI2S_RX` 44.1–192 kHz / `S24_LE`), `tfa987x Kconfig/Makefile` en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
+- **PipeWire Hi-Res, Speaker DSP y CLI de control:**
+  - Repo: `userspace/pipewire/pipewire.conf.d/{50-v60-audio-hires.conf,51-v60-speaker-dsp.conf}` → `/etc/pipewire/pipewire.conf.d/` (`44.1–192 kHz`, filtro EQ/protección `aisound_tune` exclusivo para altavoces internos)
+  - Repo: `userspace/wireplumber/wireplumber.conf.d/52-v60-audio-hires.conf` → `/etc/wireplumber/wireplumber.conf.d/` (`S24LE` + `disable-batch`)
+  - Repo: `userspace/bin/v60-audio-ctl` → `/usr/local/bin/v60-audio-ctl`
 - **Perfil ALSA UCM2:**
-  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf,VoiceCall.conf}` → `/usr/share/alsa/ucm2/LG/timelm/` (incluye `Headphones2` Quad DAC, `HDMI`, `VoiceCall` para llamadas en módem sin ruta HDMI, `Headset` y `Mic2` ASMR HiFi Estéreo 2 canales)
+  - Repo: `userspace/alsa-ucm2/LG/timelm/{timelm.conf,HiFi.conf,HDMI.conf,VoiceCall.conf}` → `/usr/share/alsa/ucm2/LG/timelm/` (incluye `Speaker` con boost 10V, `Headphones` con compander WCD `LOHIFI`, `Headphones2` Quad DAC, `HDMI`, `VoiceCall`, `Headset` y `Mic2` ASMR `AMIC1+AMIC5` stock)
   - Repo (symlink): `userspace/alsa-ucm2/conf.d/sm8250/LG V60 ThinQ.conf` → `/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf`
 - **Conmutador de jack 3.5 mm:**
   - Repo: `userspace/bin/v60-jack-switch` → `/usr/local/bin/`

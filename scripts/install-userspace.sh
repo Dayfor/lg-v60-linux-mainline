@@ -126,7 +126,7 @@ rm -f \
 
 echo "=== 2. Instalando utilidades base de hardware en /usr/local ==="
 install -d -m 0755 /usr/local/bin /usr/local/sbin
-for f in v60-autorotate v60-autorotate-ctl v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-thermal-manager.sh; do
+for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
 for f in v60-power-tune v60-sensor-kick v60-waydroid-sync; do
@@ -176,6 +176,10 @@ ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60
 if [ -d "$US/libcamera/ipa/simple" ]; then
     install -d -m 0755 /usr/share/libcamera/ipa/simple
     install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
+fi
+if [ -d "$US/pipewire/pipewire.conf.d" ]; then
+    install -d -m 0755 /etc/pipewire/pipewire.conf.d
+    install -m 0644 "$US/pipewire/pipewire.conf.d/"*.conf /etc/pipewire/pipewire.conf.d/
 fi
 if [ -d "$US/wireplumber/wireplumber.conf.d" ]; then
     install -d -m 0755 /etc/wireplumber/wireplumber.conf.d

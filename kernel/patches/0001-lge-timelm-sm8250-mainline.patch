@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..4dc78e86c 100644
+index cebbb2da2..eb5c9d67c 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -819,7 +819,29 @@ index cebbb2da2..4dc78e86c 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1252,6 +1770,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1226,6 +1744,10 @@ top_spkr: tfa9878@34 {
+ 		pinctrl-0 = <&tfa_reset_default>;
+ 		sound-channel = <0>;
+ 		sound-name-prefix = "Top Speaker";
++		max-coil-current = <9>;
++		second-boost-voltage = <63>;
++		first-boost-trip-lvl = <10>;
++		second-boost-trip-lvl = <16>;
+ 		#sound-dai-cells = <0>;
+ 	};
+ 
+@@ -1234,6 +1756,10 @@ bottom_spkr: tfa9878@35 {
+ 		reg = <0x35>;
+ 		sound-channel = <1>;
+ 		sound-name-prefix = "Bottom Speaker";
++		max-coil-current = <9>;
++		second-boost-voltage = <63>;
++		first-boost-trip-lvl = <10>;
++		second-boost-trip-lvl = <16>;
+ 		#sound-dai-cells = <0>;
+ 	};
+ 
+@@ -1252,6 +1778,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -845,7 +867,7 @@ index cebbb2da2..4dc78e86c 100644
  };
  
  &rxmacro {
-@@ -1402,6 +1939,14 @@ cpu {
+@@ -1402,6 +1947,14 @@ cpu {
  		};
  	};
  
@@ -2246,10 +2268,10 @@ index db484a942..cb6644771 100644
 +snd-soc-es9218p-y := es9218p.o
 +obj-$(CONFIG_SND_SOC_ES9218P)	+= snd-soc-es9218p.o
 diff --git a/sound/soc/codecs/tfa987x.c b/sound/soc/codecs/tfa987x.c
-index 301191cbf..1527b52a2 100644
+index 301191cbf..d5ac4a219 100644
 --- a/sound/soc/codecs/tfa987x.c
 +++ b/sound/soc/codecs/tfa987x.c
-@@ -6,6 +6,8 @@
+@@ -6,9 +6,12 @@
   */
  
  #include <linux/bitfield.h>
@@ -2258,15 +2280,199 @@ index 301191cbf..1527b52a2 100644
  #include <linux/i2c.h>
  #include <linux/module.h>
  #include <linux/regmap.h>
-@@ -181,6 +183,7 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
- 		break;
- 	case 0x73:
- 	case 0x74:
-+	case 0x78:
- 		if (!FIELD_FIT(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof) ||
- 		    !FIELD_FIT(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos))
++#include <sound/pcm_params.h>
+ #include <sound/soc.h>
+ 
+ #define TFA987X_SYS_CTRL0		0x00
+@@ -23,9 +26,12 @@
+ 
+ #define TFA987X_SYS_CTRL2		0x02
+ #define TFA987X_SYS_CTRL2_AUDFS_MSK	GENMASK(3, 0)
++#define TFA9878_SYS_CTRL2_INPLEV_MSK	BIT(4)
+ #define TFA987X_SYS_CTRL2_FRACTDEL_MSK	GENMASK(10, 5)
+ 
+ #define TFA987X_REV			0x03
++#define TFA9878_CLK_REF_CTRL		0x04
++#define TFA9878_REFCKEXT_MSK		GENMASK(1, 0)
+ #define TFA987X_CLK_GATING_CTRL		0x05
+ 
+ #define TFA987X_TDM_CFG0		0x20
+@@ -60,11 +66,18 @@
+ #define TFA987X_AMP_CFG_SLOPESET_MSK	BIT(14)
+ 
+ #define TFA987X_KEY1_PWM_CFG		0x58
++#define TFA9878_TDM_GAIN		0x5f
++#define TFA9878_TDMSPKG_MSK		GENMASK(9, 6)
++#define TFA9878_TDMDCG_MSK		GENMASK(5, 2)
++#define TFA9878_IPM_CTRL		0x60
++#define TFA9878_IPM_MSK			GENMASK(15, 14)
+ #define TFA987X_TDM_CFG8		0x61
+ #define TFA987X_TDM_CFG8_DCG_MSK	GENMASK(5, 2)
+ #define TFA987X_TDM_CFG8_SPKG_MSK	GENMASK(9, 6)
+ 
+ #define TFA987X_LOW_NOISE_GAIN1		0x62
++#define TFA9878_LNMODE_CTRL		0x62
++#define TFA9878_LNMODE_MSK		GENMASK(15, 14)
+ #define TFA987X_LOW_NOISE_GAIN2		0x63
+ #define TFA987X_MODE1_DET1		0x64
+ #define TFA987X_MODE1_DET1_LPM1MODE_MSK	GENMASK(15, 14)
+@@ -75,15 +88,24 @@
+ #define TFA9872_DCDC_CTRL0_DCVOS_MSK	GENMASK(2,  0)
+ #define TFA987X_DCDC_CTRL0_MCC_MSK	GENMASK(6,  3)
+ #define TFA987X_DCDC_CTRL0_DCIE_MSK	BIT(9)
++#define TFA9878_DCDC_CTRL0_MCC_MSK	GENMASK(3, 0)
++#define TFA9878_DCDC_CTRL0_DCIE_MSK	BIT(6)
++#define TFA9878_DCDC_CTRL0_DCDIS_MSK	BIT(14)
++#define TFA9878_DCDC_CTRL0_DCPWM_MSK	BIT(15)
+ #define TFA987X_DCDC_CTRL1		0x71
+ #define TFA987X_DCDC_CTRL4		0x74
+ #define TFA9872_DCDC_CTRL4_DCVOF_MSK	GENMASK(2,  0)
+ #define TFA987X_DCDC_CTRL4_DCTRIP_MSK	GENMASK(8,  4)
+ #define TFA987X_DCDC_CTRL5		0x75
+ #define TFA987X_DCDC_CTRL5_DCTRIP2_MSK	GENMASK(7,  3)
++#define TFA9878_DCDC_CTRL5_DCTRIPT_MSK	GENMASK(12, 8)
+ #define TFA987X_DCDC_CTRL6		0x76
+ #define TFA9874_DCDC_CTRL6_DCVOF_MSK	GENMASK(8,  3)
+ #define TFA9874_DCDC_CTRL6_DCVOS_MSK	GENMASK(14,  9)
++#define TFA9878_TEMP_CTRL		0xb1
++#define TFA9878_TROS_MSK		BIT(9)
++#define TFA9878_CLK_OOR			0xd5
++#define TFA9878_CLKOOR_MSK		BIT(8)
+ 
+ static int tfa987x_digital_mute(struct snd_soc_dai *codec_dai, int mute, int stream)
+ {
+@@ -99,6 +121,48 @@ static int tfa987x_digital_mute(struct snd_soc_dai *codec_dai, int mute, int str
+ 	return 0;
+ }
+ 
++static int tfa987x_hw_params(struct snd_pcm_substream *substream,
++			     struct snd_pcm_hw_params *params,
++			     struct snd_soc_dai *dai)
++{
++	struct snd_soc_component *component = dai->component;
++
++	if (params_width(params) > 16) {
++		/* Match stock 24-bit/32-bit slot TDM configuration (64 BCLK/fs) */
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG0,
++					      TFA987X_TDM_CFG0_FSBCLKS_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG0_FSBCLKS_MSK, 2));
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG1,
++					      TFA987X_TDM_CFG1_NSLOTS_MSK |
++					      TFA987X_TDM_CFG1_SLOTBITS_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG1_NSLOTS_MSK, 1) |
++					      FIELD_PREP(TFA987X_TDM_CFG1_SLOTBITS_MSK, 31));
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG2,
++					      TFA987X_TDM_CFG2_SWIDTH_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG2_SWIDTH_MSK, 31));
++	} else {
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG0,
++					      TFA987X_TDM_CFG0_FSBCLKS_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG0_FSBCLKS_MSK, 0));
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG1,
++					      TFA987X_TDM_CFG1_NSLOTS_MSK |
++					      TFA987X_TDM_CFG1_SLOTBITS_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG1_NSLOTS_MSK, 1) |
++					      FIELD_PREP(TFA987X_TDM_CFG1_SLOTBITS_MSK, 15));
++		snd_soc_component_update_bits(component, TFA987X_TDM_CFG2,
++					      TFA987X_TDM_CFG2_SWIDTH_MSK,
++					      FIELD_PREP(TFA987X_TDM_CFG2_SWIDTH_MSK, 15));
++	}
++
++	return 0;
++}
++
++static const struct snd_kcontrol_new tfa987x_controls[] = {
++	SOC_SINGLE("Speaker Gain", TFA9878_TDM_GAIN, 6, 15, 1),
++	SOC_SINGLE("Boost Switch", TFA987X_SYS_CTRL0, 4, 1, 0),
++	SOC_SINGLE("Amp Gain", TFA987X_AMP_CFG, 5, 255, 0),
++};
++
+ static const struct snd_soc_dapm_widget tfa987x_dapm_widgets[] = {
+ 	SND_SOC_DAPM_OUTPUT("Speaker"),
+ 	SND_SOC_DAPM_OUT_DRV_E("PWUP", TFA987X_SYS_CTRL0, 0, 1, NULL, 0, NULL, 0),
+@@ -110,6 +174,8 @@ static const struct snd_soc_dapm_route tfa987x_dapm_routes[] = {
+ };
+ 
+ static const struct snd_soc_component_driver tfa987x_component = {
++	.controls		= tfa987x_controls,
++	.num_controls		= ARRAY_SIZE(tfa987x_controls),
+ 	.dapm_widgets		= tfa987x_dapm_widgets,
+ 	.num_dapm_widgets	= ARRAY_SIZE(tfa987x_dapm_widgets),
+ 	.dapm_routes		= tfa987x_dapm_routes,
+@@ -120,14 +186,15 @@ static const struct snd_soc_component_driver tfa987x_component = {
+ };
+ 
+ static const struct snd_soc_dai_ops tfa987x_dai_ops = {
+-	.mute_stream = tfa987x_digital_mute,
++	.hw_params	= tfa987x_hw_params,
++	.mute_stream	= tfa987x_digital_mute,
+ };
+ 
+ static struct snd_soc_dai_driver tfa987x_dai = {
+ 	.name = "tfa987x-hifi",
+ 	.playback = {
+ 		.stream_name	= "HiFi Playback",
+-		.formats	= SNDRV_PCM_FMTBIT_S16_LE,
++		.formats	= SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE,
+ 		.rates		= SNDRV_PCM_RATE_48000,
+ 		.rate_min	= 48000,
+ 		.rate_max	= 48000,
+@@ -145,7 +212,7 @@ static const struct regmap_config tfa987x_regmap_config = {
+ 
+ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+ {
+-	u32 mcc, dcvof, dcvos, dctrip, dctrip2 = 0;
++	u32 mcc = 0, dcvof = 0, dcvos = 0, dctrip = 0, dctrip2 = 0;
+ 	int i;
+ 	u32 *dest[] = { &mcc, &dcvof, &dcvos, &dctrip, &dctrip2 };
+ 	const char *props[] = { "max-coil-current",
+@@ -159,6 +226,45 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
  			return false;
-@@ -191,7 +194,7 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+ 	}
+ 
++	if ((rev & 0xff) == 0x78) {
++		if (!mcc && !dcvos && !dcvof)
++			return false;
++
++		if (!FIELD_FIT(TFA9878_DCDC_CTRL0_MCC_MSK, mcc) ||
++		    !FIELD_FIT(TFA987X_DCDC_CTRL4_DCTRIP_MSK, dctrip) ||
++		    !FIELD_FIT(TFA9878_DCDC_CTRL5_DCTRIPT_MSK, dctrip2) ||
++		    !FIELD_FIT(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof) ||
++		    !FIELD_FIT(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos))
++			return false;
++
++		if (dcvof)
++			regmap_update_bits(rmap, TFA987X_DCDC_CTRL6,
++					   TFA9874_DCDC_CTRL6_DCVOF_MSK,
++					   FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof));
++		if (dcvos)
++			regmap_update_bits(rmap, TFA987X_DCDC_CTRL6,
++					   TFA9874_DCDC_CTRL6_DCVOS_MSK,
++					   FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos));
++		if (dctrip)
++			regmap_update_bits(rmap, TFA987X_DCDC_CTRL4,
++					   TFA987X_DCDC_CTRL4_DCTRIP_MSK,
++					   FIELD_PREP(TFA987X_DCDC_CTRL4_DCTRIP_MSK, dctrip));
++		if (dctrip2)
++			regmap_update_bits(rmap, TFA987X_DCDC_CTRL5,
++					   TFA9878_DCDC_CTRL5_DCTRIPT_MSK,
++					   FIELD_PREP(TFA9878_DCDC_CTRL5_DCTRIPT_MSK, dctrip2));
++
++		regmap_update_bits(rmap, TFA987X_DCDC_CTRL0,
++				   TFA9878_DCDC_CTRL0_MCC_MSK |
++				   TFA9878_DCDC_CTRL0_DCIE_MSK |
++				   TFA9878_DCDC_CTRL0_DCDIS_MSK |
++				   TFA9878_DCDC_CTRL0_DCPWM_MSK,
++				   FIELD_PREP(TFA9878_DCDC_CTRL0_MCC_MSK, mcc) |
++				   TFA9878_DCDC_CTRL0_DCIE_MSK |
++				   TFA9878_DCDC_CTRL0_DCPWM_MSK);
++		return true;
++	}
++
+ 	if (!FIELD_FIT(TFA987X_DCDC_CTRL0_MCC_MSK, mcc) ||
+ 	    !FIELD_FIT(TFA987X_DCDC_CTRL4_DCTRIP_MSK, dctrip) ||
+ 	    !FIELD_FIT(TFA987X_DCDC_CTRL5_DCTRIP2_MSK, dctrip2))
+@@ -191,7 +297,7 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
  					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof));
  
  		if (dcvos)
@@ -2275,7 +2481,7 @@ index 301191cbf..1527b52a2 100644
  					TFA9874_DCDC_CTRL6_DCVOS_MSK,
  					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos));
  		break;
-@@ -216,14 +219,56 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+@@ -216,14 +322,83 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
  	return true;
  }
  
@@ -2306,6 +2512,33 @@ index 301191cbf..1527b52a2 100644
 +		regmap_write(rmap, 0xce, 0x2202);
 +		regmap_write(rmap, 0xd5, 0x0000);
 +	}
++
++	/* LG V60 stock tfa98xx.cnt 'music' profile register tuning */
++	regmap_update_bits(rmap, TFA9878_CLK_REF_CTRL,
++			   TFA9878_REFCKEXT_MSK,
++			   FIELD_PREP(TFA9878_REFCKEXT_MSK, 1));
++	regmap_update_bits(rmap, TFA987X_SYS_CTRL2,
++			   TFA987X_SYS_CTRL2_AUDFS_MSK |
++			   TFA9878_SYS_CTRL2_INPLEV_MSK |
++			   TFA987X_SYS_CTRL2_FRACTDEL_MSK,
++			   FIELD_PREP(TFA987X_SYS_CTRL2_AUDFS_MSK, 8) |
++			   FIELD_PREP(TFA987X_SYS_CTRL2_FRACTDEL_MSK, 49));
++	regmap_update_bits(rmap, TFA9878_TDM_GAIN,
++			   TFA9878_TDMSPKG_MSK | TFA9878_TDMDCG_MSK,
++			   FIELD_PREP(TFA9878_TDMSPKG_MSK, 4) |
++			   FIELD_PREP(TFA9878_TDMDCG_MSK, 15));
++	regmap_update_bits(rmap, TFA9878_IPM_CTRL,
++			   TFA9878_IPM_MSK,
++			   FIELD_PREP(TFA9878_IPM_MSK, 1));
++	regmap_update_bits(rmap, TFA9878_LNMODE_CTRL,
++			   TFA9878_LNMODE_MSK, 0);
++	regmap_update_bits(rmap, TFA987X_MODE1_DET1,
++			   TFA987X_MODE1_DET1_LPM1MODE_MSK,
++			   FIELD_PREP(TFA987X_MODE1_DET1_LPM1MODE_MSK, 1));
++	regmap_update_bits(rmap, TFA9878_TEMP_CTRL,
++			   TFA9878_TROS_MSK, 0);
++	regmap_update_bits(rmap, TFA9878_CLK_OOR,
++			   TFA9878_CLKOOR_MSK, 0);
 +}
 +
  static int tfa987x_i2c_probe(struct i2c_client *i2c)
@@ -2332,7 +2565,7 @@ index 301191cbf..1527b52a2 100644
  	rmap = devm_regmap_init_i2c(i2c, &tfa987x_regmap_config);
  	if (IS_ERR(rmap))
  		return PTR_ERR(rmap);
-@@ -240,9 +285,16 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+@@ -240,9 +415,16 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
  		case 0x2b72:
  		case 0x3b72:
  		case 0x0c74:
@@ -2349,7 +2582,7 @@ index 301191cbf..1527b52a2 100644
  			dev_err(dev, "Unsupported chip revision: 0x%04x\n", rev);
  			return -ENODEV;
  	}
-@@ -251,6 +303,10 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+@@ -251,6 +433,10 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
  
  	/* Perform soft reset */
  	regmap_write(rmap, TFA987X_SYS_CTRL0, TFA987X_SYS_CTRL0_I2CR_MSK);
@@ -2360,7 +2593,7 @@ index 301191cbf..1527b52a2 100644
  
  	/* Setup DC-DC Converter if we have configuration */
  	regmap_update_bits(rmap, TFA987X_SYS_CTRL0, TFA987X_SYS_CTRL0_DCDC_MSK,
-@@ -306,6 +362,7 @@ static const struct of_device_id tfa987x_of_match[] = {
+@@ -306,6 +492,7 @@ static const struct of_device_id tfa987x_of_match[] = {
  	{ .compatible = "nxp,tfa9872" },
  	{ .compatible = "nxp,tfa9873" },
  	{ .compatible = "nxp,tfa9874" },
@@ -2368,3 +2601,102 @@ index 301191cbf..1527b52a2 100644
  	{ }
  };
  MODULE_DEVICE_TABLE(of, tfa987x_of_match);
+diff --git a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
+index e5cd82f77..f7635f8c7 100644
+--- a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
++++ b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
+@@ -441,13 +441,16 @@ static struct snd_soc_dai_driver q6dsp_audio_fe_dais[] = {
+ 	}, {
+ 		.playback = {
+ 			.stream_name = "Tertiary MI2S Playback",
+-			.rates = SNDRV_PCM_RATE_48000 | SNDRV_PCM_RATE_8000 |
+-				 SNDRV_PCM_RATE_16000,
+-			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.rates = SNDRV_PCM_RATE_8000_192000 |
++				 SNDRV_PCM_RATE_44100 |
++				 SNDRV_PCM_RATE_88200 |
++				 SNDRV_PCM_RATE_176400,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE |
++				   SNDRV_PCM_FMTBIT_S24_LE,
+ 			.channels_min = 1,
+ 			.channels_max = 8,
+ 			.rate_min =     8000,
+-			.rate_max =     48000,
++			.rate_max =     192000,
+ 		},
+ 		.name = "TERT_MI2S_RX",
+ 		.id = TERTIARY_MI2S_RX,
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index 138f09bf8..bbf363b94 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -112,15 +112,30 @@ static int sm8250_tdm_snd_hw_params(struct snd_pcm_substream *substream,
+ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				     struct snd_pcm_hw_params *params)
+ {
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
+ 	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
+ 
+-	rate->min = rate->max = 48000;
+-	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	switch (cpu_dai->id) {
++	case PRIMARY_MI2S_RX:
++		rate->min = rate->max = 48000;
++		channels->min = channels->max = 2;
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
++		break;
++	case TERTIARY_MI2S_RX:
++		channels->min = channels->max = 2;
++		if (rate->max < 8000)
++			rate->min = rate->max = 48000;
++		break;
++	default:
++		rate->min = rate->max = 48000;
++		channels->min = channels->max = 2;
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++		break;
++	}
+ 
+ 	return 0;
+ }
+@@ -139,7 +154,7 @@ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+ 			Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
++			3072000, SNDRV_PCM_STREAM_PLAYBACK);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;
+@@ -155,7 +170,7 @@ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+ 			Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
++			3072000, SNDRV_PCM_STREAM_PLAYBACK);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;
+@@ -212,6 +227,17 @@ static int sm8250_snd_hw_params(struct snd_pcm_substream *substream,
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	switch (cpu_dai->id) {
++	case PRIMARY_MI2S_RX:
++	case TERTIARY_MI2S_RX: {
++		unsigned int slot_width = (params_width(params) == 16) ? 16 : 32;
++		unsigned int bclk = params_rate(params) * 2 * slot_width;
++		int clk_id = (cpu_dai->id == PRIMARY_MI2S_RX) ?
++			     Q6AFE_LPASS_CLK_ID_PRI_MI2S_IBIT :
++			     Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT;
++
++		return snd_soc_dai_set_sysclk(cpu_dai, clk_id, bclk,
++					      SNDRV_PCM_STREAM_PLAYBACK);
++	}
+ 	case PRIMARY_TDM_RX_0 ... QUINARY_TDM_TX_7:
+ 		return sm8250_tdm_snd_hw_params(substream, params);
+ 	}
