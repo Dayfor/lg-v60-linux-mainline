@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..ac7421473 100644
+index cebbb2da2..4dc78e86c 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -183,20 +183,49 @@ index cebbb2da2..ac7421473 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +399,68 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +399,97 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
 +
 +	thermal-zones {
 +		skin-thermal {
++			polling-delay-passive = <1000>;
 +			thermal-sensors = <&pm8150_adc_tm 0>;
 +
 +			trips {
-+				active-config0 {
-+					temperature = <125000>;
-+					hysteresis = <1000>;
++				skin_alert0: skin-alert0 {
++					temperature = <48000>;
++					hysteresis = <2000>;
 +					type = "passive";
++				};
++
++				skin_alert1: skin-alert1 {
++					temperature = <54000>;
++					hysteresis = <2000>;
++					type = "passive";
++				};
++
++				skin_crit: skin-crit {
++					temperature = <65000>;
++					hysteresis = <2000>;
++					type = "critical";
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&skin_alert0>;
++					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++
++				map1 {
++					trip = <&skin_alert1>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 +				};
 +			};
 +		};
@@ -252,7 +281,7 @@ index cebbb2da2..ac7421473 100644
  };
  
  &apps_rsc {
-@@ -412,6 +582,7 @@ regulators-1 {
+@@ -412,6 +611,7 @@ regulators-1 {
  		vdd-s7-supply = <&vph_pwr>;
  		vdd-s8-supply = <&vph_pwr>;
  		vdd-l4-l5-l6-supply = <&vreg_bob>;
@@ -260,7 +289,7 @@ index cebbb2da2..ac7421473 100644
  		vdd-l7-l11-supply = <&vreg_bob>;
  		vdd-l9-l10-supply = <&vreg_bob>;
  		vdd-bob-supply = <&vph_pwr>;
-@@ -432,6 +603,13 @@ vreg_bob: bob {
+@@ -432,6 +632,13 @@ vreg_bob: bob {
  			regulator-always-on;
  		};
  
@@ -274,7 +303,21 @@ index cebbb2da2..ac7421473 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -487,7 +665,7 @@ hot1_key_n: hot1-key-n-state {
+@@ -484,10 +691,21 @@ hot1_key_n: hot1-key-n-state {
+ 	};
+ };
+ 
++&pm8150l_gpios {
++	fm_vdd_en_default: fm-vdd-en-default-state {
++		pins = "gpio6";
++		function = "normal";
++		output-enable;
++		input-disable;
++		bias-disable;
++		power-source = <1>;
++	};
++};
++
  &pm8150l_flash {
  	status = "okay";
  
@@ -283,7 +326,7 @@ index cebbb2da2..ac7421473 100644
  		function = LED_FUNCTION_FLASH;
  		color = <LED_COLOR_ID_WHITE>;
  		led-sources = <1>, <2>;
-@@ -537,8 +715,7 @@ &ufs_mem_phy {
+@@ -537,8 +755,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -293,7 +336,7 @@ index cebbb2da2..ac7421473 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +863,19 @@ data-pins {
+@@ -686,19 +903,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -316,7 +359,7 @@ index cebbb2da2..ac7421473 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1055,82 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1095,104 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -387,6 +430,28 @@ index cebbb2da2..ac7421473 100644
 +		bias-pull-up;
 +		input-enable;
 +	};
++
++	fm_int_default: fm-int-default-state {
++		pins = "gpio51";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	fm_lna_active: fm-lna-active-state {
++		pins = "gpio174";
++		function = "gpio";
++		drive-strength = <2>;
++		output-low;
++		bias-disable;
++	};
++
++	fm_lna_suspend: fm-lna-suspend-state {
++		pins = "gpio174";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
  };
  
 -/* Adreno 650 GPU + GMU + ZAP Shader + DDR/LLCC Interconnects */
@@ -402,7 +467,7 @@ index cebbb2da2..ac7421473 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1138,61 @@ &gpu_zap_shader {
+@@ -902,53 +1200,61 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -486,7 +551,7 @@ index cebbb2da2..ac7421473 100644
  	};
  };
  
-@@ -1029,6 +1273,7 @@ touchscreen@28 {
+@@ -1029,6 +1335,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -494,7 +559,7 @@ index cebbb2da2..ac7421473 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1299,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1361,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -590,7 +655,7 @@ index cebbb2da2..ac7421473 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1419,26 @@ nfc@28 {
+@@ -1085,6 +1481,26 @@ nfc@28 {
  	};
  };
  
@@ -617,7 +682,7 @@ index cebbb2da2..ac7421473 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1450,9 @@ &intc {
+@@ -1096,6 +1512,9 @@ &intc {
  };
  
  &pcie2 {
@@ -627,7 +692,7 @@ index cebbb2da2..ac7421473 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1129,6 +1486,14 @@ &camss {
+@@ -1129,6 +1548,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -642,7 +707,7 @@ index cebbb2da2..ac7421473 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1501,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1563,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -701,7 +766,7 @@ index cebbb2da2..ac7421473 100644
  	};
  };
  
-@@ -1152,6 +1569,7 @@ camera@10 {
+@@ -1152,6 +1631,7 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
@@ -709,7 +774,7 @@ index cebbb2da2..ac7421473 100644
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1587,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1649,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -754,7 +819,33 @@ index cebbb2da2..ac7421473 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1402,6 +1858,14 @@ cpu {
+@@ -1252,6 +1770,25 @@ dw7800_vibrator: dw7800@59 {
+ 		compatible = "dongwoon,dw7800";
+ 		reg = <0x59>;
+ 	};
++
++	fm_radio: fm-radio@64 {
++		compatible = "richwave,rtc6226", "rtc6226";
++		reg = <0x64>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <51 IRQ_TYPE_EDGE_FALLING>;
++		fmint-gpios = <&tlmm 51 GPIO_ACTIVE_HIGH>;
++		ext-ldo-gpios = <&pm8150l_gpios 6 GPIO_ACTIVE_HIGH>;
++		fm-sw-gpios = <&tlmm 173 GPIO_ACTIVE_HIGH>;
++		lna-en-gpios = <&tlmm 174 GPIO_ACTIVE_HIGH>;
++		vdd-supply = <&vreg_bob>;
++		vio-supply = <&vreg_s4a_1p8>;
++		rtc6226,vdd-supply-voltage = <3296000 4000000>;
++		rtc6226,vio-supply-voltage = <1800000 1800000>;
++		pinctrl-names = "default", "pmx_fm_active", "pmx_fm_suspend";
++		pinctrl-0 = <&fm_int_default &fm_lna_suspend &fm_vdd_en_default>;
++		pinctrl-1 = <&fm_int_default &fm_lna_active>;
++		pinctrl-2 = <&fm_int_default &fm_lna_suspend>;
++	};
+ };
+ 
+ &rxmacro {
+@@ -1402,6 +1939,14 @@ cpu {
  		};
  	};
  
@@ -1157,6 +1248,39 @@ index cd1674385..134fcb811 100644
  			if (ret < 0) {
  				dev_err(dev, "clk set rate failed: %d\n", ret);
  				return ret;
+diff --git a/drivers/media/radio/Kconfig b/drivers/media/radio/Kconfig
+index bbbdd054b..63f6eed82 100644
+--- a/drivers/media/radio/Kconfig
++++ b/drivers/media/radio/Kconfig
+@@ -41,6 +41,16 @@ config RADIO_SAA7706H
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called SAA7706H.
+ 
++config RADIO_RTC6226
++	tristate "Richwave RTC6226 I2C FM Radio"
++	depends on I2C && VIDEO_DEV
++	help
++	  Say Y or M here if you want to use the Richwave RTC6226 I2C FM
++	  radio receiver found on devices such as the LG V60 ThinQ.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called radio-rtc6226.
++
+ config RADIO_SHARK
+ 	tristate "Griffin radioSHARK USB radio receiver"
+ 	depends on USB
+diff --git a/drivers/media/radio/Makefile b/drivers/media/radio/Makefile
+index f54693ebd..6669efeaa 100644
+--- a/drivers/media/radio/Makefile
++++ b/drivers/media/radio/Makefile
+@@ -28,6 +28,7 @@ obj-$(CONFIG_RADIO_TEA5764) += radio-tea5764.o
+ obj-$(CONFIG_RADIO_TEF6862) += tef6862.o
+ obj-$(CONFIG_RADIO_TERRATEC) += radio-terratec.o
+ obj-$(CONFIG_RADIO_TIMBERDALE) += radio-timb.o
++obj-$(CONFIG_RADIO_RTC6226) += rtc6226/
+ obj-$(CONFIG_RADIO_TRUST) += radio-trust.o
+ obj-$(CONFIG_RADIO_TYPHOON) += radio-typhoon.o
+ obj-$(CONFIG_RADIO_ZOLTRIX) += radio-zoltrix.o
 diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
 index cdcfad2e8..0c9059757 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c

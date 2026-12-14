@@ -402,13 +402,42 @@
 
 	thermal-zones {
 		skin-thermal {
+			polling-delay-passive = <1000>;
 			thermal-sensors = <&pm8150_adc_tm 0>;
 
 			trips {
-				active-config0 {
-					temperature = <125000>;
-					hysteresis = <1000>;
+				skin_alert0: skin-alert0 {
+					temperature = <48000>;
+					hysteresis = <2000>;
 					type = "passive";
+				};
+
+				skin_alert1: skin-alert1 {
+					temperature = <54000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
+				skin_crit: skin-crit {
+					temperature = <65000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&skin_alert0>;
+					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+
+				map1 {
+					trip = <&skin_alert1>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -659,6 +688,17 @@
 		power-source = <0>;
 		input-enable;
 		bias-pull-up;
+	};
+};
+
+&pm8150l_gpios {
+	fm_vdd_en_default: fm-vdd-en-default-state {
+		pins = "gpio6";
+		function = "normal";
+		output-enable;
+		input-disable;
+		bias-disable;
+		power-source = <1>;
 	};
 };
 
@@ -1121,6 +1161,28 @@
 		drive-strength = <2>;
 		bias-pull-up;
 		input-enable;
+	};
+
+	fm_int_default: fm-int-default-state {
+		pins = "gpio51";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	fm_lna_active: fm-lna-active-state {
+		pins = "gpio174";
+		function = "gpio";
+		drive-strength = <2>;
+		output-low;
+		bias-disable;
+	};
+
+	fm_lna_suspend: fm-lna-suspend-state {
+		pins = "gpio174";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
 	};
 };
 
@@ -1707,6 +1769,25 @@
 	dw7800_vibrator: dw7800@59 {
 		compatible = "dongwoon,dw7800";
 		reg = <0x59>;
+	};
+
+	fm_radio: fm-radio@64 {
+		compatible = "richwave,rtc6226", "rtc6226";
+		reg = <0x64>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <51 IRQ_TYPE_EDGE_FALLING>;
+		fmint-gpios = <&tlmm 51 GPIO_ACTIVE_HIGH>;
+		ext-ldo-gpios = <&pm8150l_gpios 6 GPIO_ACTIVE_HIGH>;
+		fm-sw-gpios = <&tlmm 173 GPIO_ACTIVE_HIGH>;
+		lna-en-gpios = <&tlmm 174 GPIO_ACTIVE_HIGH>;
+		vdd-supply = <&vreg_bob>;
+		vio-supply = <&vreg_s4a_1p8>;
+		rtc6226,vdd-supply-voltage = <3296000 4000000>;
+		rtc6226,vio-supply-voltage = <1800000 1800000>;
+		pinctrl-names = "default", "pmx_fm_active", "pmx_fm_suspend";
+		pinctrl-0 = <&fm_int_default &fm_lna_suspend &fm_vdd_en_default>;
+		pinctrl-1 = <&fm_int_default &fm_lna_active>;
+		pinctrl-2 = <&fm_int_default &fm_lna_suspend>;
 	};
 };
 
