@@ -321,3 +321,6 @@ echo "En la sesión gráfica del usuario, asegúrate de tener activos:"
 echo "  systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service"
 echo "Para añadir o quitar módulos opcionales más adelante:"
 echo "  ./scripts/install-v60-apps.sh --list"
+
+install -Dm755 "$REPO_DIR/userspace/sbin/v60-power-profile" /usr/local/sbin/v60-power-profile
+install -Dm644 "$REPO_DIR/userspace/udev/80-v60-power-profile.rules" /etc/udev/rules.d/80-v60-power-profile.rules
