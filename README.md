@@ -39,8 +39,10 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` (boost 10V `tfa98xx.cnt` + TDM 24-bit) + `es9218p.c` (24-bit/192 kHz, `ESS_0103`, cambio en vivo Normal/HiFi2/AUX) + `q6dsp-lpass-ports.c`/`sm8250.c` + PipeWire (`50-v60-audio-hires`, `51-v60-speaker-dsp`) + ALSA UCM2 (`LG/timelm` + `VoiceCall` + `Mic2` ASMR stock) + `v60-audio-ctl` | Altavoces 10V DSP, llamadas (`VoiceCall`), audio DP, Quad DAC Hi-Res 24-bit/192 kHz bit-perfect, mic headset y ASMR `AMIC1+AMIC5` |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
-| Rotación automática & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + Polkit + `v60-autorotate` (por eventos + antirrebote) | Funcional (QuickSetting propio) |
-| Energía, CPU, GPU & Térmica PMIC | `llcc_bwmon` (`2736 MHz` LPDDR5) + `cpu_bwmon` (`1000 MHz` LLCC) + `&gpu` `gfx-mem` (`150–800 MHz` estable con esquinas RPMh + guardia anti-UVLO) + `cpu4/cpu7` máx. `10.43 GB/s` + `v60-power-tune` + `v60-perf` (`powersave`/`balanced`/`performance`/`turbo`) + `v60-thermal-manager.sh` + `skin-thermal` (`50°C/56°C`) | Rendimiento bruto Snapdragon 865/865+ (`1.80/2.42/2.84 GHz` CPU, GPU `587/670/800 MHz`) y PCIe `on` |
+| Rotación automática, Giroscopio & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + `v60-autorotate` + `v60-gyro-uinput` (`libssc2` -> `/dev/uinput` para Steam Input/emuladores bajo demanda) | Funcional (QuickSetting + giroscopio real en juegos) |
+| Energía, CPU, GPU & Térmica PMIC | `governor_msm_adreno_tz.c` (`msm-adreno-tz`, 8 OPPs + `a650_zap.*`/`sqe`/`gmu` en `initramfs`) + `llcc_bwmon` + `cpu_bwmon` + `SCHED_CLUSTER`/`UCLAMP`/`MGLRU`/`TEO`/`TCP_BBR` + `QCOM_SPMI_ADC_TM5=y` built-in + `v60-power-profile` (auto AC/Qi `performance` vs batería `msm-adreno-tz`) + `v60-thermal-manager.sh` | Escalado dinámico Adreno 650 (`150–800 MHz`) y perfil automático AC/batería |
+
+| Módem 5G SDX55M & Periféricos Gaming | `rmtfs_mem` en DTS + `v60-sdx55-rfsd` + `v60-sdx55-efssave` + drivers built-in (`=y`) PS4/PS5/Nintendo/Xbox con Force Feedback + `exFAT`/`NTFS3` | EFS persistente + mandos y almacenamiento plug-and-play |
 
 ---
 
