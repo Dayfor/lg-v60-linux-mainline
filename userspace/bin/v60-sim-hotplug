@@ -29,12 +29,27 @@ def find_uim_node():
     return None
 
 
+def lock_sdx55_pcie_pm():
+    for path in (
+        "/sys/bus/pci/devices/0002:00:00.0/power/control",
+        "/sys/bus/pci/devices/0002:01:00.0/power/control",
+    ):
+        try:
+            with open(path, "r+", encoding="utf-8") as f:
+                if f.read().strip() != "on":
+                    f.seek(0)
+                    f.write("on\n")
+        except OSError:
+            pass
+
+
 def ensure_dms_online(node):
     r = run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-get-operating-mode"], timeout=5.0)
     if not r or r.returncode != 0:
         return
     txt = r.stdout.lower()
-    if "mode: 'offline'" in txt and "hw restricted: 'no'" in txt:
+    stuck_modes = ("mode: 'offline'", "mode: 'shutting-down'", "mode: 'low-power'")
+    if "hw restricted: 'no'" in txt and any(m in txt for m in stuck_modes):
         r2 = run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-set-operating-mode=online"], timeout=6.0)
         if not r2 or r2.returncode != 0:
             run_cmd(["qmicli", "--silent", "-d", f"qrtr://{node}", "--dms-set-operating-mode=low-power"], timeout=6.0)
@@ -106,6 +121,8 @@ def main():
         else:
             node = find_uim_node()
             if node:
+                lock_sdx55_pcie_pm()
+                ensure_dms_online(node)
                 present, sig, needs_prov = query_uim_state(node)
                 transition_insert = (last_present is False and present)
                 sig_changed = (present and last_sig is not None and sig != last_sig)

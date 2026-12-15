@@ -34,6 +34,17 @@ cp "$REPO_DIR/kernel/drivers/power/supply/idtp9222_charger.c" "$KERNEL_DIR/drive
 cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.c" "$KERNEL_DIR/sound/soc/codecs/"
 cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.h" "$KERNEL_DIR/sound/soc/codecs/"
 
+cp "$REPO_DIR/kernel/drivers/devfreq/governor_tz_lite.c" "$KERNEL_DIR/drivers/devfreq/"
+if ! grep -q "DEVFREQ_GOV_TZ_LITE" "$KERNEL_DIR/drivers/devfreq/Kconfig"; then
+    sed -i '/endif # PM_DEVFREQ/i config DEVFREQ_GOV_TZ_LITE\n\ttristate "Lightweight Adreno TZ-Lite GPU governor"\n\tdefault y\n' "$KERNEL_DIR/drivers/devfreq/Kconfig"
+fi
+if ! grep -q "governor_tz_lite.o" "$KERNEL_DIR/drivers/devfreq/Makefile"; then
+    echo 'obj-$(CONFIG_DEVFREQ_GOV_TZ_LITE) += governor_tz_lite.o' >> "$KERNEL_DIR/drivers/devfreq/Makefile"
+fi
+if [ -f "$KERNEL_DIR/drivers/gpu/drm/msm/msm_gpu_devfreq.c" ]; then
+    sed -i 's/"simple_ondemand"/"tz-lite"/g' "$KERNEL_DIR/drivers/gpu/drm/msm/msm_gpu_devfreq.c"
+fi
+
 echo "Listo. Ahora puedes compilar con:"
 echo "  make -C \"$KERNEL_DIR\" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig"
 echo "  make -C \"$KERNEL_DIR\" -j\$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs"

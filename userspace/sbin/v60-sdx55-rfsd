@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""Clean-room TFTP-over-QRTR RFS server for LG V60 SDX55M (service 4096, instance 3)."""
+
+import ctypes
+import errno
+import os
+import select
+import signal
+import socket
+import struct
+import sys
+import threading
+import time
+
+AF_QIPCRTR = 42
+QRTR_PORT_CTRL = 0xFFFFFFFE
+QRTR_TYPE_NEW_SERVER = 4
+TFTP_SERVICE = 4096
+DEFAULT_INSTANCE = 3
+
+OP_RRQ = 1
+OP_WRQ = 2
+OP_DATA = 3
+OP_ACK = 4
+OP_ERROR = 5
+OP_OACK = 6
+
+ERR_NOT_FOUND = 1
+ERR_ACCESS = 2
+ERR_ILLEGAL = 4
+
+RW_ROOT = "/var/lib/tqftpserv"
+RO_PREFIXES = (
+    "/readonly/firmware/image/",
+    "/readonly/vendor/firmware_mnt/image/",
+    "/readonly/vendor/firmware/",
+    "/readonly/firmware/",
+)
+RO_BASES = (
+    "/lib/firmware",
+    "/firmware/image",
+    "/firmware",
+)
+
+MAX_RETRIES = 5
+
+
+def _load_libc():
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    libc.bind.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    libc.bind.restype = ctypes.c_int
+    libc.getsockname.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    libc.getsockname.restype = ctypes.c_int
+    libc.sendto.argtypes = [
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+    ]
+    libc.sendto.restype = ctypes.c_ssize_t
+    libc.recvfrom.argtypes = [
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+    libc.recvfrom.restype = ctypes.c_ssize_t
+    return libc
+
+
+LIBC = _load_libc()
+
+
+class SockAddrQrtr(ctypes.Structure):
+    _fields_ = [
+        ("sq_family", ctypes.c_uint16),
+        ("_pad", ctypes.c_uint16),
+        ("sq_node", ctypes.c_uint32),
+        ("sq_port", ctypes.c_uint32),
+    ]
+
+
+class QrtrSocket:
+    """Thin AF_QIPCRTR datagram wrapper using libc sockaddr_qrtr directly."""
+
+    def __init__(self, bind_port=0):
+        self.sock = socket.socket(AF_QIPCRTR, socket.SOCK_DGRAM)
+        self.fd = self.sock.fileno()
+        sa = SockAddrQrtr()
+        slen = ctypes.c_uint32(ctypes.sizeof(sa))
+        if LIBC.getsockname(self.fd, ctypes.byref(sa), ctypes.byref(slen)) != 0:
+            err = ctypes.get_errno()
+            self.sock.close()
+            raise OSError(err, os.strerror(err))
+        sa.sq_family = AF_QIPCRTR
+        sa.sq_port = bind_port
+        if LIBC.bind(self.fd, ctypes.byref(sa), ctypes.sizeof(sa)) != 0:
+            err = ctypes.get_errno()
+            self.sock.close()
+            raise OSError(err, os.strerror(err))
+        slen.value = ctypes.sizeof(sa)
+        if LIBC.getsockname(self.fd, ctypes.byref(sa), ctypes.byref(slen)) != 0:
+            err = ctypes.get_errno()
+            self.sock.close()
+            raise OSError(err, os.strerror(err))
+        self.node = sa.sq_node
+        self.port = sa.sq_port
+
+    def sendto(self, data, node, port):
+        dst = SockAddrQrtr(AF_QIPCRTR, 0, node, port)
+        buf = ctypes.create_string_buffer(data, len(data))
+        for attempt in range(50):
+            sent = LIBC.sendto(self.fd, buf, len(data), 0, ctypes.byref(dst), ctypes.sizeof(dst))
+            if sent >= 0:
+                return sent
+            err = ctypes.get_errno()
+            if err in (errno.EAGAIN, errno.ENOBUFS) and attempt < 49:
+                time.sleep(0.01)
+                continue
+            raise OSError(err, os.strerror(err))
+
+    def recvfrom(self, bufsize=65536, timeout=None):
+        if timeout is not None:
+            rlist, _, _ = select.select([self.fd], [], [], timeout)
+            if not rlist:
+                raise TimeoutError("QRTR recvfrom timed out")
+        buf = ctypes.create_string_buffer(bufsize)
+        src = SockAddrQrtr()
+        slen = ctypes.c_uint32(ctypes.sizeof(src))
+        n = LIBC.recvfrom(self.fd, buf, bufsize, 0, ctypes.byref(src), ctypes.byref(slen))
+        if n < 0:
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err))
+        return buf.raw[:n], (src.sq_node, src.sq_port)
+
+    def close(self):
+        self.sock.close()
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def safe_subpath(root, rel):
+    rel_clean = rel.lstrip("/")
+    root_real = os.path.realpath(root)
+    candidate = os.path.realpath(os.path.join(root_real, rel_clean))
+    if candidate != root_real and not candidate.startswith(root_real + os.sep):
+        return None
+    return candidate
+
+
+def resolve_path(req_name, writable=False):
+    if req_name.startswith("/readwrite/"):
+        rel = req_name[len("/readwrite/"):]
+        p = safe_subpath(RW_ROOT, rel)
+        if not p:
+            return None
+        if writable or os.path.isfile(p):
+            return p
+        return None
+    if writable:
+        return None
+    for prefix in RO_PREFIXES:
+        if req_name.startswith(prefix):
+            rel = req_name[len(prefix):]
+            candidates = [rel]
+            if rel.startswith("image/"):
+                candidates.append(rel[len("image/"):])
+            for c in candidates:
+                for base in RO_BASES:
+                    p = safe_subpath(base, c)
+                    if p and os.path.isfile(p):
+                        return p
+            return None
+    return None
+
+
+def parse_request(pkt):
+    if len(pkt) < 4:
+        return None
+    op = struct.unpack_from(">H", pkt, 0)[0]
+    if op not in (OP_RRQ, OP_WRQ):
+        return None
+    fields = pkt[2:].split(b"\x00")
+    if len(fields) < 2:
+        return None
+    name = fields[0].decode("utf-8", errors="replace")
+    mode = fields[1].decode("ascii", errors="replace").lower()
+    opts = {}
+    rest = fields[2:]
+    for i in range(0, len(rest) - 1, 2):
+        k = rest[i].decode("ascii", errors="replace").lower()
+        v = rest[i + 1].decode("ascii", errors="replace")
+        if k:
+            opts[k] = v
+    return op, name, mode, opts
+
+
+def build_oack(opts):
+    parts = [struct.pack(">H", OP_OACK)]
+    for k, v in opts.items():
+        parts.append(k.encode("ascii") + b"\x00" + str(v).encode("ascii") + b"\x00")
+    return b"".join(parts)
+
+
+def send_error(sock, peer, code, msg):
+    pkt = struct.pack(">HH", OP_ERROR, code) + msg.encode("ascii", errors="replace") + b"\x00"
+    try:
+        sock.sendto(pkt, peer[0], peer[1])
+    except OSError:
+        pass
+
+
+def recv_from_peer(sock, peer, timeout):
+    deadline = time.monotonic() + timeout
+    while True:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+            raise TimeoutError("TFTP peer timeout")
+        data, src = sock.recvfrom(65536, timeout=rem)
+        if src == peer:
+            return data
+
+
+def timeout_seconds(opts):
+    if "timeoutms" in opts:
+        return max(0.25, int(opts["timeoutms"]) / 1000.0)
+    if "timeout" in opts:
+        return max(0.25, float(opts["timeout"]))
+    return 2.0
+
+
+def handle_rrq(peer, name, opts):
+    sock = QrtrSocket()
+    try:
+        path = resolve_path(name, writable=False)
+        if not path:
+            log(f"RRQ {name} from {peer[0]}:{peer[1]} -> ENOENT")
+            send_error(sock, peer, ERR_NOT_FOUND, "File not found")
+            return
+
+        total_size = os.path.getsize(path)
+        blksize = max(8, min(16384, int(opts.get("blksize", 512))))
+        # IPCR MHI TX ring is only 8 descriptors deep; keep wsize <= 4 to avoid -EAGAIN bursts
+        wsize = max(1, min(4, int(opts.get("wsize", 1))))
+        seek_off = max(0, int(opts.get("seek", 0)))
+        rsize = int(opts["rsize"]) if "rsize" in opts else None
+        tmo = timeout_seconds(opts)
+
+        reply_opts = {}
+        for k in ("timeoutms", "timeout", "seek", "rsize"):
+            if k in opts:
+                reply_opts[k] = opts[k]
+        if "blksize" in opts:
+            reply_opts["blksize"] = str(blksize)
+        if "wsize" in opts:
+            reply_opts["wsize"] = str(wsize)
+        if "tsize" in opts:
+            reply_opts["tsize"] = str(total_size)
+
+        log(f"RRQ {name} -> {path} ({total_size} B, opts={opts})")
+
+        if reply_opts:
+            oack_pkt = build_oack(reply_opts)
+            acked = False
+            for _ in range(MAX_RETRIES):
+                sock.sendto(oack_pkt, peer[0], peer[1])
+                try:
+                    pkt = recv_from_peer(sock, peer, tmo)
+                except TimeoutError:
+                    continue
+                if len(pkt) < 2:
+                    continue
+                op = struct.unpack_from(">H", pkt, 0)[0]
+                if op == OP_ACK and len(pkt) >= 4 and struct.unpack_from(">H", pkt, 2)[0] == 0:
+                    acked = True
+                    break
+                if op == OP_ERROR:
+                    # Expected for TFTP_STAT queries that only inspect OACK tsize
+                    return
+            if not acked:
+                log(f"RRQ {name} timed out waiting for OACK ACK")
+                return
+
+        with open(path, "rb") as f:
+            if seek_off:
+                f.seek(seek_off)
+            payload = f.read(rsize if rsize is not None else -1)
+
+        blocks = [payload[i:i + blksize] for i in range(0, len(payload), blksize)]
+        if len(payload) % blksize == 0:
+            blocks.append(b"")
+
+        base_idx = 0
+        total_blocks = len(blocks)
+        while base_idx < total_blocks:
+            win_end = min(base_idx + wsize, total_blocks)
+            sent_ok = False
+            for _ in range(MAX_RETRIES):
+                for idx in range(base_idx, win_end):
+                    blk_num = (idx + 1) & 0xFFFF
+                    sock.sendto(struct.pack(">HH", OP_DATA, blk_num) + blocks[idx], peer[0], peer[1])
+
+                expected_end_blk = win_end & 0xFFFF
+                deadline = time.monotonic() + tmo
+                while time.monotonic() < deadline:
+                    try:
+                        pkt = recv_from_peer(sock, peer, max(0.05, deadline - time.monotonic()))
+                    except TimeoutError:
+                        break
+                    if len(pkt) < 2:
+                        continue
+                    op = struct.unpack_from(">H", pkt, 0)[0]
+                    if op == OP_ERROR:
+                        return
+                    if op == OP_ACK and len(pkt) >= 4:
+                        ack_blk = struct.unpack_from(">H", pkt, 2)[0]
+                        if ack_blk == expected_end_blk:
+                            base_idx = win_end
+                            sent_ok = True
+                            break
+                        base_blk = base_idx & 0xFFFF
+                        delta = (ack_blk - base_blk) & 0xFFFF
+                        if 1 <= delta <= (win_end - base_idx):
+                            base_idx += delta
+                            sent_ok = True
+                            break
+                if sent_ok:
+                    break
+            if not sent_ok:
+                log(f"RRQ {name} timed out at block {base_idx + 1}/{total_blocks}")
+                return
+    except Exception as exc:
+        log(f"RRQ {name} error: {exc}")
+    finally:
+        sock.close()
+
+
+def handle_wrq(peer, name, opts):
+    sock = QrtrSocket()
+    try:
+        path = resolve_path(name, writable=True)
+        if not path:
+            log(f"WRQ {name} from {peer[0]}:{peer[1]} -> EACCES")
+            send_error(sock, peer, ERR_ACCESS, "Access violation")
+            return
+
+        if "unlink" in opts:
+            try:
+                os.unlink(path)
+                log(f"UNLINK {name} -> {path}")
+            except FileNotFoundError:
+                log(f"UNLINK {name} -> absent")
+            sock.sendto(build_oack(opts), peer[0], peer[1])
+            return
+
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        blksize = max(8, min(16384, int(opts.get("blksize", 512))))
+        wsize = max(1, min(4, int(opts.get("wsize", 1))))
+        seek_off = max(0, int(opts.get("seek", 0))) if "seek" in opts else None
+        tmo = timeout_seconds(opts)
+
+        reply_opts = {}
+        for k in ("timeoutms", "timeout", "tsize", "seek"):
+            if k in opts:
+                reply_opts[k] = opts[k]
+        if "blksize" in opts:
+            reply_opts["blksize"] = str(blksize)
+        if "wsize" in opts:
+            reply_opts["wsize"] = str(wsize)
+
+        init_pkt = build_oack(reply_opts) if reply_opts else struct.pack(">HH", OP_ACK, 0)
+        log(f"WRQ {name} -> {path} (opts={opts})")
+
+        buf = bytearray()
+        expected_blk = 1
+        since_ack = 0
+        got_first = False
+        retries = 0
+
+        sock.sendto(init_pkt, peer[0], peer[1])
+        while True:
+            try:
+                pkt = recv_from_peer(sock, peer, tmo)
+                retries = 0
+            except TimeoutError:
+                retries += 1
+                if retries >= MAX_RETRIES:
+                    log(f"WRQ {name} timed out waiting for block {expected_blk}")
+                    return
+                if not got_first:
+                    sock.sendto(init_pkt, peer[0], peer[1])
+                else:
+                    sock.sendto(struct.pack(">HH", OP_ACK, (expected_blk - 1) & 0xFFFF), peer[0], peer[1])
+                    since_ack = 0
+                continue
+
+            if len(pkt) < 2:
+                continue
+            op = struct.unpack_from(">H", pkt, 0)[0]
+            if op == OP_ERROR:
+                return
+            if op != OP_DATA or len(pkt) < 4:
+                continue
+
+            blk = struct.unpack_from(">H", pkt, 2)[0]
+            payload = pkt[4:]
+            got_first = True
+
+            if blk == expected_blk:
+                buf.extend(payload)
+                expected_blk = (expected_blk + 1) & 0xFFFF
+                since_ack += 1
+                if len(payload) < blksize or since_ack >= wsize:
+                    sock.sendto(struct.pack(">HH", OP_ACK, blk), peer[0], peer[1])
+                    since_ack = 0
+                if len(payload) < blksize:
+                    break
+            else:
+                sock.sendto(struct.pack(">HH", OP_ACK, (expected_blk - 1) & 0xFFFF), peer[0], peer[1])
+                since_ack = 0
+
+        if seek_off is not None and os.path.exists(path):
+            with open(path, "r+b") as f:
+                f.seek(seek_off)
+                f.write(buf)
+        else:
+            tmp_path = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
+            with open(tmp_path, "wb") as f:
+                if seek_off:
+                    f.seek(seek_off)
+                f.write(buf)
+            os.replace(tmp_path, path)
+        log(f"WRQ {name} done ({len(buf)} B)")
+    except Exception as exc:
+        log(f"WRQ {name} error: {exc}")
+    finally:
+        sock.close()
+
+
+def main():
+    instance = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_INSTANCE
+    os.makedirs(RW_ROOT, exist_ok=True)
+    os.makedirs(os.path.join(RW_ROOT, "rfs", "mdm", "mpss"), exist_ok=True)
+    os.makedirs(os.path.join(RW_ROOT, "rfs", "shared"), exist_ok=True)
+
+    srv = None
+    for _ in range(30):
+        try:
+            srv = QrtrSocket()
+            pkt = struct.pack("<IIIII", QRTR_TYPE_NEW_SERVER, TFTP_SERVICE, instance, 0, 0)
+            srv.sendto(pkt, srv.node, QRTR_PORT_CTRL)
+            break
+        except OSError as exc:
+            if srv is not None:
+                srv.close()
+                srv = None
+            log(f"waiting for QRTR/ns ({exc})...")
+            time.sleep(1.0)
+
+    if srv is None:
+        log("fatal: failed to publish QRTR TFTP service")
+        return 1
+
+    running = True
+
+    def _stop(_sig, _frame):
+        nonlocal running
+        running = False
+        try:
+            srv.close()
+        except OSError:
+            pass
+
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+
+    log(f"serving QRTR service {TFTP_SERVICE} instance {instance} on {srv.node}:{srv.port}")
+
+    while running:
+        try:
+            pkt, peer = srv.recvfrom(65536, timeout=1.0)
+        except TimeoutError:
+            continue
+        except OSError:
+            if not running:
+                break
+            time.sleep(0.1)
+            continue
+
+        if peer[1] == QRTR_PORT_CTRL:
+            continue
+
+        req = parse_request(pkt)
+        if not req:
+            continue
+
+        op, name, _mode, opts = req
+        target = handle_rrq if op == OP_RRQ else handle_wrq
+        threading.Thread(target=target, args=(peer, name, opts), daemon=True).start()
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
