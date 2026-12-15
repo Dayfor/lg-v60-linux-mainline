@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..f6b917fe9 100644
+index cebbb2da2..9e9958200 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -317,7 +317,7 @@ index cebbb2da2..f6b917fe9 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -484,10 +698,21 @@ hot1_key_n: hot1-key-n-state {
+@@ -484,10 +698,18 @@ hot1_key_n: hot1-key-n-state {
  	};
  };
  
@@ -325,10 +325,7 @@ index cebbb2da2..f6b917fe9 100644
 +	fm_vdd_en_default: fm-vdd-en-default-state {
 +		pins = "gpio6";
 +		function = "normal";
-+		output-enable;
-+		input-disable;
 +		bias-disable;
-+		power-source = <1>;
 +	};
 +};
 +
@@ -340,7 +337,7 @@ index cebbb2da2..f6b917fe9 100644
  		function = LED_FUNCTION_FLASH;
  		color = <LED_COLOR_ID_WHITE>;
  		led-sources = <1>, <2>;
-@@ -537,8 +762,7 @@ &ufs_mem_phy {
+@@ -537,8 +759,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -350,7 +347,7 @@ index cebbb2da2..f6b917fe9 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +910,19 @@ data-pins {
+@@ -686,19 +907,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -373,7 +370,7 @@ index cebbb2da2..f6b917fe9 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1102,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1099,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -482,7 +479,7 @@ index cebbb2da2..f6b917fe9 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1209,63 @@ &gpu_zap_shader {
+@@ -902,53 +1206,63 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -565,7 +562,7 @@ index cebbb2da2..f6b917fe9 100644
  	};
  };
  
-@@ -1029,6 +1346,7 @@ touchscreen@28 {
+@@ -1029,6 +1343,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -573,7 +570,7 @@ index cebbb2da2..f6b917fe9 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1372,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1369,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -669,7 +666,7 @@ index cebbb2da2..f6b917fe9 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1492,26 @@ nfc@28 {
+@@ -1085,6 +1489,26 @@ nfc@28 {
  	};
  };
  
@@ -696,7 +693,7 @@ index cebbb2da2..f6b917fe9 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1523,9 @@ &intc {
+@@ -1096,7 +1520,12 @@ &intc {
  };
  
  &pcie2 {
@@ -704,9 +701,12 @@ index cebbb2da2..f6b917fe9 100644
 +	vddpe-3v3-supply = <&vreg_l11c_3p0>;
 +	aspm-no-l0s;
  	msi-parent = <&intc>;
++	iommu-map = <0x0   &apps_smmu 0x1d00 0x0 0x1>,
++		    <0x100 &apps_smmu 0x1d01 0x0 0x1>;
  	status = "okay";
  
-@@ -1129,6 +1559,14 @@ &camss {
+ 	pcie@0 {
+@@ -1129,6 +1558,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -721,7 +721,7 @@ index cebbb2da2..f6b917fe9 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1574,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1573,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -780,7 +780,7 @@ index cebbb2da2..f6b917fe9 100644
  	};
  };
  
-@@ -1152,6 +1642,7 @@ camera@10 {
+@@ -1152,6 +1641,7 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
@@ -788,7 +788,7 @@ index cebbb2da2..f6b917fe9 100644
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1660,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1659,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -833,7 +833,7 @@ index cebbb2da2..f6b917fe9 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1226,6 +1755,10 @@ top_spkr: tfa9878@34 {
+@@ -1226,6 +1754,10 @@ top_spkr: tfa9878@34 {
  		pinctrl-0 = <&tfa_reset_default>;
  		sound-channel = <0>;
  		sound-name-prefix = "Top Speaker";
@@ -844,7 +844,7 @@ index cebbb2da2..f6b917fe9 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1234,6 +1767,10 @@ bottom_spkr: tfa9878@35 {
+@@ -1234,6 +1766,10 @@ bottom_spkr: tfa9878@35 {
  		reg = <0x35>;
  		sound-channel = <1>;
  		sound-name-prefix = "Bottom Speaker";
@@ -855,7 +855,7 @@ index cebbb2da2..f6b917fe9 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1241,6 +1778,7 @@ es9218_dac: es9218-codec@48 {
+@@ -1241,6 +1777,7 @@ es9218_dac: es9218-codec@48 {
  		compatible = "dac,es9218-codec";
  		reg = <0x48>;
  		dac,use-internal-ldo;
@@ -863,7 +863,7 @@ index cebbb2da2..f6b917fe9 100644
  		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
  		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
  		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
-@@ -1252,6 +1790,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1252,6 +1789,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -889,7 +889,7 @@ index cebbb2da2..f6b917fe9 100644
  };
  
  &rxmacro {
-@@ -1271,6 +1828,8 @@ &vamacro {
+@@ -1271,6 +1827,8 @@ &vamacro {
  	status = "okay";
  };
  
@@ -898,7 +898,7 @@ index cebbb2da2..f6b917fe9 100644
  &swr1 {
  	status = "okay";
  
-@@ -1402,6 +1961,14 @@ cpu {
+@@ -1402,6 +1960,14 @@ cpu {
  		};
  	};
  
@@ -913,7 +913,7 @@ index cebbb2da2..f6b917fe9 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2065,120 @@ platform {
+@@ -1498,3 +2064,120 @@ platform {
  		};
  	};
  };
@@ -1910,7 +1910,7 @@ index 73278ca5a..ab51e5358 100644
  
  	return;
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index a923abd6f..b4e4b7801 100644
+index a923abd6f..5871d4729 100644
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -145,6 +145,8 @@
@@ -2264,7 +2264,7 @@ index a923abd6f..b4e4b7801 100644
  
 -	schedule_delayed_work(&chip->status_change_work,
 -			      msecs_to_jiffies(1500));
-+	mod_delayed_work(system_wq, &chip->status_change_work,
++	mod_delayed_work(system_percpu_wq, &chip->status_change_work,
 +			 msecs_to_jiffies(500));
  
  	return IRQ_HANDLED;
@@ -2283,7 +2283,7 @@ index a923abd6f..b4e4b7801 100644
 +	    strncmp(psy->desc->name, "tcpm-source-psy", 15) == 0) {
 +		strscpy(chip->tcpm_psy_name, psy->desc->name,
 +			sizeof(chip->tcpm_psy_name));
-+		mod_delayed_work(system_wq, &chip->status_change_work,
++		mod_delayed_work(system_percpu_wq, &chip->status_change_work,
 +				 msecs_to_jiffies(250));
 +	}
 +
