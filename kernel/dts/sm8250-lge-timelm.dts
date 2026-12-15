@@ -825,7 +825,7 @@
 		compatible = "usb-c-connector";
 		op-sink-microwatt = <10000000>;
 		power-role = "dual";
-		try-power-role = "sink";
+		try-power-role = "source";
 		data-role = "dual";
 		self-powered;
 
@@ -843,7 +843,7 @@
 		altmodes {
 			displayport {
 				svid = /bits/ 16 <0xff01>;
-				vdo = <0x00001c46>;
+				vdo = <0x00000446>;
 			};
 		};
 
