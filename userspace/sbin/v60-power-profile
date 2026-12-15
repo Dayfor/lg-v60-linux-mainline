@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GPU_GOV="/sys/class/devfreq/3d00000.gpu/governor"
+AC_ONLINE=$(cat /sys/class/power_supply/pm8150b-charger/online 2>/dev/null || echo 0)
+WL_ONLINE=$(cat /sys/class/power_supply/wireless/online 2>/dev/null || echo 0)
+
+if [ "$AC_ONLINE" = "1" ] || [ "$WL_ONLINE" = "1" ]; then
+    echo "performance" > "$GPU_GOV" 2>/dev/null || true
+    logger -t v60-power "AC/Wireless conectado: GPU governor -> performance (587 MHz)"
+else
+    echo "msm-adreno-tz" > "$GPU_GOV" 2>/dev/null || true
+    logger -t v60-power "En bateria: GPU governor -> msm-adreno-tz (8 OPPs dinamicos)"
+fi

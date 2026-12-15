@@ -1,0 +1,1 @@
+SUBSYSTEM=="power_supply", KERNEL=="pm8150b-charger|wireless", ACTION=="change", RUN+="/usr/local/sbin/v60-power-profile"
