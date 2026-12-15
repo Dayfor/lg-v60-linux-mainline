@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..6b1b2de21 100644
+index cebbb2da2..44cf85ad2 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -891,16 +891,25 @@ index cebbb2da2..6b1b2de21 100644
  };
  
  &rxmacro {
-@@ -1271,6 +1829,8 @@ &vamacro {
+@@ -1271,7 +1829,17 @@ &vamacro {
  	status = "okay";
  };
  
 +
 +
++&swr0 {
++	qcom,din-ports = <1>;
++	qcom,dout-ports = <6>;
++	status = "okay";
++};
++
  &swr1 {
++	qcom,din-ports = <6>;
++	qcom,dout-ports = <1>;
  	status = "okay";
  
-@@ -1402,6 +1962,14 @@ cpu {
+ 	wcd_rx: codec@0,4 {
+@@ -1402,6 +1970,14 @@ cpu {
  		};
  	};
  
@@ -915,7 +924,7 @@ index cebbb2da2..6b1b2de21 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2066,120 @@ platform {
+@@ -1498,3 +2074,120 @@ platform {
  		};
  	};
  };
@@ -6846,6 +6855,18 @@ index db484a942..cb6644771 100644
  obj-$(CONFIG_SND_SOC_SIMPLE_MUX)	+= snd-soc-simple-mux.o
 +snd-soc-es9218p-y := es9218p.o
 +obj-$(CONFIG_SND_SOC_ES9218P)	+= snd-soc-es9218p.o
+diff --git a/sound/soc/codecs/lpass-rx-macro.c b/sound/soc/codecs/lpass-rx-macro.c
+index 6233aa9f5..690019681 100644
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -886,7 +886,6 @@ static const struct snd_kcontrol_new rx_mix_tx0_mux =
+ 		SOC_DAPM_ENUM("RX MIX TX0_MUX Mux", rx_mix_tx0_mux_enum);
+ 
+ static const struct reg_default rx_defaults[] = {
+-	/* RX Macro */
+ 	{ CDC_RX_TOP_TOP_CFG0, 0x00 },
+ 	{ CDC_RX_TOP_SWR_CTRL, 0x00 },
+ 	{ CDC_RX_TOP_DEBUG, 0x00 },
 diff --git a/sound/soc/codecs/tfa987x.c b/sound/soc/codecs/tfa987x.c
 index 301191cbf..d5ac4a219 100644
 --- a/sound/soc/codecs/tfa987x.c
