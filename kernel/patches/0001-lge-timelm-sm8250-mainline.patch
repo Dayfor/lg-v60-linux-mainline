@@ -1,34 +1,5 @@
-diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
-index ad5cbcd0c..2e22927d8 100644
---- a/arch/arm64/boot/dts/qcom/Makefile
-+++ b/arch/arm64/boot/dts/qcom/Makefile
-@@ -356,6 +356,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-bahamut.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-griffin.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
- dtb-$(CONFIG_ARCH_QCOM) += sm8250-lenovo-q706f.dtb
-+dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-lge-timelm.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-mtp.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-oneplus-instantnoodlep.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-oneplus-kebab.dtb
-diff --git a/arch/arm64/boot/dts/qcom/pm8150b.dtsi b/arch/arm64/boot/dts/qcom/pm8150b.dtsi
-index a1a703520..a5a6e569c 100644
---- a/arch/arm64/boot/dts/qcom/pm8150b.dtsi
-+++ b/arch/arm64/boot/dts/qcom/pm8150b.dtsi
-@@ -52,6 +52,12 @@ pon@800 {
- 			status = "disabled";
- 		};
- 
-+		pm8150b_haptics: haptics@c000 {
-+			compatible = "qcom,pm8150b-haptics";
-+			reg = <0xc000>;
-+			status = "disabled";
-+		};
-+
- 		pm8150b_vbus: usb-vbus-regulator@1100 {
- 			compatible = "qcom,pm8150b-vbus-reg";
- 			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..6b1b2de21 100644
+index cebbb2da2..6585c4329 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -347,6 +318,33 @@ index cebbb2da2..6b1b2de21 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
+@@ -591,7 +812,7 @@ &mdss_dp {
+ 
+ &mdss_dp_out {
+ 	data-lanes = <0 1 2 3>;
+-	link-frequencies = /bits/ 64 <1620000000 2700000000 5400000000 8100000000>;
++	link-frequencies = /bits/ 64 <1620000000 2700000000>;
+ 	remote-endpoint = <&usb_1_qmpphy_dp_in>;
+ };
+ 
+@@ -604,7 +825,7 @@ connector {
+ 		compatible = "usb-c-connector";
+ 		op-sink-microwatt = <10000000>;
+ 		power-role = "dual";
+-		try-power-role = "sink";
++		try-power-role = "source";
+ 		data-role = "dual";
+ 		self-powered;
+ 
+@@ -622,7 +843,7 @@ PDO_FIXED_DATA_SWAP)
+ 		altmodes {
+ 			displayport {
+ 				svid = /bits/ 16 <0xff01>;
+-				vdo = <0x00001c46>;
++				vdo = <0x00000446>;
+ 			};
+ 		};
+ 
 @@ -686,19 +907,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
