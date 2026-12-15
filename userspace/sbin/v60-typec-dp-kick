@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PORT="/sys/class/typec/port0"
+DRV_BIND="/sys/bus/typec/drivers/typec_displayport/bind"
+
+[ -d "$PORT/port0-partner" ] || exit 0
+[ -w "$DRV_BIND" ] || exit 0
+
+DP_ALT=""
+for alt in "$PORT/port0-partner"/port0-partner.*; do
+    [ -f "$alt/svid" ] || continue
+    if [ "$(cat "$alt/svid" 2>/dev/null)" = "ff01" ]; then
+        DP_ALT="$(basename "$alt")"
+        break
+    fi
+done
+
+[ -n "$DP_ALT" ] || exit 0
+[ -e "/sys/bus/typec/drivers/typec_displayport/$DP_ALT" ] && exit 0
+
+# Esperar breve negociación PD nativa antes de intervenir
+sleep 1.2
+[ -d "$PORT/port0-partner" ] || exit 0
+[ -e "/sys/bus/typec/drivers/typec_displayport/$DP_ALT" ] && exit 0
+
+ROLE="$(cat "$PORT/data_role" 2>/dev/null || true)"
+if [[ "$ROLE" == *"[device]"* ]] && [ -w "$PORT/data_role" ]; then
+    echo host > "$PORT/data_role" 2>/dev/null || true
+    sleep 0.6
+fi
+
+if [ -d "$PORT/port0-partner/$DP_ALT" ] && [ ! -e "/sys/bus/typec/drivers/typec_displayport/$DP_ALT" ]; then
+    echo "$DP_ALT" > "$DRV_BIND" 2>/dev/null || true
+fi
