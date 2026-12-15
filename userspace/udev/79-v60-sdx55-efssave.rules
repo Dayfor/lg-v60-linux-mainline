@@ -1,0 +1,2 @@
+# Release SDX55M Sahara memory-debug devcoredump objects after EFS sync events
+SUBSYSTEM=="devcoredump", ACTION=="add", RUN+="/usr/local/sbin/v60-sdx55-efssave %k"

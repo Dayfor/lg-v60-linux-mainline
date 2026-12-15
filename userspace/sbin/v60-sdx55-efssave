@@ -1,0 +1,24 @@
+#!/bin/sh
+# Free SDX55M Sahara EFS memory-debug devcoredumps cleanly on 0002:01:00.0.
+
+set -eu
+
+DEV="${1:-}"
+[ -n "$DEV" ] || exit 0
+
+BASE="/sys/class/devcoredump/$DEV"
+DATA="$BASE/data"
+FAILING="$BASE/failing_device"
+
+[ -e "$DATA" ] || exit 0
+
+TARGET=$(readlink -f "$FAILING" 2>/dev/null || true)
+case "$TARGET" in
+    *0002:01:00.0*)
+        SIZE=$(wc -c < "$DATA" 2>/dev/null || echo 0)
+        logger -t v60-sdx55-efssave "Releasing SDX55M devcoredump $DEV (${SIZE} B)" || true
+        echo 1 > "$DATA" 2>/dev/null || true
+        ;;
+esac
+
+exit 0

@@ -6,6 +6,10 @@ if ! command -v qmicli >/dev/null 2>&1; then
     exit 0
 fi
 
+for pdev in /sys/bus/pci/devices/0002:00:00.0 /sys/bus/pci/devices/0002:01:00.0; do
+    [ -w "$pdev/power/control" ] && echo on > "$pdev/power/control" 2>/dev/null || true
+done
+
 NODE=""
 count=0
 if command -v qrtr-lookup >/dev/null 2>&1; then
@@ -31,6 +35,26 @@ fi
 echo "I: Using qrtr://$NODE"
 QMICLI="timeout 5 qmicli --silent -d qrtr://$NODE"
 
+band_wait=0
+while [ "$band_wait" -lt 25 ]; do
+    BAND_CAPS=$($QMICLI --dms-get-band-capabilities 2>/dev/null || true)
+    if [ -n "$BAND_CAPS" ] && ! echo "$BAND_CAPS" | grep -Fq "Bands: 'none'"; then
+        sleep 2
+        break
+    fi
+    sleep 1
+    band_wait=$((band_wait + 1))
+done
+
+DMS_MODE=$($QMICLI --dms-get-operating-mode 2>/dev/null || true)
+if echo "$DMS_MODE" | grep -Fq "HW restricted: 'no'"; then
+    if echo "$DMS_MODE" | grep -Eq "Mode: '(shutting-down|low-power|offline)'"; then
+        echo "I: Switching DMS operating mode to online on qrtr://$NODE"
+        $QMICLI --dms-set-operating-mode=online >/dev/null 2>&1 || true
+        sleep 2
+    fi
+fi
+
 QMI_CARDS=$($QMICLI --uim-get-card-status 2>/dev/null || true)
 if ! echo "$QMI_CARDS" | grep -Fq "Card state: 'present'"; then
     echo "I: No SIM card present on qrtr://$NODE"
@@ -48,6 +72,7 @@ FIRST_PRESENT_AID=$(echo "$QMI_CARDS" | grep "usim (2)" -m1 -A3 | tail -n1 | awk
 if [ -n "$FIRST_PRESENT_SLOT" ] && [ -n "$FIRST_PRESENT_AID" ]; then
     echo "I: Selecting $FIRST_PRESENT_AID on slot $FIRST_PRESENT_SLOT"
     $QMICLI --uim-change-provisioning-session="slot=$FIRST_PRESENT_SLOT,activate=yes,session-type=primary-gw-provisioning,aid=$FIRST_PRESENT_AID" >/dev/null 2>&1 || true
+    sleep 2
 fi
 
 exit 0

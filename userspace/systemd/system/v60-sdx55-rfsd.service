@@ -1,0 +1,13 @@
+[Unit]
+Description=LG V60 SDX55M QRTR TFTP RFS Server (instance 3)
+Wants=qrtr-ns.service v60-modem-rfs-sync.service
+After=qrtr-ns.service v60-modem-rfs-sync.service
+Before=ModemManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/sbin/v60-sdx55-rfsd
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
