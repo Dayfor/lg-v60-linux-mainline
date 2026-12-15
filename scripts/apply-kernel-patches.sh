@@ -35,6 +35,13 @@ cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.c" "$KERNEL_DIR/sound/soc/
 cp "$REPO_DIR/kernel/drivers/sound/soc/codecs/es9218p.h" "$KERNEL_DIR/sound/soc/codecs/"
 
 cp "$REPO_DIR/kernel/drivers/devfreq/governor_tz_lite.c" "$KERNEL_DIR/drivers/devfreq/"
+cp "$REPO_DIR/kernel/drivers/devfreq/governor_msm_adreno_tz.c" "$KERNEL_DIR/drivers/devfreq/"
+if ! grep -q "DEVFREQ_GOV_MSM_ADRENO_TZ" "$KERNEL_DIR/drivers/devfreq/Kconfig"; then
+    sed -i '/endif # PM_DEVFREQ/i config DEVFREQ_GOV_MSM_ADRENO_TZ\n\ttristate "MSM Adreno TZ GPU governor"\n\tdefault y\n' "$KERNEL_DIR/drivers/devfreq/Kconfig"
+fi
+if ! grep -q "governor_msm_adreno_tz.o" "$KERNEL_DIR/drivers/devfreq/Makefile"; then
+    echo 'obj-$(CONFIG_DEVFREQ_GOV_MSM_ADRENO_TZ) += governor_msm_adreno_tz.o' >> "$KERNEL_DIR/drivers/devfreq/Makefile"
+fi
 if ! grep -q "DEVFREQ_GOV_TZ_LITE" "$KERNEL_DIR/drivers/devfreq/Kconfig"; then
     sed -i '/endif # PM_DEVFREQ/i config DEVFREQ_GOV_TZ_LITE\n\ttristate "Lightweight Adreno TZ-Lite GPU governor"\n\tdefault y\n' "$KERNEL_DIR/drivers/devfreq/Kconfig"
 fi

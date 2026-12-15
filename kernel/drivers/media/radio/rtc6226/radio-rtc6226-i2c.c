@@ -554,9 +554,14 @@ int rtc6226_fops_open(struct file *file)
 	int retval;
 
 	FMDBG("%s enter user num = %d\n", __func__, atomic_read(&radio->users));
+	retval = v4l2_fh_open(file);
+	if (retval)
+		return retval;
+
 	if (atomic_inc_return(&radio->users) != 1) {
 		FMDERR("Device already in use. Try again later\n");
 		atomic_dec(&radio->users);
+		v4l2_fh_release(file);
 		return -EBUSY;
 	}
 
@@ -592,6 +597,7 @@ open_err_req_irq:
 	rtc6226_fm_power_cfg(radio, TURNING_OFF);
 open_err_setup:
 	atomic_dec(&radio->users);
+	v4l2_fh_release(file);
 	return retval;
 }
 
@@ -613,6 +619,7 @@ int rtc6226_fops_release(struct file *file)
 	retval = rtc6226_fm_power_cfg(radio, TURNING_OFF);
 	if (retval < 0)
 		FMDERR("%s: failed to apply voltage\n", __func__);
+	v4l2_fh_release(file);
 	return retval;
 }
 
@@ -874,6 +881,7 @@ static int rtc6226_i2c_probe(struct i2c_client *client)
 	}
 
 	/* register video device */
+	radio->videodev.device_caps = V4L2_CAP_HW_FREQ_SEEK | V4L2_CAP_READWRITE | V4L2_CAP_TUNER | V4L2_CAP_RADIO | V4L2_CAP_RDS_CAPTURE;
 	retval = video_register_device(&radio->videodev, VFL_TYPE_RADIO,
 		radio_nr);
 	if (retval) {
