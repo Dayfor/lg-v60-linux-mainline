@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..314faa113 100644
+index cebbb2da2..6b1b2de21 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -891,19 +891,16 @@ index cebbb2da2..314faa113 100644
  };
  
  &rxmacro {
-@@ -1271,7 +1829,11 @@ &vamacro {
+@@ -1271,6 +1829,8 @@ &vamacro {
  	status = "okay";
  };
  
 +
 +
  &swr1 {
-+	qcom,din-ports = <6>;
-+	qcom,dout-ports = <1>;
  	status = "okay";
  
- 	wcd_rx: codec@0,4 {
-@@ -1402,6 +1964,14 @@ cpu {
+@@ -1402,6 +1962,14 @@ cpu {
  		};
  	};
  
@@ -918,7 +915,7 @@ index cebbb2da2..314faa113 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2068,120 @@ platform {
+@@ -1498,3 +2066,120 @@ platform {
  		};
  	};
  };
