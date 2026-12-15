@@ -26,3 +26,4 @@ Image
 Image.gz
 vmlinux*
 System.map
+release-out/
