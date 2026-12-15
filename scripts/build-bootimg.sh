@@ -13,7 +13,7 @@ OUTPUT_IMG="${4:-boot-v60-mainline.img}"
 
 MKBOOTIMG="${MKBOOTIMG:-mkbootimg}"
 AVBTOOL="${AVBTOOL:-avbtool}"
-CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default}"
+CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default mitigations=off transparent_hugepage=madvise cpuidle.governor=teo msm.disable_acd=1}"
 
 for f in "$KERNEL_IMG" "$DTB_IMG" "$INITRAMFS_IMG"; do
     if [ ! -f "$f" ]; then
@@ -31,7 +31,7 @@ rm -f "$OUTPUT_IMG"
     --dtb "$DTB_IMG" \
     --pagesize 0x00001000 \
     --base 0x00000000 \
-    --kernel_offset 0x00008000 \
+    --kernel_offset 0x00200000 \
     --ramdisk_offset 0x01000000 \
     --second_offset 0x00000000 \
     --tags_offset 0x00000100 \

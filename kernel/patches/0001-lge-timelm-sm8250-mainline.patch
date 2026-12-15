@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..cda0d1f48 100644
+index cebbb2da2..f6b917fe9 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -42,7 +42,21 @@ index cebbb2da2..cda0d1f48 100644
  #include <dt-bindings/interrupt-controller/irq.h>
  #include <dt-bindings/leds/common.h>
  #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
-@@ -130,12 +130,21 @@ vreg_s4a_1p8: vreg-s4a-1p8 {
+@@ -76,6 +76,13 @@ dfps_data_mem: memory@9e300000 {
+ 			no-map;
+ 		};
+ 
++		rmtfs_mem: memory@9e400000 {
++			compatible = "qcom,rmtfs-mem";
++			reg = <0x0 0x9e400000 0x0 0x200000>;
++			no-map;
++			qcom,client-id = <1>;
++		};
++
+ 		ramoops: ramoops@b0000000 {
+ 			compatible = "ramoops";
+ 			reg = <0x0 0xb0000000 0x0 0x280000>;
+@@ -130,12 +137,21 @@ vreg_s4a_1p8: vreg-s4a-1p8 {
  		regulator-always-on;
  	};
  
@@ -64,7 +78,7 @@ index cebbb2da2..cda0d1f48 100644
  		regulator-always-on;
  	};
  
-@@ -160,6 +169,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
+@@ -160,6 +176,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
  		pinctrl-0 = <&cam_rear_w_io_default>;
  	};
  
@@ -111,7 +125,7 @@ index cebbb2da2..cda0d1f48 100644
  	gpio-keys {
  		compatible = "gpio-keys";
  		pinctrl-0 = <&vol_up_n &hot1_key_n>;
-@@ -182,12 +231,71 @@ key-assistant {
+@@ -182,12 +238,71 @@ key-assistant {
  		};
  	};
  
@@ -183,7 +197,7 @@ index cebbb2da2..cda0d1f48 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +399,97 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +406,97 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -281,7 +295,7 @@ index cebbb2da2..cda0d1f48 100644
  };
  
  &apps_rsc {
-@@ -412,6 +611,7 @@ regulators-1 {
+@@ -412,6 +618,7 @@ regulators-1 {
  		vdd-s7-supply = <&vph_pwr>;
  		vdd-s8-supply = <&vph_pwr>;
  		vdd-l4-l5-l6-supply = <&vreg_bob>;
@@ -289,7 +303,7 @@ index cebbb2da2..cda0d1f48 100644
  		vdd-l7-l11-supply = <&vreg_bob>;
  		vdd-l9-l10-supply = <&vreg_bob>;
  		vdd-bob-supply = <&vph_pwr>;
-@@ -432,6 +632,13 @@ vreg_bob: bob {
+@@ -432,6 +639,13 @@ vreg_bob: bob {
  			regulator-always-on;
  		};
  
@@ -303,7 +317,7 @@ index cebbb2da2..cda0d1f48 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -484,10 +691,21 @@ hot1_key_n: hot1-key-n-state {
+@@ -484,10 +698,21 @@ hot1_key_n: hot1-key-n-state {
  	};
  };
  
@@ -326,7 +340,7 @@ index cebbb2da2..cda0d1f48 100644
  		function = LED_FUNCTION_FLASH;
  		color = <LED_COLOR_ID_WHITE>;
  		led-sources = <1>, <2>;
-@@ -537,8 +755,7 @@ &ufs_mem_phy {
+@@ -537,8 +762,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -336,7 +350,7 @@ index cebbb2da2..cda0d1f48 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -686,19 +903,19 @@ data-pins {
+@@ -686,19 +910,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -359,7 +373,7 @@ index cebbb2da2..cda0d1f48 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1095,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1102,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -468,7 +482,7 @@ index cebbb2da2..cda0d1f48 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1202,63 @@ &gpu_zap_shader {
+@@ -902,53 +1209,63 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -551,7 +565,7 @@ index cebbb2da2..cda0d1f48 100644
  	};
  };
  
-@@ -1029,6 +1339,7 @@ touchscreen@28 {
+@@ -1029,6 +1346,7 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -559,7 +573,7 @@ index cebbb2da2..cda0d1f48 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1365,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1372,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -655,7 +669,7 @@ index cebbb2da2..cda0d1f48 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1485,26 @@ nfc@28 {
+@@ -1085,6 +1492,26 @@ nfc@28 {
  	};
  };
  
@@ -682,7 +696,7 @@ index cebbb2da2..cda0d1f48 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,6 +1516,9 @@ &intc {
+@@ -1096,6 +1523,9 @@ &intc {
  };
  
  &pcie2 {
@@ -692,7 +706,7 @@ index cebbb2da2..cda0d1f48 100644
  	msi-parent = <&intc>;
  	status = "okay";
  
-@@ -1129,6 +1552,14 @@ &camss {
+@@ -1129,6 +1559,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -707,7 +721,7 @@ index cebbb2da2..cda0d1f48 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1567,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1574,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -766,7 +780,7 @@ index cebbb2da2..cda0d1f48 100644
  	};
  };
  
-@@ -1152,6 +1635,7 @@ camera@10 {
+@@ -1152,6 +1642,7 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
@@ -774,7 +788,7 @@ index cebbb2da2..cda0d1f48 100644
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1653,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1660,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -819,7 +833,7 @@ index cebbb2da2..cda0d1f48 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1226,6 +1748,10 @@ top_spkr: tfa9878@34 {
+@@ -1226,6 +1755,10 @@ top_spkr: tfa9878@34 {
  		pinctrl-0 = <&tfa_reset_default>;
  		sound-channel = <0>;
  		sound-name-prefix = "Top Speaker";
@@ -830,7 +844,7 @@ index cebbb2da2..cda0d1f48 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1234,6 +1760,10 @@ bottom_spkr: tfa9878@35 {
+@@ -1234,6 +1767,10 @@ bottom_spkr: tfa9878@35 {
  		reg = <0x35>;
  		sound-channel = <1>;
  		sound-name-prefix = "Bottom Speaker";
@@ -841,7 +855,7 @@ index cebbb2da2..cda0d1f48 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1241,6 +1771,7 @@ es9218_dac: es9218-codec@48 {
+@@ -1241,6 +1778,7 @@ es9218_dac: es9218-codec@48 {
  		compatible = "dac,es9218-codec";
  		reg = <0x48>;
  		dac,use-internal-ldo;
@@ -849,7 +863,7 @@ index cebbb2da2..cda0d1f48 100644
  		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
  		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
  		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
-@@ -1252,6 +1783,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1252,6 +1790,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -875,7 +889,16 @@ index cebbb2da2..cda0d1f48 100644
  };
  
  &rxmacro {
-@@ -1402,6 +1952,14 @@ cpu {
+@@ -1271,6 +1828,8 @@ &vamacro {
+ 	status = "okay";
+ };
+ 
++
++
+ &swr1 {
+ 	status = "okay";
+ 
+@@ -1402,6 +1961,14 @@ cpu {
  		};
  	};
  
@@ -890,7 +913,7 @@ index cebbb2da2..cda0d1f48 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2056,112 @@ platform {
+@@ -1498,3 +2065,120 @@ platform {
  		};
  	};
  };
@@ -921,6 +944,7 @@ index cebbb2da2..cda0d1f48 100644
 +
 +&soc {
 +	llcc_bwmon: pmu@9091000 {
++		status = "okay";
 +		compatible = "qcom,sc7280-llcc-bwmon";
 +		reg = <0 0x09091000 0 0x1000>;
 +		interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
@@ -970,6 +994,7 @@ index cebbb2da2..cda0d1f48 100644
 +	};
 +
 +	cpu_bwmon: pmu@90b6400 {
++		status = "okay";
 +		compatible = "qcom,sdm845-bwmon";
 +		reg = <0 0x090b6400 0 0x600>;
 +		interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
@@ -1003,8 +1028,14 @@ index cebbb2da2..cda0d1f48 100644
 +		};
 +	};
 +};
++
++&ufs_mem_hc {
++	ref-clk-gating-wait-us = <255>;
++};
++
++
 diff --git a/drivers/bus/mhi/host/sahara.c b/drivers/bus/mhi/host/sahara.c
-index 106ec0422..834ee88c9 100644
+index 106ec0422..e2d3aead4 100644
 --- a/drivers/bus/mhi/host/sahara.c
 +++ b/drivers/bus/mhi/host/sahara.c
 @@ -216,6 +216,7 @@ static const char * const sdx55_image_table[] = {
@@ -1015,6 +1046,109 @@ index 106ec0422..834ee88c9 100644
  };
  
  static bool is_streaming(struct sahara_context *context)
+@@ -450,7 +451,7 @@ static void sahara_send_batch(struct sahara_context *context)
+ 	context->tx_batch = n;
+ 	atomic_set(&context->tx_queued, 0);
+ 
+-	dev_info(&context->mhi_dev->dev,
++	dev_dbg(&context->mhi_dev->dev,
+ 		 "TEST image%u batch start n=%u offset=%u remaining=%u\n",
+ 		 context->active_image_id, n, context->read_data_offset,
+ 		 context->read_data_length);
+@@ -484,7 +485,7 @@ static void sahara_read_data(struct sahara_context *context)
+ 	image_id = le32_to_cpu(context->rx->read_data.image);
+ 	data_offset = le32_to_cpu(context->rx->read_data.offset);
+ 	data_len = le32_to_cpu(context->rx->read_data.length);
+-	dev_info(&context->mhi_dev->dev, "TEST image%u request offset=%u length=%u\n",
++	dev_dbg(&context->mhi_dev->dev, "TEST image%u request offset=%u length=%u\n",
+ 		 image_id, data_offset, data_len);
+ 
+ 	ret = sahara_find_image(context, image_id);
+@@ -533,13 +534,13 @@ static void sahara_end_of_image(struct sahara_context *context)
+ 
+ 	/* Diagnostic metadata only; do not read an incomplete response. */
+ 	if (context->rx_size >= SAHARA_END_OF_IMAGE_LENGTH)
+-		dev_info(&context->mhi_dev->dev,
++		dev_dbg(&context->mhi_dev->dev,
+ 			 "TEST EOI image=%u status=%u rx_size=%zu packet_len=%u\n",
+ 			 le32_to_cpu(context->rx->end_of_image.image),
+ 			 le32_to_cpu(context->rx->end_of_image.status),
+ 			 context->rx_size, le32_to_cpu(context->rx->length));
+ 	else
+-		dev_info(&context->mhi_dev->dev,
++		dev_dbg(&context->mhi_dev->dev,
+ 			 "TEST EOI truncated rx_size=%zu\n", context->rx_size);
+ 
+ 	dev_dbg(&context->mhi_dev->dev,
+@@ -571,7 +572,7 @@ static void sahara_end_of_image(struct sahara_context *context)
+ 
+ 	ret = mhi_queue_buf(context->mhi_dev, DMA_TO_DEVICE, context->tx[0],
+ 			    SAHARA_DONE_LENGTH, MHI_EOT);
+-	dev_info(&context->mhi_dev->dev, "TEST DONE queued result=%d\n", ret);
++	dev_dbg(&context->mhi_dev->dev, "TEST DONE queued result=%d\n", ret);
+ 	if (ret)
+ 		dev_dbg(&context->mhi_dev->dev, "Unable to send done response %d\n", ret);
+ }
+@@ -740,7 +741,7 @@ static void sahara_processing(struct work_struct *work)
+ 
+ 	ret = mhi_queue_buf(context->mhi_dev, DMA_FROM_DEVICE, context->rx,
+ 			    SAHARA_PACKET_MAX_SIZE, MHI_EOT);
+-	dev_info(&context->mhi_dev->dev, "TEST control RX requeue result=%d\n", ret);
++	dev_dbg(&context->mhi_dev->dev, "TEST control RX requeue result=%d\n", ret);
+ 	if (ret)
+ 		dev_err(&context->mhi_dev->dev, "Unable to requeue rx buf %d\n", ret);
+ }
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index 048adfa86..78749c01b 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -1044,6 +1044,9 @@ static void clk_core_unprepare(struct clk_core *core)
+ 	if (!core)
+ 		return;
+ 
++	if (core->prepare_count == 0 && !strncmp(core->name, "dsi0_phy_pll_out", 16))
++		return;
++
+ 	if (WARN(core->prepare_count == 0,
+ 	    "%s already unprepared\n", core->name))
+ 		return;
+@@ -1185,6 +1188,9 @@ static void clk_core_disable(struct clk_core *core)
+ 	if (!core)
+ 		return;
+ 
++	if (core->enable_count == 0 && !strncmp(core->name, "dsi0_phy_pll_out", 16))
++		return;
++
+ 	if (WARN(core->enable_count == 0, "%s already disabled\n", core->name))
+ 		return;
+ 
+diff --git a/drivers/devfreq/Kconfig b/drivers/devfreq/Kconfig
+index c999c4a1e..81caba0dc 100644
+--- a/drivers/devfreq/Kconfig
++++ b/drivers/devfreq/Kconfig
+@@ -163,4 +163,12 @@ config ARM_SUN8I_A33_MBUS_DEVFREQ
+ 
+ source "drivers/devfreq/event/Kconfig"
+ 
++config DEVFREQ_GOV_TZ_LITE
++	tristate "Lightweight Adreno TZ-Lite GPU governor"
++	default y
++
++config DEVFREQ_GOV_MSM_ADRENO_TZ
++	tristate "Qualcomm Adreno TZ GPU governor"
++	default y
++
+ endif # PM_DEVFREQ
+diff --git a/drivers/devfreq/Makefile b/drivers/devfreq/Makefile
+index 404179d79..99c7321a2 100644
+--- a/drivers/devfreq/Makefile
++++ b/drivers/devfreq/Makefile
+@@ -19,3 +19,5 @@ obj-$(CONFIG_ARM_TEGRA_DEVFREQ)		+= tegra30-devfreq.o
+ 
+ # DEVFREQ Event Drivers
+ obj-$(CONFIG_PM_DEVFREQ_EVENT)		+= event/
++obj-$(CONFIG_DEVFREQ_GOV_TZ_LITE) += governor_tz_lite.o
++obj-$(CONFIG_DEVFREQ_GOV_MSM_ADRENO_TZ) += governor_msm_adreno_tz.o
 diff --git a/drivers/dma/qcom/gpi.c b/drivers/dma/qcom/gpi.c
 index a5055a627..8731ecd17 100644
 --- a/drivers/dma/qcom/gpi.c
@@ -1027,6 +1161,49 @@ index a5055a627..8731ecd17 100644
  	gpi_dev->ee_base = gpi_dev->ee_base - ee_offset;
  
  	gpi_dev->ev_factor = EV_FACTOR;
+diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
+index 6b601a4b8..7005a6cd8 100644
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -2878,6 +2878,38 @@ static void qcom_scm_shutdown(struct platform_device *pdev)
+ 	qcom_scm_set_download_mode(QCOM_DLOAD_NODUMP);
+ }
+ 
++
++#define QCOM_SCM_SVC_DCVS		0x0D
++
++int qcom_scm_dcvs_call(u32 cmd, u32 a0, u32 a1, u32 a2, u64 *ret0, u64 *ret1)
++{
++	struct qcom_scm_desc desc = {
++		.svc = QCOM_SCM_SVC_DCVS,
++		.cmd = cmd,
++		.arginfo = QCOM_SCM_ARGS(3),
++		.args[0] = a0,
++		.args[1] = a1,
++		.args[2] = a2,
++		.owner = ARM_SMCCC_OWNER_SIP,
++	};
++	struct qcom_scm_res res;
++	int ret;
++
++	if (!__scm)
++		return -EPROBE_DEFER;
++
++	ret = qcom_scm_call(__scm->dev, &desc, &res);
++	if (ret)
++		return ret;
++
++	if (ret0)
++		*ret0 = res.result[0];
++	if (ret1)
++		*ret1 = res.result[1];
++	return 0;
++}
++EXPORT_SYMBOL_GPL(qcom_scm_dcvs_call);
++
+ static const struct of_device_id qcom_scm_dt_match[] = {
+ 	{ .compatible = "qcom,scm" },
+ 
 diff --git a/drivers/gpu/drm/msm/dp/dp_panel.c b/drivers/gpu/drm/msm/dp/dp_panel.c
 index 6bb021820..f0ea4e663 100644
 --- a/drivers/gpu/drm/msm/dp/dp_panel.c
@@ -1040,6 +1217,20 @@ index 6bb021820..f0ea4e663 100644
  	u32 bpp, data_rate_khz;
  
  	bpp = min(mode_edid_bpp, max_supported_bpp);
+diff --git a/drivers/gpu/drm/msm/msm_gpu_devfreq.c b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+index 2e1d5c343..5de0a2b77 100644
+--- a/drivers/gpu/drm/msm/msm_gpu_devfreq.c
++++ b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+@@ -177,8 +177,7 @@ void msm_devfreq_init(struct msm_gpu *gpu)
+ 	msm_devfreq_profile.max_state = 0;
+ 
+ 	df->devfreq = devm_devfreq_add_device(&gpu->pdev->dev,
+-			&msm_devfreq_profile, DEVFREQ_GOV_SIMPLE_ONDEMAND,
+-			&priv->gpu_devfreq_config);
++			&msm_devfreq_profile, "msm-adreno-tz", NULL);
+ 
+ 	if (IS_ERR(df->devfreq)) {
+ 		DRM_DEV_ERROR(&gpu->pdev->dev, "Couldn't initialize GPU devfreq\n");
 diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
 index 908d69d7f..015d65078 100644
 --- a/drivers/gpu/drm/panel/Kconfig
@@ -2269,9 +2460,18 @@ index d7f2e6ca9..89f4d3854 100644
  
  static int adc_tm5_disable_channel(struct adc_tm5_channel *channel)
 diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
-index a41b56dbf..e04be0b6f 100644
+index a41b56dbf..ad609ebf5 100644
 --- a/drivers/ufs/core/ufshcd.c
 +++ b/drivers/ufs/core/ufshcd.c
+@@ -3971,7 +3971,7 @@ static int ufshcd_get_ref_clk_gating_wait(struct ufs_hba *hba)
+ 
+ 		if (gating_wait == 0) {
+ 			gating_wait = UFSHCD_REF_CLK_GATING_WAIT_US;
+-			dev_err(hba->dev, "Undefined ref clk gating wait time, use default %uus\n",
++			dev_dbg(hba->dev, "Undefined ref clk gating wait time, use default %uus\n",
+ 					 gating_wait);
+ 		}
+ 
 @@ -5321,8 +5321,17 @@ static int ufshcd_link_startup(struct ufs_hba *hba)
  	ufshcd_readl(hba, REG_UIC_ERROR_CODE_PHY_ADAPTER_LAYER);
  	ret = ufshcd_make_hba_operational(hba);
@@ -2366,6 +2566,26 @@ index 89eec20a2..18882aaeb 100644
  		altmode = typec_partner_register_altmode(port->partner,
  						&modep->altmode_desc[i]);
  		if (IS_ERR(altmode)) {
+diff --git a/include/linux/firmware/qcom/qcom_scm.h b/include/linux/firmware/qcom/qcom_scm.h
+index 5747bd191..ac18c18e4 100644
+--- a/include/linux/firmware/qcom/qcom_scm.h
++++ b/include/linux/firmware/qcom/qcom_scm.h
+@@ -187,6 +187,8 @@ static inline int qcom_scm_qseecom_app_send(u32 app_id,
+ 	return -EINVAL;
+ }
+ 
++int qcom_scm_dcvs_call(u32 cmd, u32 a0, u32 a1, u32 a2, u64 *ret0, u64 *ret1);
++
+ #endif /* CONFIG_QCOM_QSEECOM */
+ 
+ int qcom_scm_qtee_invoke_smc(phys_addr_t inbuf, size_t inbuf_size,
+@@ -195,4 +197,6 @@ int qcom_scm_qtee_invoke_smc(phys_addr_t inbuf, size_t inbuf_size,
+ int qcom_scm_qtee_callback_response(phys_addr_t buf, size_t buf_size,
+ 				    u64 *result, u64 *response_type);
+ 
++int qcom_scm_dcvs_call(u32 cmd, u32 a0, u32 a1, u32 a2, u64 *ret0, u64 *ret1);
++
+ #endif
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
 index c19a0d572..89d255741 100644
 --- a/sound/soc/codecs/Kconfig

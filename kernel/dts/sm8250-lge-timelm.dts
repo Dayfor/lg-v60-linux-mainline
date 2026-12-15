@@ -76,6 +76,13 @@
 			no-map;
 		};
 
+		rmtfs_mem: memory@9e400000 {
+			compatible = "qcom,rmtfs-mem";
+			reg = <0x0 0x9e400000 0x0 0x200000>;
+			no-map;
+			qcom,client-id = <1>;
+		};
+
 		ramoops: ramoops@b0000000 {
 			compatible = "ramoops";
 			reg = <0x0 0xb0000000 0x0 0x280000>;
@@ -1821,6 +1828,8 @@
 	status = "okay";
 };
 
+
+
 &swr1 {
 	status = "okay";
 
@@ -2083,6 +2092,7 @@
 
 &soc {
 	llcc_bwmon: pmu@9091000 {
+		status = "okay";
 		compatible = "qcom,sc7280-llcc-bwmon";
 		reg = <0 0x09091000 0 0x1000>;
 		interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
@@ -2132,6 +2142,7 @@
 	};
 
 	cpu_bwmon: pmu@90b6400 {
+		status = "okay";
 		compatible = "qcom,sdm845-bwmon";
 		reg = <0 0x090b6400 0 0x600>;
 		interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
@@ -2165,3 +2176,9 @@
 		};
 	};
 };
+
+&ufs_mem_hc {
+	ref-clk-gating-wait-us = <255>;
+};
+
+
