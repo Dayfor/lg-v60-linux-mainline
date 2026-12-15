@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+import fcntl
+import math
+import os
+import signal
+import struct
+import sys
+import gi
+
+gi.require_version("SSC", "2")
+from gi.repository import SSC, GLib
+
+# Linux uinput / input ioctls & constants
+UI_SET_EVBIT   = 0x40045564
+UI_SET_ABSBIT  = 0x40045567
+UI_SET_PROPBIT = 0x4004556e
+UI_DEV_SETUP   = 0x405c5503
+UI_ABS_SETUP   = 0x401c5504
+UI_DEV_CREATE  = 0x5501
+UI_DEV_DESTROY = 0x5502
+
+EV_SYN = 0x00
+EV_ABS = 0x03
+SYN_REPORT = 0x00
+
+ABS_X  = 0x00
+ABS_Y  = 0x01
+ABS_Z  = 0x02
+ABS_RX = 0x03
+ABS_RY = 0x04
+ABS_RZ = 0x05
+
+INPUT_PROP_ACCELEROMETER = 0x06
+BUS_VIRTUAL = 0x06
+
+G_TO_MG = 1000.0 / 9.80665
+RAD_TO_MDEG = (180.0 / math.pi) * 1000.0
+
+def emit(fd, ev_type, code, value):
+    # struct input_event on 64-bit: timeval (16 bytes), type (u16), code (u16), value (s32)
+    os.write(fd, struct.pack("llHHi", 0, 0, ev_type, code, int(value)))
+
+def setup_abs(fd, code, minimum, maximum, resolution):
+    fcntl.ioctl(fd, UI_SET_ABSBIT, code)
+    # struct uinput_abs_setup: code (u16), pad (u16), struct input_absinfo (6 x s32)
+    abs_setup = struct.pack("HHiiiiii", code, 0, 0, minimum, maximum, 0, 0, resolution)
+    fcntl.ioctl(fd, UI_ABS_SETUP, abs_setup)
+
+def main():
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_SYN)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_ABS)
+    fcntl.ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_ACCELEROMETER)
+
+    for axis in (ABS_X, ABS_Y, ABS_Z):
+        setup_abs(fd, axis, -16000, 16000, 1000)
+    for axis in (ABS_RX, ABS_RY, ABS_RZ):
+        setup_abs(fd, axis, -2000000, 2000000, 1000)
+
+    # struct uinput_setup: struct input_id (4 x u16), name (80s), ff_effects_max (u32)
+    name = b"LG V60 Motion Sensor"
+    dev_setup = struct.pack("HHHH80sI", BUS_VIRTUAL, 0x1004, 0x0060, 0x0001, name, 0)
+    fcntl.ioctl(fd, UI_DEV_SETUP, dev_setup)
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+
+    loop = GLib.MainLoop()
+    accel = SSC.SensorAccelerometer.new_sync(None)
+    gyro = SSC.SensorGyroscope.new_sync(None)
+
+    def on_accel(_sensor, x, y, z):
+        emit(fd, EV_ABS, ABS_X, x * G_TO_MG)
+        emit(fd, EV_ABS, ABS_Y, y * G_TO_MG)
+        emit(fd, EV_ABS, ABS_Z, z * G_TO_MG)
+        emit(fd, EV_SYN, SYN_REPORT, 0)
+
+    def on_gyro(_sensor, x, y, z):
+        emit(fd, EV_ABS, ABS_RX, x * RAD_TO_MDEG)
+        emit(fd, EV_ABS, ABS_RY, y * RAD_TO_MDEG)
+        emit(fd, EV_ABS, ABS_RZ, z * RAD_TO_MDEG)
+        emit(fd, EV_SYN, SYN_REPORT, 0)
+
+    def shutdown(*_args):
+        loop.quit()
+
+    signal.signal(signal.SIGINT, shutdown)
+    signal.signal(signal.SIGTERM, shutdown)
+
+    accel.connect("measurement", on_accel)
+    gyro.connect("measurement", on_gyro)
+    accel.open_sync(None)
+    gyro.open_sync(None)
+
+    try:
+        loop.run()
+    finally:
+        try:
+            gyro.close_sync(None)
+            accel.close_sync(None)
+        except Exception:
+            pass
+        fcntl.ioctl(fd, UI_DEV_DESTROY)
+        os.close(fd)
+
+if __name__ == "__main__":
+    main()

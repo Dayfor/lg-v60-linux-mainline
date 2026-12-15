@@ -1,0 +1,9 @@
+[Unit]
+Description=LG V60 SLPI Gyroscope & Accelerometer uinput bridge for Steam Input / Emulators
+After=tqftpserv.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/v60-gyro-uinput
+Restart=on-failure
+RestartSec=2

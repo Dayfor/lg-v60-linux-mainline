@@ -324,3 +324,6 @@ echo "  ./scripts/install-v60-apps.sh --list"
 
 install -Dm755 "$REPO_DIR/userspace/sbin/v60-power-profile" /usr/local/sbin/v60-power-profile
 install -Dm644 "$REPO_DIR/userspace/udev/80-v60-power-profile.rules" /etc/udev/rules.d/80-v60-power-profile.rules
+
+install -Dm755 "$REPO_DIR/userspace/sbin/v60-gyro-uinput" /usr/local/sbin/v60-gyro-uinput
+install -Dm644 "$REPO_DIR/userspace/systemd/system/v60-gyro-uinput.service" /etc/systemd/system/v60-gyro-uinput.service
