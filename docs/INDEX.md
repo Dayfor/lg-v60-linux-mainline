@@ -140,3 +140,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 
 ## 11. Manifiesto de Firmware Propietario
 - Repo: `docs/FIRMWARE_MANIFEST.txt` (listado completo de archivos esperados en `/lib/firmware/qcom/sm8250/lge/timelm/`, `/lib/firmware/ath11k/QCA6390/hw2.0/` y `/usr/share/qcom/`).
+
+- **GPU `msm-adreno-tz` & ZAP shader en initramfs**: `kernel/drivers/devfreq/governor_msm_adreno_tz.c`, `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`
+- **Perfil energético automático AC/Qi vs Batería**: `userspace/sbin/v60-power-profile`, `userspace/udev/80-v60-power-profile.rules`
+- **Puente Giroscopio/Acelerómetro SLPI (`uinput`)**: `userspace/sbin/v60-gyro-uinput`, `userspace/systemd/system/v60-gyro-uinput.service`
+- **Servicios RFS/EFS Módem SDX55M**: `userspace/sbin/v60-sdx55-rfsd`, `userspace/sbin/v60-sdx55-efssave`, `userspace/systemd/system/v60-sdx55-rfsd.service`, `userspace/udev/79-v60-sdx55-efssave.rules`
