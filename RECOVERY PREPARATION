@@ -1,0 +1,61 @@
+================================================================================
+QUICK GUIDE: RECOVERY PREPARATION & SLOT B INSTALLATION (LG V60 - timelm)
+================================================================================
+NOTE: Slot A (_a) holds the stock LG Android OS and MUST NOT be touched.
+      All flashing operations target Slot B (_b) exclusively.
+
+--------------------------------------------------------------------------------
+STEP 1: PREPARE THE DEVICE FROM STOCK ANDROID (ADB)
+--------------------------------------------------------------------------------
+1. On the phone, go to Settings -> About phone -> Software information and tap
+   "Build number" 7 times to enable Developer options.
+2. Go to Settings -> System -> Developer options and enable:
+   - USB debugging
+   - OEM unlocking (if the bootloader is not unlocked yet)
+3. Download "Android SDK Platform-Tools" (adb and fastboot) on your PC and open
+   a terminal (CMD/PowerShell on Windows or Terminal on Linux) in that folder.
+4. Connect the phone via USB, accept the RSA prompt on the phone screen, and
+   verify the connection:
+     adb devices
+
+5. Reboot the phone into Recovery mode:
+     adb reboot recovery
+
+--------------------------------------------------------------------------------
+STEP 2: STOCK RECOVERY MENU & REBOOT TO BOOTLOADER
+--------------------------------------------------------------------------------
+1. When the fallen Android icon with "No command" appears on screen:
+   - Press and hold the POWER button.
+   - While holding Power, press VOLUME UP once and release it.
+   - Release the POWER button to open the Stock Android Recovery menu.
+2. Use Volume Down to highlight "Wipe data/factory reset" and press Power to
+   confirm (this removes Android encryption from userdata before Linux setup).
+3. In the same menu, highlight "Reboot to bootloader" and press Power to enter
+   fastboot mode.
+
+--------------------------------------------------------------------------------
+STEP 3: DISABLE VBMETA & FLASH CUSTOM RECOVERY TO SLOT B (FASTBOOT)
+--------------------------------------------------------------------------------
+1. Verify that your PC detects the device in fastboot mode:
+     fastboot devices
+
+2. Disable Android Verified Boot (AVB) on Slot B only:
+     fastboot --disable-verity --disable-verification flash vbmeta_b vbmeta.img
+
+3. Flash the Custom Recovery to Slot B only (leave recovery_a untouched):
+     fastboot flash recovery_b recovery.img
+
+4. Set Slot B as active and reboot into Custom Recovery (optional):
+     fastboot set_active b
+     fastboot reboot recovery
+
+--------------------------------------------------------------------------------
+STEP 4: INSTALL MOBIAN OS (LINUX 7.2 MAINLINE) ON SLOT B
+--------------------------------------------------------------------------------
+With the device in fastboot mode and release artifacts ready in ./release:
+
+  ./scripts/flash-rom.sh --release-dir ./release --slot b --flash-userdata
+
+(If you prefer installing Mobian on a microSD card to keep userdata untouched,
+omit the --flash-userdata flag).
+================================================================================
