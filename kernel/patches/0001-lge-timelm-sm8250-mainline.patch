@@ -1,5 +1,34 @@
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index ad5cbcd0c..2e22927d8 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -356,6 +356,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-bahamut.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-sony-xperia-kumano-griffin.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
+ dtb-$(CONFIG_ARCH_QCOM) += sm8250-lenovo-q706f.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-lge-timelm.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-mtp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-oneplus-instantnoodlep.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-oneplus-kebab.dtb
+diff --git a/arch/arm64/boot/dts/qcom/pm8150b.dtsi b/arch/arm64/boot/dts/qcom/pm8150b.dtsi
+index a1a703520..a5a6e569c 100644
+--- a/arch/arm64/boot/dts/qcom/pm8150b.dtsi
++++ b/arch/arm64/boot/dts/qcom/pm8150b.dtsi
+@@ -52,6 +52,12 @@ pon@800 {
+ 			status = "disabled";
+ 		};
+ 
++		pm8150b_haptics: haptics@c000 {
++			compatible = "qcom,pm8150b-haptics";
++			reg = <0xc000>;
++			status = "disabled";
++		};
++
+ 		pm8150b_vbus: usb-vbus-regulator@1100 {
+ 			compatible = "qcom,pm8150b-vbus-reg";
+ 			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..6585c4329 100644
+index cebbb2da2..0c49a4580 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -27,10 +56,17 @@ index cebbb2da2..6585c4329 100644
  		ramoops: ramoops@b0000000 {
  			compatible = "ramoops";
  			reg = <0x0 0xb0000000 0x0 0x280000>;
-@@ -130,12 +137,21 @@ vreg_s4a_1p8: vreg-s4a-1p8 {
+@@ -130,12 +137,28 @@ vreg_s4a_1p8: vreg-s4a-1p8 {
  		regulator-always-on;
  	};
  
++	vreg_cam_dummy: regulator-cam-dummy {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_cam_dummy";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++	};
++
 +	/*
 +	 * On LG V60 (kona-timelm-camera_revb.dtsi), pm8150b_gpios 5 actually
 +	 * powers camera_front_afvdd_ldo (2.8V for front dw9807-vcm, while the
@@ -49,7 +85,7 @@ index cebbb2da2..6585c4329 100644
  		regulator-always-on;
  	};
  
-@@ -160,6 +176,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
+@@ -160,6 +183,46 @@ vreg_cam_rear_w_io: regulator-cam-rear-w-io {
  		pinctrl-0 = <&cam_rear_w_io_default>;
  	};
  
@@ -96,7 +132,7 @@ index cebbb2da2..6585c4329 100644
  	gpio-keys {
  		compatible = "gpio-keys";
  		pinctrl-0 = <&vol_up_n &hot1_key_n>;
-@@ -182,12 +238,71 @@ key-assistant {
+@@ -182,12 +245,71 @@ key-assistant {
  		};
  	};
  
@@ -168,7 +204,7 @@ index cebbb2da2..6585c4329 100644
  	};
  
  	wcd938x: audio-codec {
-@@ -291,6 +406,97 @@ usb_1_sbu_mux: endpoint {
+@@ -291,6 +413,97 @@ usb_1_sbu_mux: endpoint {
  			};
  		};
  	};
@@ -266,7 +302,7 @@ index cebbb2da2..6585c4329 100644
  };
  
  &apps_rsc {
-@@ -412,6 +618,7 @@ regulators-1 {
+@@ -412,6 +625,7 @@ regulators-1 {
  		vdd-s7-supply = <&vph_pwr>;
  		vdd-s8-supply = <&vph_pwr>;
  		vdd-l4-l5-l6-supply = <&vreg_bob>;
@@ -274,7 +310,7 @@ index cebbb2da2..6585c4329 100644
  		vdd-l7-l11-supply = <&vreg_bob>;
  		vdd-l9-l10-supply = <&vreg_bob>;
  		vdd-bob-supply = <&vph_pwr>;
-@@ -432,6 +639,13 @@ vreg_bob: bob {
+@@ -432,6 +646,13 @@ vreg_bob: bob {
  			regulator-always-on;
  		};
  
@@ -288,7 +324,7 @@ index cebbb2da2..6585c4329 100644
  		vreg_l5c_1p8: ldo5 {
  			regulator-name = "vreg_l5c_1p8";
  			regulator-min-microvolt = <1800000>;
-@@ -484,10 +698,18 @@ hot1_key_n: hot1-key-n-state {
+@@ -484,10 +705,18 @@ hot1_key_n: hot1-key-n-state {
  	};
  };
  
@@ -308,7 +344,7 @@ index cebbb2da2..6585c4329 100644
  		function = LED_FUNCTION_FLASH;
  		color = <LED_COLOR_ID_WHITE>;
  		led-sources = <1>, <2>;
-@@ -537,8 +759,7 @@ &ufs_mem_phy {
+@@ -537,8 +766,7 @@ &ufs_mem_phy {
  /* MicroSD Card */
  &sdhc_2 {
  	status = "okay";
@@ -318,7 +354,7 @@ index cebbb2da2..6585c4329 100644
  	pinctrl-names = "default", "sleep";
  	pinctrl-0 = <&sdc2_default_state &sdc2_card_det_n>;
  	pinctrl-1 = <&sdc2_sleep_state &sdc2_card_det_n>;
-@@ -591,7 +812,7 @@ &mdss_dp {
+@@ -591,7 +819,7 @@ &mdss_dp {
  
  &mdss_dp_out {
  	data-lanes = <0 1 2 3>;
@@ -327,7 +363,7 @@ index cebbb2da2..6585c4329 100644
  	remote-endpoint = <&usb_1_qmpphy_dp_in>;
  };
  
-@@ -604,7 +825,7 @@ connector {
+@@ -604,7 +832,7 @@ connector {
  		compatible = "usb-c-connector";
  		op-sink-microwatt = <10000000>;
  		power-role = "dual";
@@ -336,7 +372,7 @@ index cebbb2da2..6585c4329 100644
  		data-role = "dual";
  		self-powered;
  
-@@ -622,7 +843,7 @@ PDO_FIXED_DATA_SWAP)
+@@ -622,7 +850,7 @@ PDO_FIXED_DATA_SWAP)
  		altmodes {
  			displayport {
  				svid = /bits/ 16 <0xff01>;
@@ -345,7 +381,7 @@ index cebbb2da2..6585c4329 100644
  			};
  		};
  
-@@ -686,19 +907,19 @@ data-pins {
+@@ -686,19 +914,19 @@ data-pins {
  	sdc2_sleep_state: sdc2-sleep-state {
  		clk-pins {
  			pins = "sdc2_clk";
@@ -368,7 +404,7 @@ index cebbb2da2..6585c4329 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1099,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1106,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -477,7 +513,7 @@ index cebbb2da2..6585c4329 100644
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1206,63 @@ &gpu_zap_shader {
+@@ -902,53 +1213,63 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -560,7 +596,7 @@ index cebbb2da2..6585c4329 100644
  	};
  };
  
-@@ -1029,6 +1343,9 @@ touchscreen@28 {
+@@ -1029,6 +1350,9 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -570,7 +606,7 @@ index cebbb2da2..6585c4329 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1371,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1378,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -666,7 +702,7 @@ index cebbb2da2..6585c4329 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1491,26 @@ nfc@28 {
+@@ -1085,6 +1498,26 @@ nfc@28 {
  	};
  };
  
@@ -693,7 +729,7 @@ index cebbb2da2..6585c4329 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,7 +1522,12 @@ &intc {
+@@ -1096,7 +1529,12 @@ &intc {
  };
  
  &pcie2 {
@@ -706,7 +742,7 @@ index cebbb2da2..6585c4329 100644
  	status = "okay";
  
  	pcie@0 {
-@@ -1129,6 +1560,14 @@ &camss {
+@@ -1129,6 +1567,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -721,7 +757,7 @@ index cebbb2da2..6585c4329 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1575,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1582,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -780,15 +816,16 @@ index cebbb2da2..6585c4329 100644
  	};
  };
  
-@@ -1152,6 +1643,7 @@ camera@10 {
+@@ -1152,6 +1650,8 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
-+		/* vddd (cam_vdig) has no OS-controlled regulator; fixed-focus lens (no afvdd) */
++		vddd-supply = <&vreg_cam_dummy>;
++		afvdd-supply = <&vreg_cam_dummy>;
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1661,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1669,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -833,7 +870,7 @@ index cebbb2da2..6585c4329 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1226,6 +1756,10 @@ top_spkr: tfa9878@34 {
+@@ -1226,6 +1764,10 @@ top_spkr: tfa9878@34 {
  		pinctrl-0 = <&tfa_reset_default>;
  		sound-channel = <0>;
  		sound-name-prefix = "Top Speaker";
@@ -844,7 +881,7 @@ index cebbb2da2..6585c4329 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1234,6 +1768,10 @@ bottom_spkr: tfa9878@35 {
+@@ -1234,6 +1776,10 @@ bottom_spkr: tfa9878@35 {
  		reg = <0x35>;
  		sound-channel = <1>;
  		sound-name-prefix = "Bottom Speaker";
@@ -855,7 +892,7 @@ index cebbb2da2..6585c4329 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1241,6 +1779,7 @@ es9218_dac: es9218-codec@48 {
+@@ -1241,6 +1787,7 @@ es9218_dac: es9218-codec@48 {
  		compatible = "dac,es9218-codec";
  		reg = <0x48>;
  		dac,use-internal-ldo;
@@ -863,7 +900,7 @@ index cebbb2da2..6585c4329 100644
  		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
  		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
  		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
-@@ -1252,6 +1791,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1252,6 +1799,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -889,7 +926,7 @@ index cebbb2da2..6585c4329 100644
  };
  
  &rxmacro {
-@@ -1271,6 +1829,8 @@ &vamacro {
+@@ -1271,6 +1837,8 @@ &vamacro {
  	status = "okay";
  };
  
@@ -898,7 +935,7 @@ index cebbb2da2..6585c4329 100644
  &swr1 {
  	status = "okay";
  
-@@ -1402,6 +1962,14 @@ cpu {
+@@ -1402,6 +1970,14 @@ cpu {
  		};
  	};
  
@@ -913,7 +950,7 @@ index cebbb2da2..6585c4329 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2066,120 @@ platform {
+@@ -1498,3 +2074,120 @@ platform {
  		};
  	};
  };
@@ -5851,27 +5888,6 @@ index 000000000..64074ccbb
 +void rtc6226_q_event(struct rtc6226_device *radio, enum rtc6226_evt_t event);
 +int rtc6226_reset_rds_data(struct rtc6226_device *radio);
 +int rtc6226_rds_on(struct rtc6226_device *radio);
-diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
-index cdcfad2e8..0c9059757 100644
---- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
-+++ b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
-@@ -3910,15 +3910,10 @@ static int qmp_combo_usb_power_on(struct phy *phy)
- 			PHY_INIT_COMPLETE_TIMEOUT);
- 	if (ret) {
- 		dev_err(qmp->dev, "phy initialization timed-out\n");
--		goto err_disable_pipe_clk;
-+		return ret;
- 	}
- 
- 	return 0;
--
--err_disable_pipe_clk:
--	clk_disable_unprepare(qmp->pipe_clk);
--
--	return ret;
- }
- 
- static int qmp_combo_usb_power_off(struct phy *phy)
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
 index 46ecc1e2e..df6cabaeb 100644
 --- a/drivers/power/supply/Kconfig
