@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: CC0-1.0
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+      colourGains:
+        - ct: 2800
+          gains: [ 1.15, 2.35 ]
+        - ct: 4000
+          gains: [ 1.48, 2.05 ]
+        - ct: 5500
+          gains: [ 1.68, 1.72 ]
+        - ct: 6500
+          gains: [ 1.78, 1.58 ]
+  - Adjust:
+  - Agc:
+...
