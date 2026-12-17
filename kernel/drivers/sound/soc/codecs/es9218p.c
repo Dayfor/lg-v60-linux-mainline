@@ -725,7 +725,7 @@ static int es9218p_sabre_set_nco_num(int iFSR, int iMCLK, int iMODE)
 	int i;
 
 	if ( es9218_power_state < ESS_PS_HIFI ) {
-		pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+		pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
 		return -1;
 	}
 	pr_info("%s() : state = %s\n", __func__, power_state[es9218_power_state]);
@@ -1446,7 +1446,7 @@ static ssize_t set_forced_avc_volume(struct kobject *obj,
     sscanf(buf, "%d", &input_vol);
 
     if ( es9218_power_state < ESS_PS_HIFI ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -1479,7 +1479,7 @@ static ssize_t set_forced_ess_filter(struct kobject *obj,
     sscanf(buf, "%d", &input_filter);
 
     if ( es9218_power_state < ESS_PS_HIFI ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -1534,7 +1534,7 @@ static ssize_t set_forced_ess_custom_filter(struct kobject *obj,
 	sscanf(buf, "%s", received_data);
 
 	if ( es9218_power_state < ESS_PS_HIFI ) {
-		pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+		pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
 		kfree(received_data);
 		return -EINVAL;
 	}
@@ -2435,7 +2435,7 @@ static int es9218p_sabre_bypass2hifi(void)
     pr_info("%s() : enter. state = %s\n", __func__, power_state[es9218_power_state]);
 
     if ( es9218_power_state != ESS_PS_BYPASS ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -2587,7 +2587,7 @@ static int es9218p_sabre_bypass2hifi(void)
 static int es9218p_sabre_hifi2lpb(void)
 {
     if ( es9218_power_state < ESS_PS_HIFI ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
     pr_info("%s() : state = %s\n", __func__, power_state[es9218_power_state]);
@@ -2605,7 +2605,7 @@ static int es9218p_sabre_hifi2lpb(void)
 static int es9218_sabre_audio_idle(void)
 {
     if ( es9218_power_state != ESS_PS_HIFI ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
     pr_info("%s() : state = %s\n", __func__, power_state[es9218_power_state]);
@@ -2619,7 +2619,7 @@ static int es9218_sabre_audio_idle(void)
 static int es9218_sabre_audio_active(void)
 {
     if ( es9218_power_state != ESS_PS_IDLE ) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
     pr_info("%s() : state = %s\n", __func__, power_state[es9218_power_state]);
@@ -2692,7 +2692,7 @@ static int __es9218_sabre_headphone_on(void)
 static int __es9218_sabre_headphone_off(void)
 {
     if ( es9218_power_state == ESS_PS_CLOSE) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -3267,7 +3267,7 @@ static int es9218_auto_mute_put(struct snd_kcontrol *kcontrol,
     pr_debug("%s(): g_auto_mute_flag = %d \n", __func__, g_auto_mute_flag);
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -3400,7 +3400,7 @@ static int lge_ess_fade_inout_put(struct snd_kcontrol *kcontrol, struct snd_ctl_
 {
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
     if(lge_ess_fade_inout_init != true) {
@@ -3530,7 +3530,7 @@ static int es9218_left_volume_put(struct snd_kcontrol *kcontrol,
     pr_debug("%s(): Left Volume= -%d db\n", __func__, g_left_volume/2);
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -3556,7 +3556,7 @@ static int es9218_right_volume_put(struct snd_kcontrol *kcontrol,
     pr_debug("%s(): Right Volume= -%d db\n", __func__, g_right_volume/2);
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -3929,7 +3929,7 @@ static int es9218_sabre_wcdon2bypass_put(struct snd_kcontrol *kcontrol,
     mutex_lock(&g_es9218_priv->power_lock);
 
     if ( es9218_power_state == ESS_PS_CLOSE) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         pr_debug("%s(): exit\n", __func__);
         mutex_unlock(&g_es9218_priv->power_lock);
         return 0;
@@ -4008,7 +4008,7 @@ static int es9218_clk_divider_put(struct snd_kcontrol *kcontrol,
     u8 reg_val;
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_err("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
+        pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
         return -EINVAL;
     }
 
@@ -4145,23 +4145,26 @@ static int es9218_read_reg(struct i2c_client *client, int reg)
 
 static int es9218_write_reg(struct i2c_client *client, int reg, u8 value)
 {
-    int ret, i;
+    int ret = -ENXIO, i;
 
-    // pr_notice("%s(): %03d=0x%x\n", __func__, reg, value);
+    if (es9218_power_state == ESS_PS_CLOSE || es9218_power_state == ESS_PS_IDLE) {
+        pr_debug("%s(): skip reg %d while DAC powered down (state=%d)\n",
+                 __func__, reg, es9218_power_state);
+        return 0;
+    }
+
     for (i = 0; i < 3; i++) {
         ret = i2c_smbus_write_byte_data(client, reg, value);
         if (ret < 0) {
-            pr_err("%s: err %d,, reg = %d , and try again\n", __func__, ret , reg);
-            mdelay(50);
-        }
-        else {
+            pr_debug("%s: err %d, reg = %d, retry %d\n", __func__, ret, reg, i + 1);
+            msleep(10);
+        } else {
             break;
         }
     }
 
-    if (ret < 0) {
-        pr_err("%s: err %d\n", __func__, ret);
-    }
+    if (ret < 0)
+        pr_err("%s: err %d on reg %d\n", __func__, ret, reg);
 
     return ret;
 }

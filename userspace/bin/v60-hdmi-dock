@@ -16,6 +16,18 @@ SAVE_PATH = os.path.join(
     "v60-hdmi-dock.brightness",
 )
 DEFAULT_BRIGHTNESS = 615
+CONF_PATH = os.path.expanduser("~/.config/v60-hdmi-dock.conf")
+
+
+def is_auto_blank_enabled() -> bool:
+    try:
+        with open(CONF_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip() == "auto_blank=1":
+                    return True
+    except OSError:
+        pass
+    return False
 
 
 def session_env():
@@ -139,7 +151,7 @@ def pick_safe_mode(modes):
     return (modes[0][0], "1", "default") if modes else (None, "1", "auto")
 
 
-def apply_pc_mode(dp_name: str, edid_len: int) -> bool:
+def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
     run_cmd(["systemctl", "--user", "stop", "v60-autorotate.service"], timeout=6.0)
     run_cmd(["kscreen-doctor", f"output.{dp_name}.enable"], timeout=8.0)
     time.sleep(1.0)
@@ -185,7 +197,10 @@ def apply_pc_mode(dp_name: str, edid_len: int) -> bool:
         "output.DSI-1.position.0,0",
         f"output.{dp_name}.position.1640,0",
     ], timeout=8.0)
-    blank_oled()
+    if blank:
+        blank_oled()
+    else:
+        restore_oled()
     print(f"PC mode active on {dp_name} ({label}, scale={scale}, edid={edid_now}B, oled=0, DSI-1=locked-landscape)")
     return True
 
@@ -211,7 +226,7 @@ def watch_loop():
     dp, edid_len, _ = find_real_dp()
     last_connected = dp is not None
     if last_connected:
-        apply_pc_mode(dp, edid_len)
+        apply_pc_mode(dp, edid_len, blank=is_auto_blank_enabled())
     else:
         apply_phone_mode()
 
@@ -226,10 +241,10 @@ def watch_loop():
             time.sleep(1.0)
             dp, edid_len, _ = find_real_dp()
             if dp is not None:
-                apply_pc_mode(dp, edid_len)
+                apply_pc_mode(dp, edid_len, blank=is_auto_blank_enabled())
             last_rot_check = time.monotonic()
         elif now_connected and last_connected:
-            if read_int(BACKLIGHT_PATH, 0) > 0:
+            if is_auto_blank_enabled() and read_int(BACKLIGHT_PATH, 0) > 0:
                 blank_oled()
             now_t = time.monotonic()
             if (now_t - last_rot_check) >= 5.0:
