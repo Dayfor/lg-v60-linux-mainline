@@ -4310,8 +4310,8 @@ static int es9218_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
     }
 
     if (es9218_power_state < ESS_PS_HIFI) {
-        pr_info("%s() : return = %s\n", __func__, power_state[es9218_power_state]);
-        return -EINVAL;
+        pr_debug("%s() : skip mute=%d in state = %s\n", __func__, mute, power_state[es9218_power_state]);
+        return 0;
     }
 
 	if(mute){
