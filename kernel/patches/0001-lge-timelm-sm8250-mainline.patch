@@ -28,7 +28,7 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
-index cebbb2da2..0c49a4580 100644
+index cebbb2da2..e40cd4654 100644
 --- a/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lge-timelm.dts
 @@ -10,9 +10,9 @@
@@ -404,7 +404,7 @@ index cebbb2da2..0c49a4580 100644
  			bias-pull-up;
  		};
  	};
-@@ -878,23 +1106,106 @@ cam_rear_w_reset: cam-rear-w-reset-state {
+@@ -878,23 +1106,108 @@ cam_rear_w_reset: cam-rear-w-reset-state {
  		bias-disable;
  	};
  
@@ -507,13 +507,15 @@ index cebbb2da2..0c49a4580 100644
  
  &gpu {
 -	status = "okay";
++	vdd-supply = <&vreg_cam_dummy>;
++	vddcx-supply = <&vreg_cam_dummy>;
  	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
  	interconnect-names = "gfx-mem";
 +	status = "okay";
  };
  
  &gpu_zap_shader {
-@@ -902,53 +1213,63 @@ &gpu_zap_shader {
+@@ -902,53 +1215,63 @@ &gpu_zap_shader {
  };
  
  &gpu_opp_table {
@@ -596,7 +598,7 @@ index cebbb2da2..0c49a4580 100644
  	};
  };
  
-@@ -1029,6 +1350,9 @@ touchscreen@28 {
+@@ -1029,6 +1352,9 @@ touchscreen@28 {
  &pcie0 {
  	vdda-supply = <&vreg_l9a_1p2>;
  	vddpe-3v3-supply = <&vreg_l11c_3p0>;
@@ -606,7 +608,7 @@ index cebbb2da2..0c49a4580 100644
  	status = "okay";
  };
  
-@@ -1054,6 +1378,95 @@ wlan0: wifi@0 {
+@@ -1054,6 +1380,95 @@ wlan0: wifi@0 {
  	};
  };
  
@@ -702,7 +704,7 @@ index cebbb2da2..0c49a4580 100644
  /* PM8150B Battery Fuel Gauge & Charger */
  &pm8150b_charger {
  	monitored-battery = <&battery>;
-@@ -1085,6 +1498,26 @@ nfc@28 {
+@@ -1085,6 +1500,26 @@ nfc@28 {
  	};
  };
  
@@ -729,7 +731,7 @@ index cebbb2da2..0c49a4580 100644
  &intc {
  	/*
  	 * Message based interrupts for the SDX55M modem on PCIe2: its MSI
-@@ -1096,7 +1529,12 @@ &intc {
+@@ -1096,7 +1531,12 @@ &intc {
  };
  
  &pcie2 {
@@ -742,7 +744,7 @@ index cebbb2da2..0c49a4580 100644
  	status = "okay";
  
  	pcie@0 {
-@@ -1129,6 +1567,14 @@ &camss {
+@@ -1129,6 +1569,14 @@ &camss {
  	status = "okay";
  
  	ports {
@@ -757,7 +759,7 @@ index cebbb2da2..0c49a4580 100644
  		port@1 {
  			camss_in_uw: endpoint {
  				remote-endpoint = <&s5k3m5_out>;
-@@ -1136,6 +1582,58 @@ camss_in_uw: endpoint {
+@@ -1136,6 +1584,58 @@ camss_in_uw: endpoint {
  				data-lanes = <0 1 2 3>;
  			};
  		};
@@ -816,7 +818,7 @@ index cebbb2da2..0c49a4580 100644
  	};
  };
  
-@@ -1152,6 +1650,8 @@ camera@10 {
+@@ -1152,6 +1652,8 @@ camera@10 {
  
  		vdda-supply = <&vreg_cam_rear_w_avdd>;
  		vddio-supply = <&vreg_cam_rear_w_io>;
@@ -825,7 +827,7 @@ index cebbb2da2..0c49a4580 100644
  
  		pinctrl-names = "default";
  		pinctrl-0 = <&cam_mclk1_default &cam_rear_w_reset>;
-@@ -1169,6 +1669,44 @@ s5k3m5_out: endpoint {
+@@ -1169,6 +1671,44 @@ s5k3m5_out: endpoint {
  	};
  };
  
@@ -870,7 +872,7 @@ index cebbb2da2..0c49a4580 100644
  /* Audio DSP (ADSP), Compute DSP (CDSP), and Sensors DSP (SLPI) */
  &adsp {
  	firmware-name = "qcom/sm8250/lge/timelm/adsp.mdt";
-@@ -1226,6 +1764,10 @@ top_spkr: tfa9878@34 {
+@@ -1226,6 +1766,10 @@ top_spkr: tfa9878@34 {
  		pinctrl-0 = <&tfa_reset_default>;
  		sound-channel = <0>;
  		sound-name-prefix = "Top Speaker";
@@ -881,7 +883,7 @@ index cebbb2da2..0c49a4580 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1234,6 +1776,10 @@ bottom_spkr: tfa9878@35 {
+@@ -1234,6 +1778,10 @@ bottom_spkr: tfa9878@35 {
  		reg = <0x35>;
  		sound-channel = <1>;
  		sound-name-prefix = "Bottom Speaker";
@@ -892,7 +894,7 @@ index cebbb2da2..0c49a4580 100644
  		#sound-dai-cells = <0>;
  	};
  
-@@ -1241,6 +1787,7 @@ es9218_dac: es9218-codec@48 {
+@@ -1241,6 +1789,7 @@ es9218_dac: es9218-codec@48 {
  		compatible = "dac,es9218-codec";
  		reg = <0x48>;
  		dac,use-internal-ldo;
@@ -900,7 +902,7 @@ index cebbb2da2..0c49a4580 100644
  		dac,power-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
  		dac,hph-sw-gpios = <&pm8150_gpios 9 GPIO_ACTIVE_HIGH>;
  		dac,reset-gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
-@@ -1252,6 +1799,25 @@ dw7800_vibrator: dw7800@59 {
+@@ -1252,6 +1801,25 @@ dw7800_vibrator: dw7800@59 {
  		compatible = "dongwoon,dw7800";
  		reg = <0x59>;
  	};
@@ -926,7 +928,7 @@ index cebbb2da2..0c49a4580 100644
  };
  
  &rxmacro {
-@@ -1271,6 +1837,8 @@ &vamacro {
+@@ -1271,6 +1839,8 @@ &vamacro {
  	status = "okay";
  };
  
@@ -935,7 +937,7 @@ index cebbb2da2..0c49a4580 100644
  &swr1 {
  	status = "okay";
  
-@@ -1402,6 +1970,14 @@ cpu {
+@@ -1402,6 +1972,14 @@ cpu {
  		};
  	};
  
@@ -950,7 +952,7 @@ index cebbb2da2..0c49a4580 100644
  	speaker-dai-link {
  		link-name = "Speaker Playback";
  
-@@ -1498,3 +2074,120 @@ platform {
+@@ -1498,3 +2076,120 @@ platform {
  		};
  	};
  };
