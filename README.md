@@ -41,7 +41,6 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
 | Rotación automática, Giroscopio & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + `v60-autorotate` + `v60-gyro-uinput` (`libssc2` -> `/dev/uinput` para Steam Input/emuladores bajo demanda) | Funcional (QuickSetting + giroscopio real en juegos) |
 | Energía, CPU, GPU & Térmica PMIC | `governor_msm_adreno_tz.c` (`msm-adreno-tz`, 8 OPPs + `a650_zap.*`/`sqe`/`gmu` en `initramfs`) + `llcc_bwmon` + `cpu_bwmon` + `SCHED_CLUSTER`/`UCLAMP`/`MGLRU`/`TEO`/`TCP_BBR` + `QCOM_SPMI_ADC_TM5=y` built-in + `v60-power-profile` (auto AC/Qi `performance` vs batería `msm-adreno-tz`) + `v60-thermal-manager.sh` | Escalado dinámico Adreno 650 (`150–800 MHz`) y perfil automático AC/batería |
-
 | Módem 5G SDX55M & Periféricos Gaming | `rmtfs_mem` en DTS + `v60-sdx55-rfsd` + `v60-sdx55-efssave` + drivers built-in (`=y`) PS4/PS5/Nintendo/Xbox con Force Feedback + `exFAT`/`NTFS3` | EFS persistente + mandos y almacenamiento plug-and-play |
 
 ---
