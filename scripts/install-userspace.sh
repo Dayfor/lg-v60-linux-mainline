@@ -127,7 +127,7 @@ rm -f \
 
 echo "=== 2. Instalando utilidades base de hardware en /usr/local ==="
 install -d -m 0755 /usr/local/bin /usr/local/sbin
-for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
+for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-display-ctl.py v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
 for f in v60-automount v60-bt-printer-setup v60-modem-rfs-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
@@ -181,6 +181,14 @@ ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60
 if [ -d "$US/libcamera/ipa/simple" ]; then
     install -d -m 0755 /usr/share/libcamera/ipa/simple
     install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
+fi
+if [ -d "$US/libcamera/ipa/softisp" ]; then
+    install -d -m 0755 /usr/share/libcamera/ipa/softisp
+    install -m 0644 "$US/libcamera/ipa/softisp/"*.yaml /usr/share/libcamera/ipa/softisp/
+fi
+if [ -f "$US/applications/system/v60-display-ctl.desktop" ]; then
+    install -d -m 0755 /usr/local/share/applications
+    install -m 0644 "$US/applications/system/v60-display-ctl.desktop" /usr/local/share/applications/v60-display-ctl.desktop
 fi
 if [ -d "$US/pipewire/pipewire.conf.d" ]; then
     install -d -m 0755 /etc/pipewire/pipewire.conf.d
@@ -276,7 +284,7 @@ else
     systemctl enable v60-power-tune.service v60-sensor-kick.service v60-cpu-efficiency.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
 fi
 
-for bad_unit in eg25-manager.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer tqftpserv-populate-readwrite.service; do
+for bad_unit in eg25-manager.service rmtfs.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer tqftpserv-populate-readwrite.service; do
     if ! is_chroot_like; then
         systemctl disable --now "$bad_unit" 2>/dev/null || true
     else
