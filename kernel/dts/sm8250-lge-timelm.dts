@@ -1203,6 +1203,8 @@
 };
 
 &gpu {
+	vdd-supply = <&vreg_cam_dummy>;
+	vddcx-supply = <&vreg_cam_dummy>;
 	interconnects = <&gem_noc MASTER_GRAPHICS_3D 3 &mc_virt SLAVE_EBI_CH0 3>;
 	interconnect-names = "gfx-mem";
 	status = "okay";
