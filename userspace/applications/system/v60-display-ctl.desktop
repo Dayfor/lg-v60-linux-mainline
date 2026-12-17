@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=V60 DisplayPort / HDMI
+Name[es]=Pantallas HDMI / DP V60
+Name[en]=V60 DisplayPort / HDMI
+Comment=External HDMI/DisplayPort resolution, scale, rotation and PC dock control for LG V60
+Comment[es]=Control de resolución, escala, rotación y modo PC para HDMI/DisplayPort externo en LG V60
+Comment[en]=External HDMI/DisplayPort resolution, scale, rotation and PC dock control for LG V60
+Exec=/usr/local/bin/v60-display-ctl.py
+Icon=video-display
+Terminal=false
+Type=Application
+Categories=Settings;HardwareSettings;System;
+StartupWMClass=v60-display-ctl
+SingleMainWindow=true
