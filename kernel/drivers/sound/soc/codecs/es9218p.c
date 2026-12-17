@@ -4137,7 +4137,10 @@ static int es9218_read_reg(struct i2c_client *client, int reg)
 
     ret = i2c_smbus_read_byte_data(client, reg);
     if (ret < 0) {
-        pr_err("%s: err %d , reg = %d \n", __func__, ret, reg);
+        if (es9218_power_state == ESS_PS_CLOSE || es9218_power_state == ESS_PS_IDLE)
+            pr_debug("%s: skip err %d while DAC powered down, reg = %d\n", __func__, ret, reg);
+        else
+            pr_err("%s: err %d , reg = %d \n", __func__, ret, reg);
     }
 
     return ret;
