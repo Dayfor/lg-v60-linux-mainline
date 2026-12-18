@@ -37,6 +37,10 @@ if [ "$IS_LIVE" -eq 1 ]; then
 fi
 
 echo "=== [2/6] Enlazando firmware propietario (SM8250 timelm + QCA6390 ath11k) ==="
+if [ "$IS_LIVE" -eq 1 ] && [ ! -s /lib/firmware/qcom/sm8250/lge/timelm/adsp.mdt ] && [ -x "$REPO_DIR/scripts/extract-stock-firmware.sh" ]; then
+    echo "  -> Blobs propietarios ausentes; extrayendo automáticamente desde Android stock (slot a)..."
+    "$REPO_DIR/scripts/extract-stock-firmware.sh" --slot a || true
+fi
 FW_TIMELM="/lib/firmware/qcom/sm8250/lge/timelm"
 FW_ATH11K="/lib/firmware/ath11k/QCA6390/hw2.0"
 install -d -m 0755 "$FW_TIMELM" "$FW_ATH11K"
