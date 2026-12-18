@@ -2,16 +2,7 @@
 set -euo pipefail
 
 GPU_GOV="/sys/class/devfreq/3d00000.gpu/governor"
-AC_ONLINE=$(cat /sys/class/power_supply/pm8150b-charger/online 2>/dev/null || echo 0)
-WL_ONLINE=$(cat /sys/class/power_supply/wireless/online 2>/dev/null || echo 0)
-USB_CURR_MAX=$(cat /sys/class/power_supply/pm8150b-charger/current_max 2>/dev/null || echo 0)
 
-# Solo fijar GPU en performance con cargador rapido real (>= 1.5A) o carga inalambrica Qi;
-# en bateria o puerto USB de datos (SDP 500-900mA), mantener msm-adreno-tz (150-800 MHz dinamico).
-if { [ "$AC_ONLINE" = "1" ] && [ "${USB_CURR_MAX:-0}" -ge 1500000 ]; } || [ "$WL_ONLINE" = "1" ]; then
-    echo "performance" > "$GPU_GOV" 2>/dev/null || true
-    logger -t v60-power "Cargador rapido/Wireless conectado (${USB_CURR_MAX} uA): GPU governor -> performance"
-else
-    echo "msm-adreno-tz" > "$GPU_GOV" 2>/dev/null || true
-    logger -t v60-power "Bateria o USB datos (${USB_CURR_MAX} uA): GPU governor -> msm-adreno-tz (8 OPPs dinamicos)"
-fi
+# Mantener siempre el gobernador stock de Qualcomm (msm-adreno-tz, 8 OPPs 150-800 MHz)
+echo "msm-adreno-tz" > "$GPU_GOV" 2>/dev/null || true
+logger -t v60-power "GPU governor -> msm-adreno-tz (stock Qualcomm 8 OPPs)"
