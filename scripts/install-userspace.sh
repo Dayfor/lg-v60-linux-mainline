@@ -130,7 +130,7 @@ install -d -m 0755 /usr/local/bin /usr/local/sbin
 for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-display-ctl.py v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
-for f in v60-automount v60-bt-printer-setup v60-modem-rfs-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
+for f in v60-automount v60-bt-printer-setup v60-modem-rfs-sync v60-ucm2-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
     install -m 0755 "$US/sbin/$f" "/usr/local/sbin/$f"
 done
 
@@ -175,9 +175,18 @@ install_sudoer_clean "$US/sudoers/v60-waydroid-sync" "v60-waydroid-sync"
 install_sudoer_clean "$US/sudoers/v60-perf" "v60-perf"
 
 echo "=== 6. Instalando perfil ALSA UCM2 (LG timelm) y tuning libcamera SoftISP ==="
-install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250
+install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250 /usr/share/alsa/ucm2/Qualcomm/sm8250 /etc/apt/apt.conf.d
 install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
-ln -sfn "../../LG/timelm/timelm.conf" "/usr/share/alsa/ucm2/conf.d/sm8250/LG V60 ThinQ.conf"
+/usr/local/sbin/v60-ucm2-sync
+cat << 'APTEOF' > /etc/apt/apt.conf.d/99-v60-ucm2
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/v60-ucm2-sync ]; then /usr/local/sbin/v60-ucm2-sync; fi"; };
+APTEOF
+chmod 0644 /etc/apt/apt.conf.d/99-v60-ucm2
+rm -rf "$TARGET_HOME/.local/state/wireplumber" 2>/dev/null || true
+if [ "$IN_CHROOT" -eq 0 ] && id -u "$TARGET_USER" >/dev/null 2>&1; then
+    alsaucm -c hw:0 reload 2>/dev/null || true
+    sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null || true
+fi
 if [ -d "$US/libcamera/ipa/simple" ]; then
     install -d -m 0755 /usr/share/libcamera/ipa/simple
     install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
