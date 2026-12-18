@@ -35,7 +35,9 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
 - Toolchain ARM64: `aarch64-linux-gnu-gcc`, `make`, `meson`, `ninja`, `cpio`, `gzip`.
 - Herramientas Android/AVB: `mkbootimg`, `avbtool`, `img2simg` (`android-sdk-libsparse-utils`), `e2fsprogs` (`e2fsck`, `tune2fs`, `resize2fs`), `fastboot`.
 
-### Paso 1: Extraer firmware propietario y registro SLPI desde un KDZ virgen
+### Paso 1: Extraer firmware propietario y registro SLPI (automático desde `slot a` o desde KDZ virgen)
+- **Método automático directo en el teléfono (`slot a` stock -> `slot b` Mobian):** si conservas el sistema Android stock intacto en la ranura `a`, basta clonar este repositorio en Mobian y ejecutar `sudo ./scripts/install-userspace.sh` (o `sudo ./scripts/extract-stock-firmware.sh --slot a`). El script monta `vendor_a` (incluyendo particiones dinámicas `super` en Android 12/13) y `modem_a` en **solo lectura (`ro`)**, extrae únicamente los blobs de `docs/FIRMWARE_MANIFEST.txt` sin tocar datos personales ni particiones únicas (`modemst1`/`modemst2`/`fsg`/`persist`), y enlaza todos los drivers en automático.
+- **Método offline desde PC (KDZ oficial virgen del `LM-V600TM`):**
 1. Obtén un **KDZ oficial virgen del `LM-V600TM`** (o las imágenes limpias `vendor`/`modem` del dispositivo) y extrae únicamente los blobs listados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) hacia `/lib/firmware/...` y `/usr/share/qcom/` en el rootfs destino.
 2. **Privacidad e integridad:** nunca incluyas datos personales ni particiones únicas del equipo (`modemst1`, `modemst2`, `fsg`, `fsc`, `persist` o `ftm`, que contienen IMEI, direcciones MAC y calibraciones privadas).
 3. **Compatibilidad Android 11, 12 y 13:** son igualmente válidos los blobs extraídos de KDZ oficiales de **Android 11, Android 12 o Android 13**, ya que LG mantuvo sin cambios los binarios del BSP de Qualcomm (**ADSP, CDSP, SLPI, GPU Adreno 650, Venus y QCA6390**) entre esas versiones:
