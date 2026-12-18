@@ -72,13 +72,13 @@ while true; do
         powersave)
             S_TGT=1344000; G_TGT=1670400; P_TGT=1862400; GPU_TGT=400000000 ;;
         balanced)
-            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
+            S_TGT=1612800; G_TGT=2054400; P_TGT=2208000; GPU_TGT=587000000 ;;
         performance)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=670000000 ;;
         turbo)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=800000000 ;;
         *)
-            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
+            S_TGT=1612800; G_TGT=2054400; P_TGT=2208000; GPU_TGT=587000000 ;;
     esac
 
     # Protección anti-UVLO: si la batería está baja (<25% o <3.55V) sin cargador, limitar GPU a 587 MHz
