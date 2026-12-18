@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Enlazado automático de drivers, módulos del kernel, firmware, UCM2,
+# libcamera SoftISP y registro SLPI para LG V60 ThinQ 5G (LM-V600TM / timelm).
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+US="$REPO_DIR/userspace"
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Ejecuta este script como root: sudo $0" >&2
+    exit 1
+fi
+
+IS_LIVE=0
+if [ -d /run/systemd/system ] && ! systemd-detect-virt -r >/dev/null 2>&1; then
+    IS_LIVE=1
+fi
+
+echo "=== [1/6] Enlazando dependencias de módulos del kernel (depmod) ==="
+if [ -d /lib/modules ]; then
+    for kdir in /lib/modules/*; do
+        [ -d "$kdir" ] || continue
+        kver="$(basename "$kdir")"
+        depmod -a "$kver" 2>/dev/null || true
+        echo "  -> depmod OK: $kver"
+    done
+fi
+if [ -d "$US/modules-load.d" ]; then
+    install -d -m 0755 /etc/modules-load.d
+    install -m 0644 "$US/modules-load.d/"*.conf /etc/modules-load.d/
+fi
+if [ "$IS_LIVE" -eq 1 ]; then
+    for mod in qrtr qrtr-mhi mhi ath11k_pci qcom_q6v5_pas leds-dw7800 rtc6226 snd-soc-es9218p snd-soc-tfa987x; do
+        modprobe "$mod" 2>/dev/null || true
+    done
+fi
+
+echo "=== [2/6] Enlazando firmware propietario (SM8250 timelm + QCA6390 ath11k) ==="
+FW_TIMELM="/lib/firmware/qcom/sm8250/lge/timelm"
+FW_ATH11K="/lib/firmware/ath11k/QCA6390/hw2.0"
+install -d -m 0755 "$FW_TIMELM" "$FW_ATH11K"
+
+if [ -d "$FW_TIMELM" ]; then
+    for f in amss20.bin m3.bin wlan_mac.bin bdwlan.elf bdwlan.e*; do
+        [ -e "$FW_TIMELM/$f" ] || continue
+        if [ ! -e "$FW_ATH11K/$f" ]; then
+            ln -sf "../../qcom/sm8250/lge/timelm/$f" "$FW_ATH11K/$f"
+        fi
+    done
+fi
+[ -e "$FW_ATH11K/amss20.bin" ] && [ ! -e "$FW_ATH11K/amss.bin" ] && ln -sf "amss20.bin" "$FW_ATH11K/amss.bin"
+[ -e "$FW_ATH11K/bdwlan.elf" ] && [ ! -e "$FW_ATH11K/board.bin" ] && ln -sf "bdwlan.elf" "$FW_ATH11K/board.bin"
+[ -e "$FW_ATH11K/bdwlan.elf" ] && [ ! -e "$FW_ATH11K/board-2.bin" ] && ln -sf "bdwlan.elf" "$FW_ATH11K/board-2.bin"
+
+echo "=== [3/6] Enlazando perfiles de audio ALSA UCM2 (LG/timelm) ==="
+if [ -d "$US/alsa-ucm2/LG/timelm" ]; then
+    install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250 /usr/share/alsa/ucm2/Qualcomm/sm8250
+    install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
+fi
+if [ -x "$US/sbin/v60-ucm2-sync" ]; then
+    install -d -m 0755 /usr/local/sbin
+    install -m 0755 "$US/sbin/v60-ucm2-sync" /usr/local/sbin/v60-ucm2-sync
+fi
+if [ -x /usr/local/sbin/v60-ucm2-sync ]; then
+    /usr/local/sbin/v60-ucm2-sync
+fi
+
+echo "=== [4/6] Enlazando matrices de color y tuning libcamera SoftISP ==="
+install -d -m 0755 /usr/share/libcamera/ipa/simple /usr/share/libcamera/ipa/softisp
+if [ -d "$US/libcamera/ipa/simple" ]; then
+    install -m 0644 "$US/libcamera/ipa/simple/"*.yaml /usr/share/libcamera/ipa/simple/
+fi
+if [ -d "$US/libcamera/ipa/softisp" ]; then
+    install -m 0644 "$US/libcamera/ipa/softisp/"*.yaml /usr/share/libcamera/ipa/softisp/
+fi
+for y in /usr/share/libcamera/ipa/simple/*.yaml; do
+    [ -f "$y" ] || continue
+    base="$(basename "$y")"
+    [ -e "/usr/share/libcamera/ipa/softisp/$base" ] || ln -sf "../simple/$base" "/usr/share/libcamera/ipa/softisp/$base"
+done
+for y in /usr/share/libcamera/ipa/softisp/*.yaml; do
+    [ -f "$y" ] || continue
+    base="$(basename "$y")"
+    [ -e "/usr/share/libcamera/ipa/simple/$base" ] || ln -sf "../softisp/$base" "/usr/share/libcamera/ipa/simple/$base"
+done
+
+echo "=== [5/6] Enlazando registro de sensores SLPI (/usr/share/qcom) ==="
+if [ -d /usr/share/qcom/sensors ]; then
+    install -d -m 0755 /usr/share/qcom/sensors/registry/registry /usr/share/qcom/registry/registry
+    if [ -f /usr/share/qcom/sensors/sns_reg_config ] && [ ! -e /usr/share/qcom/sensors/sns_reg.conf ]; then
+        ln -sf "sns_reg_config" /usr/share/qcom/sensors/sns_reg.conf
+    fi
+    if id -u fastrpc >/dev/null 2>&1; then
+        chown -R fastrpc:fastrpc /usr/share/qcom
+    fi
+fi
+
+echo "=== [6/6] Recargando reglas udev y verificando estado ==="
+if [ "$IS_LIVE" -eq 1 ]; then
+    udevadm control --reload-rules 2>/dev/null || true
+    udevadm trigger 2>/dev/null || true
+fi
+echo "Enlazado automático de drivers completado."

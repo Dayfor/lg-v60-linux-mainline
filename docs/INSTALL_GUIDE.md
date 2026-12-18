@@ -103,6 +103,7 @@ Una vez arrancado en Mobian (o dentro de `chroot` antes de empaquetar `rootfs.im
 ```bash
 # Base hardware limpia (sin apps opcionales, sin gaming ni ajustes personales):
 sudo ./scripts/install-userspace.sh --user mobian --core-only
+# (Ejecuta automáticamente ./scripts/link-drivers.sh para enlazar módulos, firmware, UCM2, libcamera y SLPI)
 
 # O en terminal interactiva para que te pregunte qué extras opcionales añadir:
 sudo ./scripts/install-userspace.sh --user mobian

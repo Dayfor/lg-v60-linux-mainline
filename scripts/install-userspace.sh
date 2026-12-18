@@ -174,6 +174,15 @@ echo "=== 5. Configurando sudoers mínimos de hardware ==="
 install_sudoer_clean "$US/sudoers/v60-waydroid-sync" "v60-waydroid-sync"
 install_sudoer_clean "$US/sudoers/v60-perf" "v60-perf"
 
+install -Dm755 "$REPO_DIR/userspace/sbin/v60-power-profile" /usr/local/sbin/v60-power-profile
+install -Dm644 "$REPO_DIR/userspace/udev/80-v60-power-profile.rules" /etc/udev/rules.d/80-v60-power-profile.rules
+install -Dm755 "$REPO_DIR/userspace/sbin/v60-gyro-uinput" /usr/local/sbin/v60-gyro-uinput
+install -Dm644 "$REPO_DIR/userspace/systemd/system/v60-gyro-uinput.service" /etc/systemd/system/v60-gyro-uinput.service
+
+if [ -x "$REPO_DIR/scripts/link-drivers.sh" ]; then
+    "$REPO_DIR/scripts/link-drivers.sh"
+fi
+
 echo "=== 6. Instalando perfil ALSA UCM2 (LG timelm) y tuning libcamera SoftISP ==="
 install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250 /usr/share/alsa/ucm2/Qualcomm/sm8250 /etc/apt/apt.conf.d
 install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
@@ -183,7 +192,7 @@ DPkg::Post-Invoke { "if [ -x /usr/local/sbin/v60-ucm2-sync ]; then /usr/local/sb
 APTEOF
 chmod 0644 /etc/apt/apt.conf.d/99-v60-ucm2
 rm -rf "$TARGET_HOME/.local/state/wireplumber" 2>/dev/null || true
-if [ "$IN_CHROOT" -eq 0 ] && id -u "$TARGET_USER" >/dev/null 2>&1; then
+if ! is_chroot_like && id -u "$TARGET_USER" >/dev/null 2>&1; then
     alsaucm -c hw:0 reload 2>/dev/null || true
     sudo -u "$TARGET_USER" XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null || true
 fi
@@ -339,8 +348,3 @@ echo "  systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.servi
 echo "Para añadir o quitar módulos opcionales más adelante:"
 echo "  ./scripts/install-v60-apps.sh --list"
 
-install -Dm755 "$REPO_DIR/userspace/sbin/v60-power-profile" /usr/local/sbin/v60-power-profile
-install -Dm644 "$REPO_DIR/userspace/udev/80-v60-power-profile.rules" /etc/udev/rules.d/80-v60-power-profile.rules
-
-install -Dm755 "$REPO_DIR/userspace/sbin/v60-gyro-uinput" /usr/local/sbin/v60-gyro-uinput
-install -Dm644 "$REPO_DIR/userspace/systemd/system/v60-gyro-uinput.service" /etc/systemd/system/v60-gyro-uinput.service
