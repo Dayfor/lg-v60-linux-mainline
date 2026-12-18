@@ -99,6 +99,7 @@ ninja -C build-arm64
 
    # O de forma 100% desatendida (solo base limpia Mobian + hardware V60):
    sudo ./scripts/install-userspace.sh --user mobian --core-only
+   # Extrae blobs en solo lectura desde slot A (extract-stock-firmware.sh) y enlaza módulos, firmware, UCM2, libcamera y SLPI (link-drivers.sh)
    ```
 4. En la sesión gráfica del usuario, activa los servicios base de sesión:
    ```bash
