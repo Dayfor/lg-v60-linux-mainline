@@ -6,7 +6,7 @@ Port y puesta a punto en **Linux 7.2 Mainline** (`omnipha/linux-qualcomm-sm8250`
 - **Índice maestro de búsqueda por subsistema:** [`docs/INDEX.md`](docs/INDEX.md)
 - **Módulos y utilidades opcionales (`install-v60-apps.sh`):** [`docs/OPTIONAL_APPS.md`](docs/OPTIONAL_APPS.md)
 
-> **Nota sobre GitHub y firmware:** Este repositorio Git almacena únicamente código fuente, parches, scripts y configuraciones (sin imágenes `.img` gigantes ni configuraciones personales). La instalación base (`scripts/install-userspace.sh`) deja un sistema **Mobian + Plasma Mobile 6 limpio** con el soporte hardware del V60, permitiendo elegir aparte apps opcionales, modo gaming o teclado español personalizado. Los `.img` grandes se generan con `scripts/build-rom-release.sh` para **GitHub Releases**, y la lista de blobs propietarios está en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt).
+> **Nota sobre GitHub y firmware:** Este repositorio Git almacena únicamente código fuente, parches, scripts y configuraciones (sin imágenes `.img` gigantes ni configuraciones personales). La instalación base (`scripts/install-userspace.sh`) deja un sistema **Mobian + Plasma Mobile 6 limpio** con el soporte hardware del V60, permitiendo elegir aparte apps opcionales, modo gaming o teclado español personalizado. Los `.img` grandes se generan con `scripts/build-rom-release.sh` para **GitHub Releases**, y la lista de blobs propietarios está en [`docs/FIRMWARE_MANIFEST.txt`](docs/FIRMWARE_MANIFEST.txt) (deben extraerse de un **KDZ oficial virgen del `LM-V600TM`** —válido de **Android 11, 12 o 13**, usando `lpunpack` sobre `super.img` en Android 12/13— sin incluir datos personales ni particiones únicas del equipo).
 
 ---
 

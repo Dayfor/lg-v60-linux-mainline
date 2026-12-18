@@ -25,7 +25,7 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
    ```bash
    sudo resize2fs /dev/sda28
    ```
-5. **Firmware propietario (si el Release no incluye blobs redistribuibles):** asegúrate de copiar en `/lib/firmware/qcom/sm8250/lge/timelm/`, `/lib/firmware/ath11k/QCA6390/hw2.0/` y `/usr/share/qcom/` los archivos indicados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) extraídos de tu `/vendor/firmware` stock.
+5. **Firmware propietario (no redistribuible en Git):** extrae de un **KDZ oficial virgen del `LM-V600TM`** (válido tanto de **Android 11 como de Android 12 o 13**, sin incluir particiones únicas del dispositivo como `modemst1`/`modemst2`/`fsg`/`persist`) los archivos listados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) hacia `/lib/firmware/qcom/sm8250/lge/timelm/`, `/lib/firmware/ath11k/QCA6390/hw2.0/` y `/usr/share/qcom/`.
 
 ---
 
@@ -35,8 +35,12 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
 - Toolchain ARM64: `aarch64-linux-gnu-gcc`, `make`, `meson`, `ninja`, `cpio`, `gzip`.
 - Herramientas Android/AVB: `mkbootimg`, `avbtool`, `img2simg` (`android-sdk-libsparse-utils`), `e2fsprogs` (`e2fsck`, `tune2fs`, `resize2fs`), `fastboot`.
 
-### Paso 1: Extraer firmware propietario y registro SLPI
-Desde un respaldo de `/vendor` del LG V60 stock, recopila los blobs listados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) para ubicarlos dentro del rootfs destino (`/lib/firmware/...` y `/usr/share/qcom/`).
+### Paso 1: Extraer firmware propietario y registro SLPI desde un KDZ virgen
+1. Obtén un **KDZ oficial virgen del `LM-V600TM`** (o las imágenes limpias `vendor`/`modem` del dispositivo) y extrae únicamente los blobs listados en [`docs/FIRMWARE_MANIFEST.txt`](FIRMWARE_MANIFEST.txt) hacia `/lib/firmware/...` y `/usr/share/qcom/` en el rootfs destino.
+2. **Privacidad e integridad:** nunca incluyas datos personales ni particiones únicas del equipo (`modemst1`, `modemst2`, `fsg`, `fsc`, `persist` o `ftm`, que contienen IMEI, direcciones MAC y calibraciones privadas).
+3. **Compatibilidad Android 11, 12 y 13:** son igualmente válidos los blobs extraídos de KDZ oficiales de **Android 11, Android 12 o Android 13**, ya que LG mantuvo sin cambios los binarios del BSP de Qualcomm (**ADSP, CDSP, SLPI, GPU Adreno 650, Venus y QCA6390**) entre esas versiones:
+   - **Android 11:** la imagen `vendor` se extrae y monta directamente tras desempaquetar el KDZ/DZ.
+   - **Android 12 / 13:** `vendor` viene empaquetado dentro de particiones dinámicas (`super.img`), por lo que requiere extraer primero `vendor_a.img` mediante `lpunpack` antes de montarlo.
 
 ### Paso 2: Preparar la imagen raíz Mobian (`forky`) limpia
 1. Toma una imagen base limpia de **Mobian (`forky`)** para ARM64 (o créala con `debootstrap`/`debos`) y asígnale la etiqueta **`mobian_root`**:
