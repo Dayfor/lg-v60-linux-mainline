@@ -528,6 +528,22 @@ install_gaming() {
     fi
 
     run install -m 0644 "$US/profile.d/turnip-gaming.sh" /etc/profile.d/turnip-gaming.sh
+    local turnip_tar=""
+    for cand in "$REPO_DIR/turnip-v60-819.tar.gz" "$TARGET_HOME/turnip-v60-819.tar.gz" "/tmp/turnip-v60-819.tar.gz" "/root/turnip-v60-819.tar.gz"; do
+        if [ -f "$cand" ]; then
+            turnip_tar="$cand"
+            break
+        fi
+    done
+    if [ -n "$turnip_tar" ] && [ -f "$US/turnip-v819/install.sh" ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] bash $US/turnip-v819/install.sh $turnip_tar"
+        else
+            bash "$US/turnip-v819/install.sh" "$turnip_tar"
+        fi
+    else
+        log "Nota: para Vulkan Turnip v819 optimizado (Adreno 650), compila userspace/turnip-v819/build-pc.sh en PC e instala con userspace/turnip-v819/install.sh."
+    fi
     run install -m 0644 "$US/profile.d/xbox-sdl2.sh" /etc/profile.d/xbox-sdl2.sh
     run install -m 0644 "$US/gaming/udev/99-xbox-controller.rules" /etc/udev/rules.d/99-xbox-controller.rules
     run install -m 0644 "$US/gaming/modules-load.d/joydev.conf" /etc/modules-load.d/joydev.conf
@@ -575,9 +591,11 @@ remove_gaming() {
               /usr/share/icons/hicolor/scalable/apps/steam.svg /usr/share/icons/hicolor/scalable/apps/steam-bigpicture.svg \
               "$TARGET_HOME/.local/lib/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/steam_filedialog_fix.so" \
               /etc/profile.d/turnip-gaming.sh /etc/profile.d/xbox-sdl2.sh \
+              /usr/local/bin/turnip-819 /etc/drirc.d/00-turnip-v60.conf \
               /etc/udev/rules.d/99-xbox-controller.rules /etc/modules-load.d/joydev.conf \
               /etc/binfmt.d/box32.conf /etc/binfmt.d/box64.conf /etc/box64.box64rc \
               /etc/systemd/zram-generator.conf.d/99-steam.conf
+    run rm -rf /opt/turnip-v60-819
     if [ -f /swapfile-ufs ]; then
         log "Nota: /swapfile-ufs se conserva por seguridad; para borrarlo manualmente ejecuta: sudo swapoff /swapfile-ufs && sudo rm -f /swapfile-ufs"
     fi

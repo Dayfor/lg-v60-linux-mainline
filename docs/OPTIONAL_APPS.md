@@ -69,7 +69,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 | **`mouse`** | `mouse_touch.py`, `v60-mouse-ctl`, `v60-mouse-config.py`, `v60-mouse.service`, `50-mouse-touch.rules`, `v60-mouse.desktop`, QuickSetting `v60mouse` | Ratón táctil global consciente de rotación (QuickSettings o botón Asistente) + app de perfiles y gestos. |
 | **`float-hub`** | `v60_hub_common.py`, `v60-float-hubd.py`, `v60-float-hub.py`, `v60-float-hub-ctl`, `v60-float-hub.service`, `v60-float-hub.desktop`, QuickSetting `v60hub` | Mando virtual Xbox 360 + Teclado/Ratón multitáctil en overlay `GtkLayerShell` + menú de mando, teclado PC y monitor en vivo. |
 | **`autorotate-dock`** | `v60-autorotate*`, `v60-hdmi-dock`, `v60-dp-mode`, `v60-scale`, `v60-perf`, `v60-waydroid-sync`, reglas `udev/optional/*`, QuickSetting `v60scale` | Reinstala o desinstala las utilidades de rotación SLPI, escala rápida y salida DisplayPort/HDMI dock. |
-| **`gaming`** | `steam` wrapper, `steam*.desktop`, `fex-steam.desktop`, `steam_filedialog_fix.c`, `turnip-gaming.sh`, `xbox-sdl2.sh`, `box64`, `99-steam.conf`, `/swapfile-ufs` | Entorno opcional para Steam ARM64/FEX y mandos Xbox sin ensuciar instalaciones limpias. |
+| **`gaming`** | `steam` wrapper, `steam*.desktop`, `fex-steam.desktop`, `steam_filedialog_fix.c`, `turnip-gaming.sh`, `turnip-v819/` (`turnip-819`), `xbox-sdl2.sh`, `box64`, `99-steam.conf`, `/swapfile-ufs` | Entorno opcional para Steam ARM64/FEX y mandos Xbox sin ensuciar instalaciones limpias. |
 | **`es-keyboard`** | `90-plasma-keyboard.conf`, `org.kde.plasma.keyboard.desktop`, layout `es_ES` | Teclado virtual español personalizado para Plasma Keyboard. |
 
 ### Packs predefinidos
