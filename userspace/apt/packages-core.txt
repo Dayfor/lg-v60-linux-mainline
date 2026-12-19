@@ -20,6 +20,7 @@ ntfs-3g
 openssh-server
 pipewire-libcamera
 plasma-mobile-tweaks
+pulseaudio-utils
 python3
 qmlkonsole
 rfkill
