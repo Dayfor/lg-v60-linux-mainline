@@ -95,6 +95,16 @@ if [ -d /usr/share/qcom/sensors ]; then
     if [ -f /usr/share/qcom/sensors/sns_reg_config ] && [ ! -e /usr/share/qcom/sensors/sns_reg.conf ]; then
         ln -sf "sns_reg_config" /usr/share/qcom/sensors/sns_reg.conf
     fi
+    ln -sfn registry/config /usr/share/qcom/sensors/config
+    mkdir -p /usr/share/qcom/socinfo
+    for f in soc_id revision family machine; do
+        [ -e "/sys/devices/soc0/$f" ] && ln -sfn "/sys/devices/soc0/$f" "/usr/share/qcom/socinfo/$f"
+    done
+    printf 'MTP\n' > /usr/share/qcom/socinfo/hw_platform
+    printf 'Unknown\n' > /usr/share/qcom/socinfo/platform_subtype
+    printf '0\n' > /usr/share/qcom/socinfo/platform_subtype_id
+    printf '65536\n' > /usr/share/qcom/socinfo/platform_version
+    printf '0\n' > /usr/share/qcom/socinfo/hw_rev
     if id -u fastrpc >/dev/null 2>&1; then
         chown -R fastrpc:fastrpc /usr/share/qcom
     fi
