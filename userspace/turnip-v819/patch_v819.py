@@ -2,44 +2,40 @@
 import pathlib
 import re
 
-# 1. Compilador ir3: 3 rondas de optimizacion (compilacion rapida sin stuttering)
-ir3_path = pathlib.Path("src/freedreno/ir3/ir3_compiler.c")
-if ir3_path.exists():
-    txt = ir3_path.read_text()
-    txt = re.sub(r"#define\s+MAX_OPT_ROUNDS\s+\d+", "#define MAX_OPT_ROUNDS 3", txt)
-    ir3_path.write_text(txt)
-    print("[OK] ir3_compiler.c -> MAX_OPT_ROUNDS = 3")
+# 1. Limitar rondas de optimizacion NIR en ir3_nir.c (evita stuttering al compilar shaders)
+nir_path = pathlib.Path("src/freedreno/ir3/ir3_nir.c")
+if nir_path.exists():
+    txt = nir_path.read_text()
+    old_loop = "   bool did_progress = false;\n   do {"
+    new_loop = "   bool did_progress = false;\n   int opt_round = 0;\n   do {"
+    old_while = "   } while (progress);"
+    new_while = "   } while (progress && ++opt_round < 3);"
+    if old_loop in txt and old_while in txt and "opt_round" not in txt:
+        txt = txt.replace(old_loop, new_loop, 1).replace(old_while, new_while, 1)
+        nir_path.write_text(txt)
+        print("[OK] ir3_nir.c -> Rondas NIR limitadas a 3")
 
-# 2. Limites de descriptores dinamicos para DXVK 2.x / VKD3D
+# 2. Ampliar max_descriptor_set_size en tu_device.cc para DXVK 2.x / VKD3D
 dev_path = pathlib.Path("src/freedreno/vulkan/tu_device.cc")
 if dev_path.exists():
     txt = dev_path.read_text()
-    for field in [
-        "maxDescriptorSetUpdateAfterBindUniformBuffers",
-        "maxDescriptorSetUpdateAfterBindStorageBuffers",
-        "maxDescriptorSetUpdateAfterBindSampledImages",
-    ]:
-        txt = re.sub(rf"({field}\s*=\s*)\d+;", r"\g<1>1048576;", txt)
+    old_desc = "static const size_t max_descriptor_set_size = MAX_SET_SIZE / (4 * FDL6_TEX_CONST_DWORDS);"
+    new_desc = "static const size_t max_descriptor_set_size = 1048576;"
+    assert old_desc in txt, "No se encontro max_descriptor_set_size en tu_device.cc"
+    txt = txt.replace(old_desc, new_desc, 1)
     dev_path.write_text(txt)
-    print("[OK] tu_device.cc -> Descriptores ampliados (1M)")
+    print("[OK] tu_device.cc -> max_descriptor_set_size = 1048576")
 
-# 3. Hardware Adreno 650 (a6xx_gen3) estilo Qualcomm v819
+# 3. Propiedades hardware Adreno 650 (solo bloque a6xx_gen3, manteniendo instr_cache_size=127 estable)
 hw_path = pathlib.Path("src/freedreno/common/freedreno_devices.py")
 if hw_path.exists():
     txt = hw_path.read_text()
-    replacements = [
-        (r"has_8bpp_ubwc\s*=\s*False,", "has_8bpp_ubwc = True,"),
-        (r"lrz_track_quirk\s*=\s*True,", "lrz_track_quirk = False,"),
-        (r"instr_cache_size\s*=\s*127,", "instr_cache_size = 128,"),
-        (r"round_robin_errata\s*=\s*False,", "round_robin_errata = True,"),
-    ]
-    for pattern, repl in replacements:
-        txt = re.sub(
-            rf"(a6xx_gen3\s*=\s*GPUProps\(.*?){pattern}",
-            rf"\1{repl}",
-            txt,
-            count=1,
-            flags=re.DOTALL,
-        )
+    m = re.search(r"(a6xx_gen3\s*=\s*GPUProps\(.*?\n\s*\))", txt, flags=re.DOTALL)
+    assert m, "No se encontro bloque a6xx_gen3 en freedreno_devices.py"
+    block = m.group(1)
+    block = block.replace("has_8bpp_ubwc = False,", "has_8bpp_ubwc = True,")
+    block = block.replace("lrz_track_quirk = True,", "lrz_track_quirk = False,")
+    block = block.replace("round_robin_errata = False,", "round_robin_errata = True,")
+    txt = txt[:m.start(1)] + block + txt[m.end(1):]
     hw_path.write_text(txt)
-    print("[OK] freedreno_devices.py -> Perfil hardware A650 (a6xx_gen3) aplicado")
+    print("[OK] freedreno_devices.py -> Perfil hardware A650 (solo a6xx_gen3) aplicado")
