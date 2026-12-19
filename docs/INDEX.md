@@ -134,7 +134,7 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
 - **V60 Hub Flotante (`float-hub`):**
   - Repo: `userspace/bin/{v60-float-hub.py,v60-float-hubd.py,v60-float-hub-ctl}`, `userspace/systemd/user/v60-float-hub.service`, `userspace/plasma/quicksettings/org.kde.plasma.quicksetting.v60hub/`, `userspace/applications/user/v60-float-hub.desktop`
 - **Gaming opcional (`gaming`):**
-  - Repo: `userspace/bin/steam`, `userspace/gaming/{steam_filedialog_fix.c,box64/*,udev/99-xbox-controller.rules,modules-load.d/joydev.conf}`, `userspace/profile.d/{turnip-gaming.sh,xbox-sdl2.sh}`, `userspace/systemd/zram-generator.conf.d/99-steam.conf`, `userspace/applications/system/{steam.desktop,steam-bigpicture.desktop}`, `userspace/applications/user/fex-steam.desktop`, `userspace/icons/*.svg`, `scripts/install-steam-arm64.sh`
+  - Repo: `userspace/bin/steam`, `userspace/gaming/{steam_filedialog_fix.c,box64/*,udev/99-xbox-controller.rules,modules-load.d/joydev.conf}`, `userspace/profile.d/{turnip-gaming.sh,xbox-sdl2.sh}`, `userspace/turnip-v819/{build-pc.sh,install.sh,patch_v819.py,README.md}` (`turnip-819`), `userspace/systemd/zram-generator.conf.d/99-steam.conf`, `userspace/applications/system/{steam.desktop,steam-bigpicture.desktop}`, `userspace/applications/user/fex-steam.desktop`, `userspace/icons/*.svg`, `scripts/install-steam-arm64.sh`
 - **Teclado español opcional (`es-keyboard`):**
   - Repo: `userspace/plasma/keyboard/{environment.d/90-plasma-keyboard.conf,layouts/es_ES/*,org.kde.plasma.keyboard.desktop}`
 
