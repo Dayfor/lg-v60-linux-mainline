@@ -58,6 +58,7 @@ sudo tee /usr/local/bin/turnip-819 > /dev/null << 'WRAPPER'
 #!/usr/bin/env bash
 
 export VK_ICD_FILENAMES="/opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.cortex-a77.json"
+export VK_DRIVER_FILES="$VK_ICD_FILENAMES"
 
 # Cache persistente de shaders en almacenamiento UFS
 export MESA_SHADER_CACHE_DISABLE=false

@@ -6,9 +6,16 @@ for i in 1 2 3 4; do
         exit 0
     fi
     [ "$i" -eq 4 ] && break
-    systemctl restart hexagonrpcd.service 2>/dev/null || true
+    systemctl stop iio-sensor-proxy.service hexagonrpcd.service 2>/dev/null || true
+    if [ "$i" -ge 2 ] && [ -w /sys/class/remoteproc/remoteproc0/state ]; then
+        echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
+        sleep 1
+        echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
+        sleep 2
+    fi
+    systemctl start hexagonrpcd.service 2>/dev/null || true
     sleep 2
-    systemctl restart iio-sensor-proxy.service 2>/dev/null || true
+    systemctl start iio-sensor-proxy.service 2>/dev/null || true
     sleep 3
 done
 exit 0
