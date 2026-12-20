@@ -27,3 +27,14 @@ Image.gz
 vmlinux*
 System.map
 release-out/
+
+# Release chunks, logs, secrets & local extraction dumps
+*.img.part*
+*.log
+*.tmp
+.env
+*.pem
+*.key
+problemas_lg_v60.txt
+firmware-v60/
+extracted_*/

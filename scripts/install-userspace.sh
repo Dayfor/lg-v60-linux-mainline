@@ -130,19 +130,21 @@ install -d -m 0755 /usr/local/bin /usr/local/sbin
 for f in v60-audio-ctl v60-display-ctl.py v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
-for f in v60-automount v60-bt-printer-setup v60-fix-plasma-wifi v60-modem-rfs-sync v60-ucm2-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
+for f in v60-automount v60-bt-printer-setup v60-fix-plasma-wifi v60-modem-rfs-sync v60-ucm2-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-typec-dp-kick v60-waydroid-sync; do
     install -m 0755 "$US/sbin/$f" "/usr/local/sbin/$f"
 done
 /usr/local/sbin/v60-fix-plasma-wifi || true
 
 echo "=== 3. Instalando unidades systemd hardware y drop-ins ==="
 install -d -m 0755 /etc/systemd/system
-for svc in hexagonrpcd.service v60-automount@.service v60-cpu-efficiency.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
+for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
     install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
 done
 for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d tqftpserv.service.d; do
     install -d -m 0755 "/etc/systemd/system/$d"
-    install -m 0644 "$US/systemd/system/$d/override.conf" "/etc/systemd/system/$d/override.conf"
+    for conf in "$US/systemd/system/$d/"*.conf; do
+        [ -f "$conf" ] && install -m 0644 "$conf" "/etc/systemd/system/$d/$(basename "$conf")"
+    done
 done
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"

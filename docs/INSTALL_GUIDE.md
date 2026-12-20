@@ -78,7 +78,7 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
    git apply ../lg-v60-linux-mainline/hexagonrpc/0001-v60-virt-dir-readdir.patch
    meson setup build-arm64 --cross-file ../lg-v60-linux-mainline/hexagonrpc/cross-arm64.txt
    ninja -C build-arm64
-   # Instala build-arm64/hexagonrpcd/hexagonrpcd en /usr/local/bin/hexagonrpcd dentro del rootfs
+   # Instala build-arm64/hexagonrpcd/hexagonrpcd en /usr/bin/hexagonrpcd dentro del rootfs
    ```
 
 ### Paso 4: Construir `initramfs` y empaquetar el Release ROM

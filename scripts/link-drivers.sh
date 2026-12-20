@@ -31,7 +31,7 @@ if [ -d "$US/modules-load.d" ]; then
     install -m 0644 "$US/modules-load.d/"*.conf /etc/modules-load.d/
 fi
 if [ "$IS_LIVE" -eq 1 ]; then
-    for mod in qrtr qrtr-mhi mhi ath11k_pci qcom_q6v5_pas leds-dw7800 rtc6226 snd-soc-es9218p snd-soc-tfa987x; do
+    for mod in qrtr qrtr-mhi mhi ath11k_pci qcom_q6v5_pas dw7800-haptics radio-rtc6226-i2c snd-soc-es9218p snd-soc-tfa987x; do
         modprobe "$mod" 2>/dev/null || true
     done
 fi
@@ -49,7 +49,7 @@ if [ -d "$FW_TIMELM" ]; then
     for f in amss20.bin m3.bin wlan_mac.bin bdwlan.elf bdwlan.e*; do
         [ -e "$FW_TIMELM/$f" ] || continue
         if [ ! -e "$FW_ATH11K/$f" ]; then
-            ln -sf "../../qcom/sm8250/lge/timelm/$f" "$FW_ATH11K/$f"
+            ln -sf "../../../qcom/sm8250/lge/timelm/$f" "$FW_ATH11K/$f"
         fi
     done
 fi
@@ -66,7 +66,7 @@ for n in 1 2 3; do
     [ -f "$dst" ] && sz="$(stat -c%s "$dst" 2>/dev/null || echo 0)"
     if [ "$IS_LIVE" -eq 1 ] && [ -b "$src" ] && [ "$sz" -lt 100000 ]; then
         dd if="$src" of="$dst" bs=1M status=none
-        chmod 0644 "$dst"
+        chmod 0600 "$dst"
         echo "  -> EFS real restaurado: $dst ($(stat -c%s "$dst") bytes)"
     fi
 done
@@ -85,6 +85,8 @@ if [ -f /opt/turnip-v60-819/lib/libvulkan_freedreno.so ]; then
 }
 JSONEOF
     echo "  -> Vulkan ICD Turnip v819 enlazado globalmente"
+else
+    rm -f /etc/vulkan/icd.d/00-turnip-v60-819.json
 fi
 
 echo "=== [3/6] Enlazando perfiles de audio ALSA UCM2 (LG/timelm) ==="
