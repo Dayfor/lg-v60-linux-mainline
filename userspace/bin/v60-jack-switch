@@ -488,7 +488,7 @@ def main():
 
     while router.running:
         try:
-            reason = router.events.get(timeout=5.0)
+            reason = router.events.get(timeout=60.0)
             if not router.running:
                 break
             time.sleep(0.20)
@@ -499,7 +499,7 @@ def main():
                     break
             router.sync_routes(reason)
         except queue.Empty:
-            router.sync_routes("poll")
+            continue
 
 
 if __name__ == "__main__":

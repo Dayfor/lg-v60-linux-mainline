@@ -30,10 +30,13 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 FW_DST="/lib/firmware/qcom/sm8250/lge/timelm"
+SKIP_MAIN_EXTRACT=0
 if [ "$FORCE" -eq 0 ] && [ -s "$FW_DST/adsp.mdt" ] && [ -s "$FW_DST/a650_sqe.fw" ] && [ -d /usr/share/qcom/sensors ]; then
-    echo "Blobs propietarios ya presentes en $FW_DST y /usr/share/qcom (usa --force para reextraer)."
-    exit 0
+    echo "Blobs base ya presentes en $FW_DST (verificando sensores sns y EFS de módem...)."
+    SKIP_MAIN_EXTRACT=1
 fi
+
+if [ "$SKIP_MAIN_EXTRACT" -eq 0 ]; then
 
 TMP_BASE="$(mktemp -d /tmp/v60-stock-fw.XXXXXX)"
 MNT_VENDOR="$TMP_BASE/vendor"
@@ -131,4 +134,43 @@ if [ -d "$MNT_VENDOR/etc/sensors" ]; then
     cp -rn "$MNT_VENDOR/etc/sensors/"* /usr/share/qcom/sensors/ 2>/dev/null || true
 fi
 
-echo "Extracción completada: $COPIED archivos copiados desde slot ${STOCK_SLOT}."
+echo "Extracción base completada: $COPIED archivos copiados desde slot ${STOCK_SLOT}."
+fi # SKIP_MAIN_EXTRACT
+
+# Extraer siempre (idempotente, solo lectura) los 166 registros de fábrica de sensores desde la partición 'sns'
+if [ -b /dev/disk/by-partlabel/sns ]; then
+    MNT_SNS="$(mktemp -d /tmp/v60-sns-ro.XXXXXX)"
+    if mount -o ro,noatime /dev/disk/by-partlabel/sns "$MNT_SNS" 2>/dev/null; then
+        mkdir -p /usr/share/qcom/sensors/registry/registry /usr/share/qcom/registry/registry
+        if [ -d "$MNT_SNS/sensors/registry/registry" ]; then
+            cp -a "$MNT_SNS/sensors/registry/registry/." /usr/share/qcom/sensors/registry/registry/
+            cp -a "$MNT_SNS/sensors/registry/registry/." /usr/share/qcom/registry/registry/
+            echo "Registros de fábrica de sensores (sns) sincronizados: $(ls /usr/share/qcom/sensors/registry/registry/ | wc -l) archivos."
+        fi
+        if [ -d "$MNT_SNS/sensors/registry/config" ]; then
+            mkdir -p /usr/share/qcom/sensors/registry/config
+            cp -an "$MNT_SNS/sensors/registry/config/." /usr/share/qcom/sensors/registry/config/ 2>/dev/null || true
+        fi
+        umount "$MNT_SNS" 2>/dev/null || true
+    fi
+    rmdir "$MNT_SNS" 2>/dev/null || true
+fi
+mkdir -p /mnt/vendor
+ln -sfn /usr/share/qcom /mnt/vendor/sns
+if id -u fastrpc >/dev/null 2>&1; then
+    chown -R fastrpc:fastrpc /usr/share/qcom
+fi
+
+# Extraer siempre (idempotente, solo lectura) EFS reales de 2 MB para el módem 5G SDX55M
+mkdir -p /lib/firmware/qcom/sdx55m
+for n in 1 2 3; do
+    src="/dev/disk/by-partlabel/mdm1m9kefs${n}"
+    dst="/lib/firmware/qcom/sdx55m/efs${n}.bin"
+    sz=0
+    [ -f "$dst" ] && sz="$(stat -c%s "$dst" 2>/dev/null || echo 0)"
+    if [ -b "$src" ] && { [ "$FORCE" -eq 1 ] || [ "$sz" -lt 100000 ]; }; then
+        dd if="$src" of="$dst" bs=1M status=none
+        chmod 0644 "$dst"
+        echo "EFS real extraído (solo lectura): $dst ($(stat -c%s "$dst") bytes)"
+    fi
+done

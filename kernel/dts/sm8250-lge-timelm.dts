@@ -832,7 +832,7 @@
 		compatible = "usb-c-connector";
 		op-sink-microwatt = <10000000>;
 		power-role = "dual";
-		try-power-role = "source";
+		try-power-role = "sink";
 		data-role = "dual";
 		self-powered;
 
@@ -1485,6 +1485,15 @@
 	regulator-min-microamp = <500000>;
 	regulator-max-microamp = <3000000>;
 	status = "okay";
+};
+
+/* Unblock qnoc-sm8250 sync_state() (1dfa000.crypto has no mainline driver bound) */
+&crypto {
+	status = "disabled";
+};
+
+&cryptobam {
+	status = "disabled";
 };
 
 &i2c1 {

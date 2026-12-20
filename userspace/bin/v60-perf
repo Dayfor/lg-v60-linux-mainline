@@ -2,16 +2,18 @@
 set -e
 
 apply_common() {
+  wps="${1:-on}"
+  pctrl="${2:-auto}"
   if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-      iw dev "$iface" set power_save off 2>/dev/null || true
+      iw dev "$iface" set power_save "$wps" 2>/dev/null || true
     done
   fi
   for p in /sys/bus/pci/devices/0000:00:00.0/power/control \
            /sys/bus/pci/devices/0000:01:00.0/power/control \
            /sys/bus/pci/devices/0002:00:00.0/power/control \
            /sys/bus/pci/devices/0002:01:00.0/power/control; do
-    [ -w "$p" ] && echo on > "$p" 2>/dev/null || true
+    [ -w "$p" ] && echo "$pctrl" > "$p" 2>/dev/null || true
   done
 }
 
@@ -96,7 +98,7 @@ case "${1:-status}" in
     set_policy policy4 710400 1670400 10000
     set_policy policy7 844800 1862400 10000
     set_gpu 150000000 400000000 100
-    apply_common
+    apply_common on auto
     ;;
   balanced)
     save_profile balanced
@@ -104,7 +106,7 @@ case "${1:-status}" in
     set_policy policy4 710400 2419200 1000
     set_policy policy7 844800 2841600 1000
     set_gpu 150000000 587000000 30
-    apply_common
+    apply_common on auto
     ;;
   performance)
     save_profile performance
@@ -112,7 +114,7 @@ case "${1:-status}" in
     set_policy policy4 710400 2419200 500
     set_policy policy7 844800 2841600 500
     set_gpu 150000000 670000000 15
-    apply_common
+    apply_common off on
     ;;
   turbo)
     save_profile turbo
@@ -120,7 +122,7 @@ case "${1:-status}" in
     set_policy policy4 1286400 2419200 500
     set_policy policy7 1401600 2841600 500
     set_gpu 305000000 800000000 10
-    apply_common
+    apply_common off on
     ;;
   status)
     show_status

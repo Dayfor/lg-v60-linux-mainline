@@ -1,88 +1,86 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ARCHIVE="${1:-$HOME/turnip-v60-819.tar.gz}"
-
-if [ ! -f "$ARCHIVE" ]; then
-    echo "Error: No se encontro el paquete $ARCHIVE"
-    echo "Uso: ./install.sh /ruta/a/turnip-v60-819.tar.gz"
-    exit 1
+if [ $# -lt 1 ]; then
+  echo "Uso: $0 <ruta_a_turnip-v60-819.tar.gz>"
+  exit 1
 fi
 
-echo "[1/4] Instalando binarios Turnip en /opt/turnip-v60-819..."
-sudo tar -xzf "$ARCHIVE" -C /opt/
-sudo ln -sf /opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.cortex-a77.json \
-            /opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.aarch64.json
+ARCHIVE="$1"
+PREFIX="/opt/turnip-v60-819"
 
-echo "[2/4] Instalando monitor de frecuencia Adreno 650 (/usr/local/bin/gpu-mhz)..."
-sudo tee /usr/local/bin/gpu-mhz > /dev/null << 'GPU'
+echo "[1/5] Instalando binarios Turnip + Zink en $PREFIX..."
+sudo rm -rf "$PREFIX"
+sudo mkdir -p /opt
+sudo tar -xzf "$ARCHIVE" -C /opt
+
+echo "[2/5] Registrando Turnip v819 como ICD Vulkan global (/etc/vulkan/icd.d/)..."
+sudo mkdir -p /etc/vulkan/icd.d /etc/profile.d
+sudo tee /etc/vulkan/icd.d/00-turnip-v60-819.json >/dev/null << 'JSONEOF'
+{
+    "ICD": {
+        "api_version": "1.4.370",
+        "library_arch": "64",
+        "library_path": "/opt/turnip-v60-819/lib/libvulkan_freedreno.so"
+    },
+    "file_format_version": "1.0.1"
+}
+JSONEOF
+sudo tee /etc/profile.d/turnip-gaming.sh >/dev/null << 'PROFEOF'
+export MESA_VK_WSI_PRESENT_MODE=mailbox
+export MESA_SHADER_CACHE_MAX_SIZE=2G
+export TU_DEBUG=noconform
+PROFEOF
+
+echo "[3/5] Instalando monitor de frecuencia Adreno 650 (/usr/local/bin/gpu-mhz)..."
+sudo tee /usr/local/bin/gpu-mhz >/dev/null << 'GPUMHZ'
 #!/usr/bin/env bash
-freq=$(cat /sys/class/devfreq/3d00000.gpu/cur_freq 2>/dev/null || echo 150000000)
-mhz=$((freq / 1000000))
-pct=$(( (mhz - 150) * 100 / 650 ))
-[ $pct -lt 0 ] && pct=0
-[ $pct -gt 100 ] && pct=100
-echo "${mhz} MHz (${pct}%)"
-GPU
+CUR=$(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || cat /sys/class/devfreq/*gpu*/cur_freq 2>/dev/null || echo 0)
+MAX=$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || cat /sys/class/devfreq/*gpu*/max_freq 2>/dev/null || echo 1)
+MHZ=$((CUR / 1000000))
+PCT=$((CUR * 100 / MAX))
+echo "${MHZ} MHz (${PCT}%)"
+GPUMHZ
 sudo chmod +x /usr/local/bin/gpu-mhz
 
-echo "[3/4] Configurando ~/.drirc y MangoHud..."
+echo "[4/5] Configurando ~/.drirc y MangoHud..."
+mkdir -p "$HOME/.config/MangoHud"
 cat << 'DRIRC' > "$HOME/.drirc"
 <driconf>
-  <device driver="turnip">
+  <device screen="0" driver="turnip">
     <application name="Default">
-      <option name="vk_dont_care_as_load" value="true" />
-      <option name="vk_x11_override_min_image_count" value="3" />
+      <option name="vk_x11_override_min_image_count" value="2" />
       <option name="vk_wsi_force_bgra8_unorm_first" value="true" />
-      <option name="tu_allow_oob_indirect_ubo_loads" value="true" />
+      <option name="mesa_glthread" value="true" />
     </application>
   </device>
 </driconf>
 DRIRC
 
-mkdir -p "$HOME/.config/MangoHud"
-cat << 'MANGO' > "$HOME/.config/MangoHud/MangoHud.conf"
-fps
-frametime
-cpu_stats
-cpu_temp
-ram
-vulkan_driver
-font_size=28
-custom_text=Adreno 650
-exec=/usr/local/bin/gpu-mhz
-MANGO
-
-echo "[4/4] Creando wrapper global /usr/local/bin/turnip-819..."
-sudo tee /usr/local/bin/turnip-819 > /dev/null << 'WRAPPER'
+echo "[5/5] Creando wrapper /usr/local/bin/turnip-819 (Vulkan puro por defecto, --zink opcional)..."
+sudo tee /usr/local/bin/turnip-819 >/dev/null << 'WRAPPER'
 #!/usr/bin/env bash
-
-export VK_ICD_FILENAMES="/opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.cortex-a77.json"
-export VK_DRIVER_FILES="$VK_ICD_FILENAMES"
-
-# Cache persistente de shaders en almacenamiento UFS
-export MESA_SHADER_CACHE_DISABLE=false
-export MESA_SHADER_CACHE_MAX_SIZE=6G
-export MESA_DISK_CACHE_SINGLE_FILE=1
-export MESA_DISK_CACHE_DATABASE=1
-
-# Perfil agresivo A650 (v819) + Triple Buffering Wayland/XWayland
-export TU_DEBUG=noconform,forcebin
-export MESA_VK_WSI_PRESENT_MODE=mailbox
-export MESA_VK_ABORT_ON_DEVICE_LOSS=0
-export mesa_glthread=true
-
-# Optimizacion DirectX -> Vulkan (DXVK / VKD3D)
-export DXVK_STATE_CACHE=1
-export DXVK_ASYNC=1
-export VKD3D_CONFIG=no_upload_hvv
-
-if [ -f "$HOME/.config/MangoHud/MangoHud.conf" ]; then
-    export MANGOHUD_CONFIGFILE="$HOME/.config/MangoHud/MangoHud.conf"
+PREFIX="/opt/turnip-v60-819"
+USE_ZINK=0
+if [ "${1:-}" = "--zink" ]; then
+    USE_ZINK=1
+    shift
 fi
-
+export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/freedreno_icd.cortex-a77.json"
+export VK_DRIVER_FILES="$VK_ICD_FILENAMES"
+export TU_DEBUG="${TU_DEBUG:-noconform}"
+export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-2G}"
+if [ "$USE_ZINK" -eq 1 ]; then
+    export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LIBGL_DRIVERS_PATH="$PREFIX/lib/dri"
+    export GBM_BACKENDS_PATH="$PREFIX/lib/gbm"
+    export MESA_LOADER_DRIVER_OVERRIDE=zink
+    export GALLIUM_DRIVER=zink
+    export mesa_glthread=true
+fi
 exec "$@"
 WRAPPER
 sudo chmod +x /usr/local/bin/turnip-819
 
-echo "Instalacion completada. Usa: turnip-819 <comando>"
+echo "Instalacion completada. Turnip v819 activo globalmente para Vulkan."
+echo "Uso opcional OpenGL->Zink: turnip-819 --zink <comando>"

@@ -541,8 +541,35 @@ install_gaming() {
         else
             bash "$US/turnip-v819/install.sh" "$turnip_tar"
         fi
+    elif [ -f /opt/turnip-v60-819/lib/libvulkan_freedreno.so ] && [ "$DRY_RUN" -eq 0 ]; then
+        mkdir -p /etc/vulkan/icd.d
+        cat << 'JSONEOF' > /etc/vulkan/icd.d/00-turnip-v60-819.json
+{
+    "ICD": {
+        "api_version": "1.4.370",
+        "library_arch": "64",
+        "library_path": "/opt/turnip-v60-819/lib/libvulkan_freedreno.so"
+    },
+    "file_format_version": "1.0.1"
+}
+JSONEOF
     else
         log "Nota: para Vulkan Turnip v819 optimizado (Adreno 650), compila userspace/turnip-v819/build-pc.sh en PC e instala con userspace/turnip-v819/install.sh."
+    fi
+
+    local armada_tar=""
+    for cand in "$REPO_DIR/armada-gaming.tar.zst" "$TARGET_HOME/armada-gaming.tar.zst" "$TARGET_HOME/armada-gaming-pack/armada-gaming.tar.zst" "/tmp/armada-gaming.tar.zst"; do
+        if [ -f "$cand" ]; then
+            armada_tar="$cand"
+            break
+        fi
+    done
+    if [ -n "$armada_tar" ] && [ -x "$REPO_DIR/scripts/install-armada-gaming.sh" ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] bash $REPO_DIR/scripts/install-armada-gaming.sh $armada_tar"
+        else
+            su -s /bin/bash "$TARGET_USER" -c "bash '$REPO_DIR/scripts/install-armada-gaming.sh' '$armada_tar'" || true
+        fi
     fi
     run install -m 0644 "$US/profile.d/xbox-sdl2.sh" /etc/profile.d/xbox-sdl2.sh
     run install -m 0644 "$US/gaming/udev/99-xbox-controller.rules" /etc/udev/rules.d/99-xbox-controller.rules

@@ -48,10 +48,6 @@ fi
 if ! grep -q "governor_tz_lite.o" "$KERNEL_DIR/drivers/devfreq/Makefile"; then
     echo 'obj-$(CONFIG_DEVFREQ_GOV_TZ_LITE) += governor_tz_lite.o' >> "$KERNEL_DIR/drivers/devfreq/Makefile"
 fi
-if [ -f "$KERNEL_DIR/drivers/gpu/drm/msm/msm_gpu_devfreq.c" ]; then
-    sed -i 's/"simple_ondemand"/"tz-lite"/g' "$KERNEL_DIR/drivers/gpu/drm/msm/msm_gpu_devfreq.c"
-fi
-
 echo "Listo. Ahora puedes compilar con:"
 echo "  make -C \"$KERNEL_DIR\" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- timelm_defconfig"
 echo "  make -C \"$KERNEL_DIR\" -j\$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs"

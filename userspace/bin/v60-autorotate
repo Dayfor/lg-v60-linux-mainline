@@ -154,6 +154,9 @@ def main():
     def waydroid_watcher():
         nonlocal last_rot, android_forced_landscape, last_plasma_set_t
         while running:
+            if not os.path.isdir("/var/lib/waydroid"):
+                time.sleep(15.0)
+                continue
             chk = subprocess.run(
                 ["pgrep", "-f", "lxc-start.*waydroid"],
                 stdout=subprocess.DEVNULL,
@@ -167,7 +170,7 @@ def main():
                         if target != last_rot:
                             apply_plasma_rotation(target, sync_waydroid=False)
                             last_rot = target
-                time.sleep(2.0)
+                time.sleep(10.0)
                 continue
 
             wproc = None
@@ -242,6 +245,8 @@ def main():
             continue
 
         if mon_proc is None or mon_proc.poll() is not None:
+            if mon_proc is not None:
+                time.sleep(5.0)
             cmd = (["stdbuf", "-oL", "monitor-sensor", "--accel"] if use_stdbuf else ["monitor-sensor", "--accel"])
             mon_proc = subprocess.Popen(
                 cmd,
