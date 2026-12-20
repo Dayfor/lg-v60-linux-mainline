@@ -48,7 +48,6 @@ CAMERAS = [
         "modes": [
             (4616, 3468, "16 MP (4:3)"),
             (4616, 2600, "4K+ (16:9)"),
-            (2312, 1304, "HD+ (16:9)"),
         ],
     },
     {
@@ -696,10 +695,24 @@ class V60CameraApp(Gtk.Application):
         def worker():
             err = None
             try:
-                time.sleep(0.15)
                 if use_flash:
                     set_flash_brightness(255)
-                capture_still_jpeg(cam["camera_id"], w, h, out_path, settle_frames=8, video_dir=video_dir)
+                last_exc = None
+                for attempt in range(10):
+                    time.sleep(0.25 if attempt == 0 else 0.25)
+                    try:
+                        capture_still_jpeg(cam["camera_id"], w, h, out_path, settle_frames=8, video_dir=video_dir)
+                        last_exc = None
+                        break
+                    except Exception as exc:
+                        last_exc = exc
+                        # Retry while wireplumber finishes releasing /dev/media0
+                        msg = str(exc).lower()
+                        if attempt < 9 and ("busy" in msg or "failed to start" in msg or "timeout" in msg or "no camera" in msg or "pipeline" in msg):
+                            continue
+                        raise
+                if last_exc is not None:
+                    raise last_exc
             except Exception as exc:
                 err = str(exc)
             finally:
@@ -834,6 +847,38 @@ def run_self_test() -> int:
         print(f"Photo JPEG OK: {jsize} bytes, dims={jw}x{jh}, header={hdr.hex()}")
         if jsize < 10240 or hdr[:2] != b"\xff\xd8" or (jw, jh) != (3468, 4616):
             print("FAIL: invalid JPEG or dims")
+            return 1
+
+        # Reject dead-black or constant-color frames by decoding raw RGB samples
+        dec_pipe = Gst.parse_launch(
+            f'filesrc location="{jpg_path}" ! jpegdec ! videoconvert ! '
+            f"videoscale ! video/x-raw,format=RGB,width=160,height=120 ! "
+            f"appsink name=dsink emit-signals=false max-buffers=1 drop=true"
+        )
+        dsink = dec_pipe.get_by_name("dsink")
+        dec_pipe.set_state(Gst.State.PLAYING)
+        try:
+            dsample = dsink.emit("try-pull-sample", 5 * Gst.SECOND)
+            if dsample is None:
+                print("FAIL: could not decode captured JPEG for pixel variance check")
+                return 1
+            dbuf = dsample.get_buffer()
+            dok, dmap = dbuf.map(Gst.MapFlags.READ)
+            if not dok:
+                print("FAIL: could not map decoded JPEG buffer")
+                return 1
+            rgb = bytes(dmap.data)
+            dbuf.unmap(dmap)
+        finally:
+            dec_pipe.set_state(Gst.State.NULL)
+        import math
+        mn = min(rgb)
+        mx = max(rgb)
+        mean = sum(rgb) / len(rgb)
+        std = math.sqrt(sum((v - mean) ** 2 for v in rgb) / len(rgb))
+        print(f"Photo pixel stats: min={mn} max={mx} mean={mean:.2f} std={std:.2f}")
+        if (mx - mn) <= 10 or std <= 1.0:
+            print("FAIL: captured JPEG is flat/dead-black")
             return 1
 
         mp4_path = os.path.join(tmp, "test.mp4")
