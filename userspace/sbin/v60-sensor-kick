@@ -1,27 +1,25 @@
 #!/bin/sh
-# Wait for hexagonrpcd to finish loading the factory sensor registry before starting iio-sensor-proxy
-sleep 5
-for i in 1 2 3; do
-    has_accel=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null || true)
-    if [ "$has_accel" = "b true" ]; then
+# Ensure iio-sensor-proxy reports HasAccelerometer=true before sddm/kwin_wayland starts.
+has_accel() {
+    val=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null || true)
+    [ "$val" = "b true" ]
+}
+
+# Start iio-sensor-proxy non-blocking so systemd transactions never deadlock
+systemctl --no-block start iio-sensor-proxy.service 2>/dev/null || true
+
+# Fast-poll every 0.5s for up to 25s
+n=0
+while [ "$n" -lt 50 ]; do
+    if has_accel; then
         exit 0
     fi
-    if [ "$i" -eq 1 ]; then
-        sleep 5
+    n=$((n + 1))
+    # Trigger one non-blocking restart after ~10s if still not ready
+    if [ "$n" -eq 20 ]; then
         systemctl reset-failed iio-sensor-proxy.service 2>/dev/null || true
-        systemctl restart iio-sensor-proxy.service 2>/dev/null || true
-        sleep 5
-        continue
+        systemctl --no-block restart iio-sensor-proxy.service 2>/dev/null || true
     fi
-    systemctl stop iio-sensor-proxy.service hexagonrpcd.service 2>/dev/null || true
-    [ -w /sys/class/remoteproc/remoteproc0/state ] && echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
-    sleep 1
-    systemctl start hexagonrpcd.service 2>/dev/null || true
-    sleep 2
-    [ -w /sys/class/remoteproc/remoteproc0/state ] && echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
-    sleep 10
-    systemctl reset-failed iio-sensor-proxy.service 2>/dev/null || true
-    systemctl restart iio-sensor-proxy.service 2>/dev/null || true
-    sleep 5
+    sleep 0.5
 done
 exit 0

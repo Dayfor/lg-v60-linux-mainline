@@ -103,7 +103,7 @@ as_user() {
     local uid
     uid="$(id -u "$TARGET_USER")"
     [ -S "/run/user/$uid/bus" ] || return 0
-    su -s /bin/sh "$TARGET_USER" -c "XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus $*"
+    su -s /bin/sh "$TARGET_USER" -c "export XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus; $*"
 }
 
 install_sudoer() {
@@ -202,6 +202,44 @@ if raw or items:
 PY
 }
 
+install_apt_deps() {
+    local mods=("$@")
+    local pkgs=()
+    local m
+    for m in "${mods[@]}"; do
+        case "$m" in
+            telemetry|app-manager|mouse|nav|float-hub)
+                pkgs+=(python3-pyqt6 python3-psutil) ;;
+        esac
+        case "$m" in
+            camera)
+                pkgs+=(v4l-utils gstreamer1.0-libcamera gir1.2-gtk-4.0 gir1.2-gst-plugins-base-1.0 python3-gi) ;;
+            nav)
+                pkgs+=(ydotool) ;;
+            float-hub)
+                pkgs+=(gir1.2-gtklayershell-0.1 libgtk-layer-shell0 gir1.2-gtk-3.0 python3-gi-cairo) ;;
+            gaming)
+                pkgs+=(squashfs-tools zstd curl vulkan-tools) ;;
+        esac
+    done
+    [ ${#pkgs[@]} -gt 0 ] || return 0
+    command -v apt-get >/dev/null 2>&1 || return 0
+    local unique_pkgs=() missing=() p
+    mapfile -t unique_pkgs < <(printf '%s\n' "${pkgs[@]}" | awk '!seen[$0]++')
+    for p in "${unique_pkgs[@]}"; do
+        dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+    done
+    [ ${#missing[@]} -gt 0 ] || return 0
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "[dry-run] apt-get install -y ${missing[*]}"
+        return 0
+    fi
+    log "Instalando dependencias de sistema faltantes: ${missing[*]}..."
+    apt-get update -qq || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}" || \
+        log "Aviso: no se pudieron instalar algunos paquetes (${missing[*]}). Verifica conexión a internet."
+}
+
 ensure_i18n() {
     log "Instalando módulo multiidioma compartido (v60_i18n.py)..."
     run install -d -m 0755 "$PY_DIST"
@@ -277,6 +315,7 @@ install_nav() {
 
     if [ -f "$US/systemd/system/ydotoold.service" ]; then
         run install -m 0644 "$US/systemd/system/ydotoold.service" /etc/systemd/system/ydotoold.service
+        as_user "systemctl --user mask --now ydotool.service" || true
         if [ "$IS_LIVE" -eq 1 ]; then
             run systemctl daemon-reload
             run systemctl enable --now ydotoold.service || true
@@ -458,9 +497,9 @@ remove_float_hub() {
 }
 
 install_autorotate_dock() {
-    log "Instalando utilidades de Rotación, Escala y DisplayPort/HDMI Dock..."
+    log "Instalando utilidades de Escala y DisplayPort/HDMI Dock (rotación nativa KWin)..."
     run install -d -m 0755 /usr/local/bin /usr/local/sbin /etc/sudoers.d /etc/udev/rules.d
-    for f in v60-autorotate v60-autorotate-ctl v60-hdmi-dock v60-dp-mode v60-scale v60-perf; do
+    for f in v60-hdmi-dock v60-dp-mode v60-scale v60-perf; do
         run install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
     done
     run install -m 0755 "$US/sbin/v60-waydroid-sync" /usr/local/sbin/v60-waydroid-sync
@@ -472,31 +511,26 @@ install_autorotate_dock() {
     done
 
     run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
-    for svc in v60-autorotate.service v60-hdmi-dock.service; do
-        run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/$svc" "$TARGET_HOME/.config/systemd/user/$svc"
-    done
+    run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/v60-hdmi-dock.service" "$TARGET_HOME/.config/systemd/user/v60-hdmi-dock.service"
 
-    run install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui
-    run install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml" \
-        /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml
     run install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui
     run install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/metadata.json" \
         /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/metadata.json
     run install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui/main.qml" \
         /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui/main.qml
     register_qs "org.kde.plasma.quicksetting.v60scale" "org.kde.plasma.quicksetting.mobiledata"
-    as_user "systemctl --user daemon-reload && systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service" || true
+    as_user "systemctl --user disable --now v60-autorotate.service 2>/dev/null || true; systemctl --user daemon-reload && systemctl --user enable --now v60-hdmi-dock.service" || true
 }
 
 remove_autorotate_dock() {
-    log "Desinstalando utilidades de Rotación, Escala y DisplayPort/HDMI Dock..."
-    as_user "systemctl --user disable --now v60-autorotate.service v60-hdmi-dock.service" || true
+    log "Desinstalando utilidades de Escala y DisplayPort/HDMI Dock..."
+    as_user "systemctl --user disable --now v60-hdmi-dock.service" || true
     unregister_qs "org.kde.plasma.quicksetting.v60scale"
-    run rm -f /usr/local/bin/v60-autorotate /usr/local/bin/v60-autorotate-ctl /usr/local/bin/v60-hdmi-dock \
+    run rm -f /usr/local/bin/v60-hdmi-dock \
               /usr/local/bin/v60-dp-mode /usr/local/bin/v60-scale /usr/local/bin/v60-perf \
               /usr/local/sbin/v60-waydroid-sync /etc/sudoers.d/v60-sensor-dock /etc/sudoers.d/v60-waydroid-sync \
               /etc/udev/rules.d/60-v60-dp-power.rules /etc/udev/rules.d/60-v60-usb-hub-power.rules \
-              "$TARGET_HOME/.config/systemd/user/v60-autorotate.service" "$TARGET_HOME/.config/systemd/user/v60-hdmi-dock.service"
+              "$TARGET_HOME/.config/systemd/user/v60-hdmi-dock.service"
     run rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale
     as_user "systemctl --user daemon-reload" || true
 }
@@ -702,7 +736,7 @@ Módulos opcionales individuales:
   app-manager     [$(status_mark /usr/local/bin/v60-app-manager.py)] Gestor de Apps, RAM, cachés y Compactador de Ventanas
   mouse           [$(status_mark /usr/local/bin/v60-mouse-config.py)] Modo Ratón táctil + QuickSetting
   float-hub       [$(status_mark /usr/local/bin/v60-float-hub.py)] Hub Flotante Wayland + mando virtual + QuickSetting
-  autorotate-dock [$(status_mark /usr/local/bin/v60-autorotate)] Rotación SLPI, Escala y DP/HDMI Dock
+  autorotate-dock [$(status_mark /usr/local/bin/v60-hdmi-dock)] Escala y DP/HDMI Dock (rotación nativa KWin)
   gaming          [$(status_mark /usr/local/bin/steam)] Wrapper Steam, Turnip, Box64, ZRAM 1.5x y swapfile
   es-keyboard     [$(status_mark "$TARGET_HOME/.local/share/plasma/keyboard/layouts/es_ES/main.qml")] Teclado virtual español (es_ES)
 
@@ -757,6 +791,10 @@ fi
 
 require_root "$@"
 RESOLVED=($(expand_targets "${TARGETS[@]}"))
+
+if [ "$ACTION" = "install" ]; then
+    install_apt_deps "${RESOLVED[@]}"
+fi
 
 for mod in "${RESOLVED[@]}"; do
     if [ "$ACTION" = "install" ]; then

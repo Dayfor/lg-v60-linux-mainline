@@ -323,7 +323,7 @@ class ResponsiveGrid(QWidget):
 class SlowProbeWorker(QThread):
     data_ready = pyqtSignal(dict)
     SYS_SERVICES = ("v60-thermal-manager", "iio-sensor-proxy", "hexagonrpcd", "NetworkManager", "ModemManager", "bluetooth", "sshd")
-    USR_SERVICES = ("v60-autorotate", "v60-hdmi-dock", "pipewire")
+    USR_SERVICES = ("v60-jack-switch", "v60-hdmi-dock", "pipewire")
 
     def __init__(self):
         super().__init__()

@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Patch upstream plasma-nm kcm_mobile_wifi.so Wi-Fi switch loop (onCheckedChanged -> onToggled).
+
+Upstream plasma-nm 6.7.x binds wifiSwitch.checked to enabledConnections.wirelessEnabled
+and resets the binding inside onCheckedChanged, causing an infinite ON/OFF toggle loop
+when toggling Wi-Fi in Settings. Replacing only wifiSwitch's onCheckedChanged with
+onToggled (keeping Qt.binding so external rfkill/QuickSetting updates still reflect in
+the UI, and fitting a single pure ZSTD frame with zero skippable frames into the exact
+original Qt RCC byte length) fixes it cleanly and idempotently.
+"""
+
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+TARGET = "/usr/lib/aarch64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/kcm_mobile_wifi.so"
+BACKUP = TARGET + ".v60.orig"
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def decompress(buf: bytes):
+    p = subprocess.run(["zstd", "-d", "-c"], input=buf, capture_output=True)
+    if p.returncode != 0:
+        return None
+    return p.stdout
+
+
+def compress(buf: bytes, flags):
+    cmd = ["zstd", *flags, "-q", "--no-check", f"--stream-size={len(buf)}", "-c"]
+    p = subprocess.run(cmd, input=buf, capture_output=True)
+    if p.returncode != 0 or len(p.stdout) < 6:
+        return None
+    # Qt6 RCC requires Single_Segment=1 and Frame_Content_Size present (FHD=0x60)
+    if (p.stdout[4] & 0x60) != 0x60:
+        return None
+    return p.stdout
+
+
+def fit_exact_single_frame(base_qml: bytes, target_len: int):
+    """Find a single pure ZSTD frame (FHD=0x60) whose compressed size equals target_len exactly."""
+    flag_sets = (
+        ["-19"],
+        ["--ultra", "-22"],
+        ["-15"],
+        ["-12"],
+        ["-9"],
+        ["-6"],
+        ["-3"],
+        ["-1"],
+    )
+    # Try exact match with plain whitespace/comment padding, growing deterministic entropy
+    # inside a trailing QML comment only if needed to hit target_len byte-for-byte.
+    alphabet = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+    # First check unpadded / minimal comment
+    for flags in flag_sets:
+        comp = compress(base_qml, flags)
+        if comp and len(comp) == target_len:
+            return base_qml, comp
+
+    # Use highest compression flag set that starts strictly smaller than target_len
+    base_flags = None
+    for flags in flag_sets:
+        comp = compress(base_qml, flags)
+        if comp and len(comp) < target_len:
+            base_flags = flags
+            break
+    if base_flags is None:
+        return None, None
+
+    # Deterministically tune a harmless trailing JS comment until len(comp) == target_len
+    # First grow quickly with pseudo-random-like bytes, then adjust length by 1 byte.
+    pad = bytearray(b"\n// ")
+    for step in range(200):
+        cand = base_qml + bytes(pad)
+        comp = compress(cand, base_flags)
+        if comp is None:
+            continue
+        diff = target_len - len(comp)
+        if diff == 0:
+            return cand, comp
+        if diff > 0:
+            # Need slightly more compressed bytes
+            chunk = max(1, min(diff, 4))
+            for k in range(chunk):
+                pad.append(alphabet[(step * 17 + k * 31 + len(pad) * 13) % len(alphabet)])
+        else:
+            # Overshot: pop one byte and switch to lower-entropy char if needed
+            if len(pad) > 4:
+                pad.pop()
+                pad[-1] = ord(" ") if (step % 2 == 0) else alphabet[(step * 7) % len(alphabet)]
+            else:
+                break
+    return None, None
+
+
+def main() -> int:
+    if not os.path.exists(TARGET):
+        print(f"v60-fix-plasma-wifi: {TARGET} not found; skipping.")
+        return 0
+
+    data = open(TARGET, "rb").read()
+
+    # Locate the Qt RCC ZSTD entry containing wifiSwitch
+    match_off = None
+    match_len = None
+    raw_qml = None
+    for m in re.finditer(re.escape(ZSTD_MAGIC), data):
+        off = m.start()
+        if off < 4:
+            continue
+        frame_len = int.from_bytes(data[off - 4 : off], "big")
+        if frame_len < 64 or off + frame_len > len(data):
+            continue
+        out = decompress(data[off : off + frame_len])
+        if out and b"id: wifiSwitch" in out:
+            match_off = off
+            match_len = frame_len
+            raw_qml = out
+            break
+
+    if raw_qml is None:
+        print("v60-fix-plasma-wifi: wifiSwitch QML frame not found; nothing to do.")
+        return 0
+
+    # Replace ONLY the wifiSwitch block's onCheckedChanged: with onToggled:
+    # keeping checked = Qt.binding(() => enabledConnections.wirelessEnabled);
+    pat = re.compile(
+        rb"(id:\s*wifiSwitch\b.*?checked:\s*enabledConnections\.wirelessEnabled\s*\n\s*)onCheckedChanged:(?=\s*\{)",
+        re.S,
+    )
+    base_qml, n = pat.subn(rb"\1onToggled:", raw_qml, count=1)
+    if n == 0:
+        print("v60-fix-plasma-wifi: already patched (no wifiSwitch onCheckedChanged).")
+        return 0
+
+    # Trim one internal comment line to guarantee ample compression headroom
+    base_qml = re.sub(
+        rb"[ \t]*// separate property for visible since visible is false when the whole card is not visible\n",
+        b"",
+        base_qml,
+        count=1,
+    )
+
+    patched_qml, chosen = fit_exact_single_frame(base_qml, match_len)
+    if chosen is None or len(chosen) != match_len:
+        print(
+            f"v60-fix-plasma-wifi: could not fit exact single ZSTD frame into {match_len} bytes.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Verify round-trip decompression before touching target
+    verify = decompress(chosen)
+    if verify != patched_qml:
+        print("v60-fix-plasma-wifi: round-trip zstd verification failed!", file=sys.stderr)
+        return 1
+
+    if not os.path.exists(BACKUP):
+        shutil.copy2(TARGET, BACKUP)
+
+    new_data = data[:match_off] + chosen + data[match_off + match_len :]
+    assert len(new_data) == len(data)
+
+    target_dir = os.path.dirname(TARGET)
+    st = os.stat(TARGET)
+    fd, tmp_path = tempfile.mkstemp(prefix=".kcm_mobile_wifi.so.", dir=target_dir)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(new_data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_path, st.st_mode & 0o7777)
+        os.chown(tmp_path, st.st_uid, st.st_gid)
+        os.replace(tmp_path, TARGET)
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+    print(
+        f"v60-fix-plasma-wifi: patched {TARGET} at 0x{match_off:x} "
+        f"(single pure ZSTD frame, {match_len} bytes exact, QML {len(patched_qml)} bytes)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

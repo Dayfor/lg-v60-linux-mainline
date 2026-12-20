@@ -147,6 +147,13 @@ if [ -b /dev/disk/by-partlabel/sns ]; then
             cp -a "$MNT_SNS/sensors/registry/registry/." /usr/share/qcom/registry/registry/
             echo "Registros de fábrica de sensores (sns) sincronizados: $(ls /usr/share/qcom/sensors/registry/registry/ | wc -l) archivos."
         fi
+        if [ -f "$MNT_SNS/sensors/registry/sns_reg_version" ]; then
+            install -m 0644 "$MNT_SNS/sensors/registry/sns_reg_version" /usr/share/qcom/sensors/registry/sns_reg_version
+            install -m 0644 "$MNT_SNS/sensors/registry/sns_reg_version" /usr/share/qcom/registry/sns_reg_version
+        fi
+        if [ -f "$MNT_SNS/sensors/sensors_list.txt" ]; then
+            install -m 0644 "$MNT_SNS/sensors/sensors_list.txt" /usr/share/qcom/sensors/sensors_list.txt
+        fi
         if [ -d "$MNT_SNS/sensors/registry/config" ]; then
             mkdir -p /usr/share/qcom/sensors/registry/config
             cp -an "$MNT_SNS/sensors/registry/config/." /usr/share/qcom/sensors/registry/config/ 2>/dev/null || true
