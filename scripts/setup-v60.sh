@@ -24,7 +24,20 @@ echo "  Usuario: $TARGET_USER | Kernel: $KVER"
 echo "=================================================================="
 
 echo ""
-echo "=== [1/4] Instalando módulos del kernel (si falta /lib/modules/$KVER) ==="
+echo "=== [1/4] Comprobando dependencias base e instalando módulos del kernel ==="
+if command -v apt-get >/dev/null 2>&1; then
+    BASE_MISSING=()
+    command -v zstd >/dev/null 2>&1 || BASE_MISSING+=(zstd)
+    command -v iw >/dev/null 2>&1 || BASE_MISSING+=(iw)
+    command -v curl >/dev/null 2>&1 || BASE_MISSING+=(curl)
+    python3 -c "import PyQt6" >/dev/null 2>&1 || BASE_MISSING+=(python3-pyqt6)
+    if [ ${#BASE_MISSING[@]} -gt 0 ]; then
+        echo "  -> Instalando paquetes faltantes: ${BASE_MISSING[*]}..."
+        apt-get update -qq || true
+        DEBIAN_FRONTEND=noninteractive apt-get install -y "${BASE_MISSING[@]}" || \
+            echo "  -> AVISO: no se pudieron instalar ${BASE_MISSING[*]} (¿sin conexión?)"
+    fi
+fi
 if [ ! -d "/lib/modules/$KVER/kernel" ]; then
     MOD_TAR=""
     for cand in \

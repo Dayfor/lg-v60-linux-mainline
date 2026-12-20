@@ -29,8 +29,8 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | SoC & Almacenamiento Interno (UFS) | `ufshcd`, `ufs-qcom` (`write back` nativo + `sysctl` balanceado) | Funcional (root en UFS `/dev/sda28`) |
 | Pantalla OLED (`sw43103` 1080x2460) | `panel-lg-sw43103.c` (DSI CMD) | Funcional con brillo por backlight |
 | Pantalla táctil (`sw42902`) y Stylus Wacom AES | `lg-sw42902.c` (`BTN_TOOL_PEN`, presión 4096, inclinación, `dev_pm_ops` + `enable_irq_wake`) | Funcional (táctil + lápiz AES + wakeup) |
-| Wi-Fi, Bluetooth, NFC & Radio FM | `ath11k_pci` + `qca6390` + `bluez` (`BT_LE`, `BT_RFCOMM`, `BT_BNEP`, `wifi.powersave = 2`, `iw power_save off`, PCIe `on`) + `nxp-nci-i2c` (`@0x28` en `&i2c1`, `nfc0`) + `radio-rtc6226` (`@0x64` en `&i2c15`) | Funcional (audio BT HFP/BLE + NFC + módulo FM V4L2) |
-| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V, `DCIN` habilitado) + `qcom_fg.c` + `v60-thermal-manager.sh` | Funcional (respeta negociación TCPM USB-PD y protege por temperatura) |
+| Wi-Fi, Bluetooth, NFC & Radio FM | `ath11k_pci` + `qca6390` + `bluez` (`BT_LE`, `BT_RFCOMM`, `BT_BNEP`, `wifi.powersave = 3`, `iw power_save on`, PCIe `auto` en `balanced`/`powersave`) + `v60-fix-plasma-wifi` (parche idempotente al bucle ON/OFF de `plasma-nm`) + `nxp-nci-i2c` (`@0x28` en `&i2c1`, `nfc0`) + `radio-rtc6226` (`@0x64` en `&i2c15`) | Funcional (audio BT HFP/BLE + Wi-Fi estable + NFC + módulo FM V4L2) |
+| Carga USB-C PD y Fuel Gauge | `qcom_pm8150b_charger.c` (`RCHG 98%`, `AICL 4.3V`, `try-power-role = "sink"`, `SW_OVERRIDE_HC_MODE`, `0x0c` 5V–12V, `DCIN` habilitado) + `qcom_fg.c` (`BATT_MONOTONIC_SOC` sin saltos tras reinicio + compensación térmica stock) + modo carga apagado (`chargerlogo`) en `initramfs` + `v60-thermal-manager.sh` | Funcional (sin saltos de batería, respeta TCPM USB-PD y protege por temperatura) |
 | Carga inalámbrica Qi (`IDT P9222`) | `idtp9222_charger.c` (`&i2c4` `@0x61`, BPP/EPP + FOD, GPIOs `11`/`83`/`pm8150b_2`) | Soportado en kernel/DTS (`power_supply/wireless`) |
 | Switches Hall / Funda Dual Screen | `gpio-keys-cover` (`SW_LID` GPIO 126, `SW_TABLET_MODE` GPIO 134, `SW_DOCK` GPIO 121) | Soportado en DTS |
 | Cámara trasera gran angular (`s5k3m5`) | `samsung,s5k3m5` en `&cci0_i2c1` + `camss` + `libcamera` SoftISP (`FD650` + `s5k3m5.yaml` con CCM fábrica) | Funcional (`4208x3120` @ 30 fps con `cam` + matriz color 3x3) |
@@ -39,7 +39,7 @@ Este comando verifica `SHA256SUMS.txt`, flashea `vbmeta_b`, `dtbo_b`, `boot_b`, 
 | USB-C DisplayPort / HDMI | `qcom-qmp-combo-phy` (`orientation-switch`) + `dp_panel.c` (`24 bpp` máx.) + `v60-hdmi-dock` | Funcional (`1920x1080@60Hz` / 4K30) |
 | Altavoces estéreo, Jack 3.5 mm & Audio DP | `tfa987x.c` (boost 10V `tfa98xx.cnt` + TDM 24-bit) + `es9218p.c` (24-bit/192 kHz, `ESS_0103`, cambio en vivo Normal/HiFi2/AUX) + `q6dsp-lpass-ports.c`/`sm8250.c` + PipeWire (`50-v60-audio-hires`, `51-v60-speaker-dsp`) + ALSA UCM2 (`LG/timelm` + `VoiceCall` + `Mic2` ASMR stock) + `v60-audio-ctl` | Altavoces 10V DSP, llamadas (`VoiceCall`), audio DP, Quad DAC Hi-Res 24-bit/192 kHz bit-perfect, mic headset y ASMR `AMIC1+AMIC5` |
 | Háptica | `dw7800-haptics.c` + `qcom-spmi-haptics.c` | Funcional |
-| Rotación automática, Giroscopio & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch`) + `iio-sensor-proxy` + `v60-autorotate` + `v60-gyro-uinput` (`libssc2` -> `/dev/uinput` para Steam Input/emuladores bajo demanda) | Funcional (QuickSetting + giroscopio real en juegos) |
+| Rotación automática, Giroscopio & SLPI | `hexagonrpcd` (`0001-v60-virt-dir-readdir.patch` + `sns_reg_version`/`sensors_list.txt` de `sns` en solo lectura) + `iio-sensor-proxy` + `v60-sensor-kick` (`Before=sddm.service`) + **rotación automática nativa de KWin / Plasma Mobile** + brillo automático soportado + `v60-gyro-uinput` (`libssc2` -> `/dev/uinput`) | Funcional (rotación y brillo automático nativos sin daemon externo + giroscopio real en juegos) |
 | Energía, CPU, GPU & Térmica PMIC | `governor_msm_adreno_tz.c` (`msm-adreno-tz`, 8 OPPs + `a650_zap.*`/`sqe`/`gmu` en `initramfs`) + `llcc_bwmon` + `cpu_bwmon` + `SCHED_CLUSTER`/`UCLAMP`/`MGLRU`/`TEO`/`TCP_BBR` + `QCOM_SPMI_ADC_TM5=y` built-in + `v60-power-profile` (gobernador stock `msm-adreno-tz` 8 OPPs en AC y batería) + `v60-thermal-manager.sh` | Escalado dinámico Adreno 650 (`150–800 MHz`) en AC y batería |
 | Módem 5G SDX55M & Periféricos Gaming | `rmtfs_mem` en DTS + `v60-sdx55-rfsd` + `v60-sdx55-efssave` + drivers built-in (`=y`) PS4/PS5/Nintendo/Xbox con Force Feedback + `exFAT`/`NTFS3` | EFS persistente + mandos y almacenamiento plug-and-play |
 
@@ -92,7 +92,11 @@ ninja -C build-arm64
    sudo apt update
    grep -vE '^\s*#|^\s*$' userspace/apt/packages-core.txt | sudo xargs -r apt install -y
    ```
-3. Aplica la configuración base hardware limpia (sin apps extra, sin Gaming/Steam ni ajustes personales):
+3. Configura todo el sistema en un solo comando (módulos del kernel, dependencias base APT, extracción en solo lectura de firmware/sensores `sns`/EFS y enlace de drivers):
+   ```bash
+   sudo ./scripts/setup-v60.sh
+   ```
+   También puedes ejecutar `install-userspace.sh` directamente para una base limpia Mobian + hardware V60 (sin apps extra, sin Gaming/Steam ni ajustes personales):
    ```bash
    # En terminal interactiva pregunta si quieres añadir extras opcionales:
    sudo ./scripts/install-userspace.sh --user mobian
@@ -101,16 +105,16 @@ ninja -C build-arm64
    sudo ./scripts/install-userspace.sh --user mobian --core-only
    # Extrae blobs en solo lectura desde slot A (extract-stock-firmware.sh) y enlaza módulos, firmware, UCM2, libcamera y SLPI (link-drivers.sh)
    ```
-4. En la sesión gráfica del usuario, activa los servicios base de sesión:
+4. En la sesión gráfica del usuario, activa los servicios base de sesión (la rotación automática es nativa de KWin/Plasma Mobile):
    ```bash
-   systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service
+   systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service
    ```
 
 ---
 
 ## Módulos y Apps Opcionales (`install-v60-apps.sh`)
 
-Después de tener Mobian base limpio, puedes instalar o desinstalar cualquier utilidad adicional por separado o por packs usando [`scripts/install-v60-apps.sh`](scripts/install-v60-apps.sh) (ver detalles y dependencias APT en [`docs/OPTIONAL_APPS.md`](docs/OPTIONAL_APPS.md)):
+Después de tener Mobian base limpio, puedes instalar o desinstalar cualquier utilidad adicional por separado o por packs usando [`scripts/install-v60-apps.sh`](scripts/install-v60-apps.sh) — instala automáticamente las dependencias APT de Debian/Mobian que falten (`python3-pyqt6`, `python3-psutil`, `ydotool`, `gir1.2-gtklayershell-0.1`, `libgtk-layer-shell0`, `v4l-utils`, `squashfs-tools`, `zstd`, `curl`, `vulkan-tools`, etc.). Ver detalles en [`docs/OPTIONAL_APPS.md`](docs/OPTIONAL_APPS.md):
 
 ```bash
 # Ver módulos disponibles y su estado
@@ -134,6 +138,6 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 - **Gestor de Apps V60 (`app-manager` — `v60-app-manager.py` + `v60-phoc-*`)**: RAM en vivo, cachés, permisos Flatpak, delegación de juegos y compactador de ventanas por app (`kwinrulesrc` + escala interna por ventana).
 - **Modo Ratón V60 (`mouse` — `v60-mouse-config.py` + `mouse_touch.py`)**: Puntero táctil `uinput` consciente de la rotación + QuickSetting y botón Asistente.
 - **V60 Hub Flotante (`float-hub` — `v60-float-hub.py` + `v60-float-hubd.py`)**: Mando virtual Xbox 360 (`uinput`) + teclado/ratón multitáctil en overlay `GtkLayerShell`, perfiles de energía y DisplayPort.
-- **Gaming opcional (`gaming`)**: Wrapper `steam`, Turnip (`turnip-gaming.sh`), SDL (`xbox-sdl2.sh`), `steam_filedialog_fix.c`, reglas Box64, ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB). *(Si quieres el cliente Steam ARM64 + FEX, habilita `sudo dpkg --add-architecture armhf && sudo apt update`, instala `userspace/apt/packages-gaming.txt` y ejecuta `./scripts/install-steam-arm64.sh`).*
+- **Gaming opcional (`gaming`)**: Wrapper `steam`, Turnip v819 (`turnip-gaming.sh`), SDL (`xbox-sdl2.sh`), `steam_filedialog_fix.c`, reglas Box64, ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB). Para **Armada Gaming (Steam ARM64 + FEX + Proton-CachyOS ARM64)** usa [`scripts/install-armada-gaming.sh`](scripts/install-armada-gaming.sh) junto al bundle `armada-gaming.tar.zst` (auto-detecta `steam-factory.tar.zst`, extrae `ArchLinux.sqsh` en `/opt/armada-gaming/fex/fex-mesa`, activa `Multiblock=1`, configura Turnip v819, copia `extra-libs/` incl. `libfmt.so.11` e instala `libluajit-5.1-2` y `libgtk2.0-0t64`).
 - **Teclado español opcional (`es-keyboard`)**: Layout personalizado `es_ES` para Plasma Keyboard.
 - **Multiidioma automático (`v60_i18n.py`)**: Todas las apps gráficas, `.desktop` y QuickSettings detectan automáticamente el idioma del sistema (`es` / `en`).

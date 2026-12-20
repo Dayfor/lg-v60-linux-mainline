@@ -127,12 +127,13 @@ rm -f \
 
 echo "=== 2. Instalando utilidades base de hardware en /usr/local ==="
 install -d -m 0755 /usr/local/bin /usr/local/sbin
-for f in v60-audio-ctl v60-autorotate v60-autorotate-ctl v60-display-ctl.py v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
+for f in v60-audio-ctl v60-display-ctl.py v60-dp-mode v60-hdmi-dock v60-jack-switch v60-modem-setup v60-perf v60-scale v60-sim-hotplug v60-thermal-manager.sh; do
     install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
 done
-for f in v60-automount v60-bt-printer-setup v60-modem-rfs-sync v60-ucm2-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
+for f in v60-automount v60-bt-printer-setup v60-fix-plasma-wifi v60-modem-rfs-sync v60-ucm2-sync v60-power-tune v60-sdx55-efssave v60-sdx55-rfsd v60-sensor-kick v60-waydroid-sync; do
     install -m 0755 "$US/sbin/$f" "/usr/local/sbin/$f"
 done
+/usr/local/sbin/v60-fix-plasma-wifi || true
 
 echo "=== 3. Instalando unidades systemd hardware y drop-ins ==="
 install -d -m 0755 /etc/systemd/system
@@ -145,9 +146,13 @@ for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.servic
 done
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
-for svc in v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service; do
+for svc in v60-hdmi-dock.service v60-jack-switch.service; do
     install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/$svc" "$TARGET_HOME/.config/systemd/user/$svc"
 done
+# Retirar daemon externo legacy de rotación (ahora se usa KWin/Plasma Mobile nativo)
+rm -f /usr/local/bin/v60-autorotate /usr/local/bin/v60-autorotate-ctl \
+      "$TARGET_HOME/.config/systemd/user/v60-autorotate.service" \
+      "$TARGET_HOME/.config/v60-autorotate-disabled"
 
 echo "=== 4. Instalando udev hardware, Polkit, modules-load, sysctl y NetworkManager ==="
 install -d -m 0755 /etc/udev/rules.d /etc/polkit-1/rules.d /etc/modules-load.d /etc/sysctl.d /etc/NetworkManager/conf.d
@@ -223,12 +228,7 @@ if [ -f "$US/plasma/plasmaparc" ]; then
     install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/plasma/plasmaparc" "$TARGET_HOME/.config/plasmaparc"
 fi
 
-echo "=== 7. Instalando Quick Settings de hardware (rotación y escala) ==="
-install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui
-install -m 0644 \
-    "$US/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml" \
-    /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml
-
+echo "=== 7. Instalando Quick Settings de hardware (escala; rotación usa Plasma Mobile nativo) ==="
 install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui
 install -m 0644 \
     "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/metadata.json" \
@@ -308,10 +308,10 @@ for nmc in /etc/NetworkManager/system-connections/*.nmconnection; do
     [ -f "$nmc" ] && sed -i 's/^powersave=2$/powersave=3/' "$nmc"
 done
 
-# Desactivar rotación interna automática de KWin (la gestiona v60-autorotate por SLPI)
+# Habilitar rotación automática nativa de KWin/Plasma Mobile (eliminar bloqueo legacy AutoRotate=false)
 if command -v kwriteconfig6 >/dev/null 2>&1; then
     install -d -m 0700 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config"
-    su -s /bin/sh "$TARGET_USER" -c 'kwriteconfig6 --file kwinrc --group Wayland --key AutoRotate false' 2>/dev/null || true
+    su -s /bin/sh "$TARGET_USER" -c 'kwriteconfig6 --file kwinrc --group Wayland --key AutoRotate --delete' 2>/dev/null || true
 fi
 
 echo "=== 10. Habilitando servicios base y desactivando unidades heredadas rotas ==="
@@ -323,7 +323,7 @@ if ! is_chroot_like; then
     systemctl enable v60-display-wake.service || true
     TARGET_UID="$(id -u "$TARGET_USER")"
     if [ -S "/run/user/$TARGET_UID/bus" ]; then
-        su -s /bin/sh "$TARGET_USER" -c "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user daemon-reload && XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service" 2>/dev/null || true
+        su -s /bin/sh "$TARGET_USER" -c "export XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus; systemctl --user disable --now v60-autorotate.service 2>/dev/null || true; systemctl --user daemon-reload && systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service" 2>/dev/null || true
     fi
 else
     systemctl enable v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
