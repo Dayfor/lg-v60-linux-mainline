@@ -53,7 +53,7 @@ PKG_CONFIG_LIBDIR="/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig" \
 meson setup "$WORK_DIR/build" \
   --cross-file "$WORK_DIR/cross-arm64.txt" \
   -Dplatforms=x11,wayland \
-  -Dgallium-drivers= \
+  -Dgallium-drivers=zink \
   -Dvulkan-drivers=freedreno \
   -Dfreedreno-kmds=msm \
   -Dbuildtype=release \

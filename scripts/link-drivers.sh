@@ -57,6 +57,36 @@ fi
 [ -e "$FW_ATH11K/bdwlan.elf" ] && [ ! -e "$FW_ATH11K/board.bin" ] && ln -sf "bdwlan.elf" "$FW_ATH11K/board.bin"
 [ -e "$FW_ATH11K/bdwlan.elf" ] && [ ! -e "$FW_ATH11K/board-2.bin" ] && ln -sf "bdwlan.elf" "$FW_ATH11K/board-2.bin"
 
+# Restaurar EFS reales de 2 MB para SDX55M si faltan o son stubs (< 100 KB)
+mkdir -p /lib/firmware/qcom/sdx55m
+for n in 1 2 3; do
+    src="/dev/disk/by-partlabel/mdm1m9kefs${n}"
+    dst="/lib/firmware/qcom/sdx55m/efs${n}.bin"
+    sz=0
+    [ -f "$dst" ] && sz="$(stat -c%s "$dst" 2>/dev/null || echo 0)"
+    if [ "$IS_LIVE" -eq 1 ] && [ -b "$src" ] && [ "$sz" -lt 100000 ]; then
+        dd if="$src" of="$dst" bs=1M status=none
+        chmod 0644 "$dst"
+        echo "  -> EFS real restaurado: $dst ($(stat -c%s "$dst") bytes)"
+    fi
+done
+
+# Registrar Turnip v819 globalmente si está instalado en /opt/turnip-v60-819
+if [ -f /opt/turnip-v60-819/lib/libvulkan_freedreno.so ]; then
+    mkdir -p /etc/vulkan/icd.d
+    cat << 'JSONEOF' > /etc/vulkan/icd.d/00-turnip-v60-819.json
+{
+    "ICD": {
+        "api_version": "1.4.370",
+        "library_arch": "64",
+        "library_path": "/opt/turnip-v60-819/lib/libvulkan_freedreno.so"
+    },
+    "file_format_version": "1.0.1"
+}
+JSONEOF
+    echo "  -> Vulkan ICD Turnip v819 enlazado globalmente"
+fi
+
 echo "=== [3/6] Enlazando perfiles de audio ALSA UCM2 (LG/timelm) ==="
 if [ -d "$US/alsa-ucm2/LG/timelm" ]; then
     install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm8250 /usr/share/alsa/ucm2/Qualcomm/sm8250
@@ -89,7 +119,21 @@ for y in /usr/share/libcamera/ipa/softisp/*.yaml; do
     [ -e "/usr/share/libcamera/ipa/simple/$base" ] || ln -sf "../softisp/$base" "/usr/share/libcamera/ipa/simple/$base"
 done
 
-echo "=== [5/6] Enlazando registro de sensores SLPI (/usr/share/qcom) ==="
+echo "=== [5/6] Enlazando registro de sensores SLPI (/usr/share/qcom y /mnt/vendor/sns) ==="
+if [ "$IS_LIVE" -eq 1 ] && [ -b /dev/disk/by-partlabel/sns ]; then
+    MNT_SNS="$(mktemp -d /tmp/v60-sns-ro.XXXXXX)"
+    if mount -o ro,noatime /dev/disk/by-partlabel/sns "$MNT_SNS" 2>/dev/null; then
+        mkdir -p /usr/share/qcom/sensors/registry/registry /usr/share/qcom/registry/registry
+        if [ -d "$MNT_SNS/sensors/registry/registry" ]; then
+            cp -an "$MNT_SNS/sensors/registry/registry/." /usr/share/qcom/sensors/registry/registry/ 2>/dev/null || true
+            cp -an "$MNT_SNS/sensors/registry/registry/." /usr/share/qcom/registry/registry/ 2>/dev/null || true
+        fi
+        umount "$MNT_SNS" 2>/dev/null || true
+    fi
+    rmdir "$MNT_SNS" 2>/dev/null || true
+fi
+mkdir -p /mnt/vendor
+ln -sfn /usr/share/qcom /mnt/vendor/sns
 if [ -d /usr/share/qcom/sensors ]; then
     install -d -m 0755 /usr/share/qcom/sensors/registry/registry /usr/share/qcom/registry/registry
     if [ -f /usr/share/qcom/sensors/sns_reg_config ] && [ ! -e /usr/share/qcom/sensors/sns_reg.conf ]; then

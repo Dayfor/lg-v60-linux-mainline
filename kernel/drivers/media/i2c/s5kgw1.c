@@ -3116,6 +3116,7 @@ static int s5kgw1_probe(struct i2c_client *client)
 
 	pm_runtime_set_autosuspend_delay(sensor->dev, 1000);
 	pm_runtime_use_autosuspend(sensor->dev);
+	pm_runtime_mark_last_busy(sensor->dev);
 	pm_runtime_idle(sensor->dev);
 
 	return 0;

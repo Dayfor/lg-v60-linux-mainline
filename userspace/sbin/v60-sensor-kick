@@ -1,21 +1,27 @@
 #!/bin/sh
-sleep 2
-for i in 1 2 3 4; do
+# Wait for hexagonrpcd to finish loading the factory sensor registry before starting iio-sensor-proxy
+sleep 5
+for i in 1 2 3; do
     has_accel=$(busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null || true)
     if [ "$has_accel" = "b true" ]; then
         exit 0
     fi
-    [ "$i" -eq 4 ] && break
-    systemctl stop iio-sensor-proxy.service hexagonrpcd.service 2>/dev/null || true
-    if [ "$i" -ge 2 ] && [ -w /sys/class/remoteproc/remoteproc0/state ]; then
-        echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
-        sleep 1
-        echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
-        sleep 2
+    if [ "$i" -eq 1 ]; then
+        sleep 5
+        systemctl reset-failed iio-sensor-proxy.service 2>/dev/null || true
+        systemctl restart iio-sensor-proxy.service 2>/dev/null || true
+        sleep 5
+        continue
     fi
+    systemctl stop iio-sensor-proxy.service hexagonrpcd.service 2>/dev/null || true
+    [ -w /sys/class/remoteproc/remoteproc0/state ] && echo stop > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
+    sleep 1
     systemctl start hexagonrpcd.service 2>/dev/null || true
     sleep 2
-    systemctl start iio-sensor-proxy.service 2>/dev/null || true
-    sleep 3
+    [ -w /sys/class/remoteproc/remoteproc0/state ] && echo start > /sys/class/remoteproc/remoteproc0/state 2>/dev/null || true
+    sleep 10
+    systemctl reset-failed iio-sensor-proxy.service 2>/dev/null || true
+    systemctl restart iio-sensor-proxy.service 2>/dev/null || true
+    sleep 5
 done
 exit 0

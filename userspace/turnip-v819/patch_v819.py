@@ -2,20 +2,7 @@
 import pathlib
 import re
 
-# 1. Limitar rondas de optimizacion NIR en ir3_nir.c (evita stuttering al compilar shaders)
-nir_path = pathlib.Path("src/freedreno/ir3/ir3_nir.c")
-if nir_path.exists():
-    txt = nir_path.read_text()
-    old_loop = "   bool did_progress = false;\n   do {"
-    new_loop = "   bool did_progress = false;\n   int opt_round = 0;\n   do {"
-    old_while = "   } while (progress);"
-    new_while = "   } while (progress && ++opt_round < 3);"
-    if old_loop in txt and old_while in txt and "opt_round" not in txt:
-        txt = txt.replace(old_loop, new_loop, 1).replace(old_while, new_while, 1)
-        nir_path.write_text(txt)
-        print("[OK] ir3_nir.c -> Rondas NIR limitadas a 3")
-
-# 2. Ampliar max_descriptor_set_size en tu_device.cc para DXVK 2.x / VKD3D
+# 1. Ampliar max_descriptor_set_size en tu_device.cc para DXVK 2.x / VKD3D
 dev_path = pathlib.Path("src/freedreno/vulkan/tu_device.cc")
 if dev_path.exists():
     txt = dev_path.read_text()
@@ -26,7 +13,7 @@ if dev_path.exists():
     dev_path.write_text(txt)
     print("[OK] tu_device.cc -> max_descriptor_set_size = 1048576")
 
-# 3. Propiedades hardware Adreno 650 (solo bloque a6xx_gen3, manteniendo instr_cache_size=127 estable)
+# 2. Propiedades hardware Adreno 650 (solo bloque a6xx_gen3, manteniendo instr_cache_size=127 estable)
 hw_path = pathlib.Path("src/freedreno/common/freedreno_devices.py")
 if hw_path.exists():
     txt = hw_path.read_text()
@@ -39,3 +26,24 @@ if hw_path.exists():
     txt = txt[:m.start(1)] + block + txt[m.end(1):]
     hw_path.write_text(txt)
     print("[OK] freedreno_devices.py -> Perfil hardware A650 (solo a6xx_gen3) aplicado")
+
+# 3. Inyectar perfil global v819 en 00-turnip-defaults.conf (icache, 5 descriptor sets, FSR2 UMA, UBO OOB)
+driconf_path = pathlib.Path("src/freedreno/vulkan/00-turnip-defaults.conf")
+if driconf_path.exists():
+    txt = driconf_path.read_text()
+    target = '<device driver="turnip">'
+    v819_block = '''<device driver="turnip">
+        <!-- Perfil global Adreno 650 v819 (LG V60 Mainline) -->
+        <application name="Turnip v819 Global Profile" executable=".*">
+            <option name="tu_independent_icache_miss" value="true" />
+            <option name="tu_dont_reserve_descriptor_set" value="true" />
+            <option name="tu_allow_oob_indirect_ubo_loads" value="true" />
+            <option name="tu_expose_device_local_only_memory_type" value="true" />
+            <option name="tu_enable_fast_border_color_for_undefined_formats" value="true" />
+            <option name="tu_use_tex_coord_round_nearest_even_mode" value="true" />
+        </application>'''
+    assert target in txt, "No se encontro <device driver=\"turnip\"> en 00-turnip-defaults.conf"
+    if "Turnip v819 Global Profile" not in txt:
+        txt = txt.replace(target, v819_block, 1)
+        driconf_path.write_text(txt)
+        print("[OK] 00-turnip-defaults.conf -> Perfil global v819 (icache, 5 desc sets, FSR2, UBO OOB) aplicado")

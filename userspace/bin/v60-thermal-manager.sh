@@ -1,4 +1,8 @@
 #!/bin/sh
+# Gestor termico unificado para LG V60 ThinQ (SM8250 timelm)
+# - Balanced usa frecuencias stock reales (1804 / 2419 / 2841 MHz) sin recorte del 24%
+# - Throttling progresivo con histeresis de 4C solo cuando la temperatura sube de verdad
+# - Carga PM8150B con histeresis bidireccional (nunca atrapada en 500 mA)
 
 CHG_MAX="/sys/class/power_supply/pm8150b-charger/current_max"
 CHG_ONLINE="/sys/class/power_supply/pm8150b-charger/online"
@@ -8,6 +12,9 @@ BATT_CAP="$BATT_DIR/capacity"
 BATT_VOLT="$BATT_DIR/voltage_now"
 BATT_STAT="$BATT_DIR/status"
 GPU_MAX="/sys/class/devfreq/3d00000.gpu/max_freq"
+
+THROTTLE_LVL=0
+CHG_TGT=2000000
 
 set_cpu_max() {
     S_MAX="$1"
@@ -49,19 +56,32 @@ while true; do
     BVOLT=$(cat "$BATT_VOLT" 2>/dev/null || echo 3900000)
     BSTAT=$(cat "$BATT_STAT" 2>/dev/null || echo Discharging)
 
-    # Limitar corriente hacia abajo por temperatura alta de bateria sin forzar hacia arriba
+    # Carga PM8150B con histeresis bidireccional (recupera corriente al enfriarse)
     if [ -f "$CHG_ONLINE" ] && [ "$(cat "$CHG_ONLINE" 2>/dev/null)" = "1" ] && [ -w "$CHG_MAX" ]; then
         CUR_I=$(cat "$CHG_MAX" 2>/dev/null || echo 0)
-        if [ "$BTEMP" -ge 450 ] && [ "$CUR_I" -gt 500000 ]; then
-            echo 500000 > "$CHG_MAX" 2>/dev/null || true
-        elif [ "$BTEMP" -ge 410 ] && [ "$CUR_I" -gt 900000 ]; then
-            echo 900000 > "$CHG_MAX" 2>/dev/null || true
-        elif [ "$BTEMP" -ge 380 ] && [ "$CUR_I" -gt 1500000 ]; then
-            echo 1500000 > "$CHG_MAX" 2>/dev/null || true
+        if [ "$BTEMP" -ge 460 ]; then
+            CHG_TGT=500000
+        elif [ "$BTEMP" -ge 420 ]; then
+            if [ "$CHG_TGT" -ne 500000 ] || [ "$BTEMP" -le 440 ]; then
+                CHG_TGT=1000000
+            fi
+        elif [ "$BTEMP" -ge 380 ]; then
+            if [ "$CHG_TGT" -le 1000000 ]; then
+                [ "$BTEMP" -le 400 ] && CHG_TGT=1500000
+            else
+                CHG_TGT=1500000
+            fi
+        elif [ "$BTEMP" -le 360 ]; then
+            CHG_TGT=2000000
+        elif [ "$CHG_TGT" -lt 1500000 ]; then
+            CHG_TGT=1500000
+        fi
+        if [ "$CUR_I" -ne "$CHG_TGT" ]; then
+            echo "$CHG_TGT" > "$CHG_MAX" 2>/dev/null || true
         fi
     fi
 
-    # Respetar perfil de rendimiento seleccionado (powersave / balanced / performance / turbo)
+    # Perfil seleccionado (powersave / balanced / performance / turbo)
     PROF="balanced"
     if [ -r /var/lib/v60-perf-profile ]; then
         PROF=$(cat /var/lib/v60-perf-profile 2>/dev/null)
@@ -72,39 +92,71 @@ while true; do
         powersave)
             S_TGT=1344000; G_TGT=1670400; P_TGT=1862400; GPU_TGT=400000000 ;;
         balanced)
-            S_TGT=1612800; G_TGT=2054400; P_TGT=2208000; GPU_TGT=587000000 ;;
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
         performance)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=670000000 ;;
         turbo)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=800000000 ;;
         *)
-            S_TGT=1612800; G_TGT=2054400; P_TGT=2208000; GPU_TGT=587000000 ;;
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
     esac
 
-    # Protección anti-UVLO: si la batería está baja (<25% o <3.55V) sin cargador, limitar GPU a 587 MHz
+    # Proteccion anti-UVLO en bateria baja sin cargador
     if [ "$BSTAT" != "Charging" ]; then
         if [ "$BCAP" -lt 25 ] || [ "$BVOLT" -lt 3550000 ]; then
             [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
         fi
     fi
 
-    # Protección térmica progresiva calibrada para rendimiento sostenido
+    # Throttling termico progresivo con histeresis de 4C
     SOC_TEMP=$(get_max_soc_temp)
     SKIN_TEMP=$(get_skin_temp)
-    if [ "$SOC_TEMP" -ge 92000 ] || [ "$BTEMP" -ge 460 ] || [ "$SKIN_TEMP" -ge 55000 ]; then
-        [ "$S_TGT" -gt 1248000 ] && S_TGT=1248000
-        [ "$G_TGT" -gt 1555200 ] && G_TGT=1555200
-        [ "$P_TGT" -gt 1612800 ] && P_TGT=1612800
-        [ "$GPU_TGT" -gt 400000000 ] && GPU_TGT=400000000
-    elif [ "$SOC_TEMP" -ge 86000 ] || [ "$BTEMP" -ge 430 ] || [ "$SKIN_TEMP" -ge 50000 ]; then
-        [ "$S_TGT" -gt 1516800 ] && S_TGT=1516800
-        [ "$G_TGT" -gt 2054400 ] && G_TGT=2054400
-        [ "$P_TGT" -gt 2361600 ] && P_TGT=2361600
-        [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
+    if [ "$SOC_TEMP" -ge 82000 ] || [ "$BTEMP" -ge 470 ] || [ "$SKIN_TEMP" -ge 58000 ]; then
+        THROTTLE_LVL=3
+    elif [ "$SOC_TEMP" -ge 72000 ] || [ "$BTEMP" -ge 450 ] || [ "$SKIN_TEMP" -ge 54000 ]; then
+        if [ "$THROTTLE_LVL" -lt 2 ]; then
+            THROTTLE_LVL=2
+        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ]; then
+            THROTTLE_LVL=2
+        fi
+    elif [ "$SOC_TEMP" -ge 62000 ] || [ "$BTEMP" -ge 430 ] || [ "$SKIN_TEMP" -ge 51000 ]; then
+        if [ "$THROTTLE_LVL" -lt 1 ]; then
+            THROTTLE_LVL=1
+        elif [ "$THROTTLE_LVL" -eq 2 ] && [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 50000 ]; then
+            THROTTLE_LVL=1
+        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ]; then
+            THROTTLE_LVL=2
+        fi
+    else
+        case "$THROTTLE_LVL" in
+            3) [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ] && THROTTLE_LVL=2 ;;
+            2) [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 50000 ] && THROTTLE_LVL=1 ;;
+            1) [ "$SOC_TEMP" -le 58000 ] && [ "$BTEMP" -le 410 ] && [ "$SKIN_TEMP" -le 47000 ] && THROTTLE_LVL=0 ;;
+        esac
     fi
+
+    case "$THROTTLE_LVL" in
+        1)
+            [ "$S_TGT" -gt 1708800 ] && S_TGT=1708800
+            [ "$G_TGT" -gt 2227200 ] && G_TGT=2227200
+            [ "$P_TGT" -gt 2553600 ] && P_TGT=2553600
+            ;;
+        2)
+            [ "$S_TGT" -gt 1516800 ] && S_TGT=1516800
+            [ "$G_TGT" -gt 1862400 ] && G_TGT=1862400
+            [ "$P_TGT" -gt 2073600 ] && P_TGT=2073600
+            [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
+            ;;
+        3)
+            [ "$S_TGT" -gt 1171200 ] && S_TGT=1171200
+            [ "$G_TGT" -gt 1363200 ] && G_TGT=1363200
+            [ "$P_TGT" -gt 1478400 ] && P_TGT=1478400
+            [ "$GPU_TGT" -gt 400000000 ] && GPU_TGT=400000000
+            ;;
+    esac
 
     set_cpu_max "$S_TGT" "$G_TGT" "$P_TGT"
     [ -w "$GPU_MAX" ] && echo "$GPU_TGT" > "$GPU_MAX" 2>/dev/null || true
 
-    sleep 10
+    sleep 15
 done
