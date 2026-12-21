@@ -506,7 +506,7 @@ class V60CameraApp(Gtk.Application):
 
         self._sync_camera_controls()
         self.win.present()
-        GLib.idle_add(self._start_preview)
+        GLib.timeout_add(250, self._start_preview)
 
     def _apply_css(self):
         css = b"""
@@ -557,8 +557,9 @@ class V60CameraApp(Gtk.Application):
 
     def _stop_preview(self):
         if self.preview_pipe is not None:
-            self.preview_pipe.set_state(Gst.State.NULL)
+            pipe = self.preview_pipe
             self.preview_pipe = None
+            threading.Thread(target=lambda p=pipe: p.set_state(Gst.State.NULL), daemon=True).start()
 
     def _start_preview(self):
         if self.recording or self._busy:
@@ -578,13 +579,16 @@ class V60CameraApp(Gtk.Application):
             if sink is not None:
                 paintable = sink.get_property("paintable")
                 self.picture.set_paintable(paintable)
-            ret = pipe.set_state(Gst.State.PLAYING)
-            if ret == Gst.StateChangeReturn.FAILURE:
-                pipe.set_state(Gst.State.NULL)
-                self.status_lbl.set_label(t("err_preview"))
-                return False
             self.preview_pipe = pipe
             self.status_lbl.set_label(t("ready"))
+
+            def _async_play(p=pipe):
+                ret = p.set_state(Gst.State.PLAYING)
+                if ret == Gst.StateChangeReturn.FAILURE:
+                    p.set_state(Gst.State.NULL)
+                    GLib.idle_add(self.status_lbl.set_label, t("err_preview"))
+
+            threading.Thread(target=_async_play, daemon=True).start()
         except Exception as exc:
             self.status_lbl.set_label(f"{t('err_preview')}: {exc}")
         return False

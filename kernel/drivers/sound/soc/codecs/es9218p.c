@@ -801,7 +801,7 @@ EXPORT_SYMBOL(es9218_headset_state);
 
 void es9218_hsdet_l_switch_gpio_H(void)
 {
-    if(g_es9218_priv->es9218_data->switch_gpio >= 0) {
+    if(g_es9218_priv->es9218_data->switch_gpio) {
         gpiod_set_value_cansleep(g_es9218_priv->es9218_data->switch_gpio, 1);
         pr_info("%s(): hsdet_l_switch = %d\n", __func__, gpiod_get_value_cansleep(g_es9218_priv->es9218_data->switch_gpio));
     } else {

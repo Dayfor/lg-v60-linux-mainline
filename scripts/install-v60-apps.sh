@@ -475,8 +475,6 @@ install_float_hub() {
         /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60hub/metadata.json
     run install -m 0644 "$US/plasma/quicksettings/org.kde.plasma.quicksetting.v60hub/contents/ui/main.qml" \
         /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60hub/contents/ui/main.qml
-    install_sudoer "$US/sudoers/v60-perf" "v60-perf"
-
     register_qs "org.kde.plasma.quicksetting.v60hub" "org.kde.plasma.quicksetting.v60mouse"
     as_user "systemctl --user daemon-reload" || true
     refresh_desktop_cache
@@ -531,29 +529,19 @@ remove_autorotate_dock() {
 }
 
 install_gaming() {
-    log "Instalando módulo opcional Gaming (Steam wrapper, Turnip, Box64, ZRAM 1.5x, swapfile)..."
+    log "Instalando módulo opcional Gaming (Armada Steam, Turnip v819, mandos Xbox, ZRAM 1.5x, swapfile)..."
     run install -d -m 0755 /usr/local/bin /usr/share/applications /etc/profile.d /etc/udev/rules.d /etc/modules-load.d /etc/systemd/zram-generator.conf.d
-    run install -m 0755 "$US/bin/steam" /usr/local/bin/steam
-    for f in steam.desktop steam-bigpicture.desktop; do
-        [ -f "$US/applications/system/$f" ] && run install -m 0644 "$US/applications/system/$f" "/usr/share/applications/$f"
-    done
+    # Eliminar residuos del Steam legacy duplicado (ahora se usa exclusivamente Armada Steam)
+    run rm -f /usr/local/bin/steam /usr/share/applications/steam.desktop /usr/share/applications/steam-bigpicture.desktop \
+              "$TARGET_HOME/.local/share/applications/fex-steam.desktop" \
+              "$TARGET_HOME/.local/lib/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/steam_filedialog_fix.so"
 
-    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" \
-        "$TARGET_HOME/.local/share/applications" "$TARGET_HOME/.local/lib"
-    if [ -f "$US/applications/user/fex-steam.desktop" ]; then
-        run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/applications/user/fex-steam.desktop" "$TARGET_HOME/.local/share/applications/fex-steam.desktop"
-    fi
+    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.local/share/applications"
 
     if [ -d "$US/icons" ]; then
         run install -d -m 0755 /usr/share/icons/hicolor/scalable/apps
         run install -m 0644 "$US/icons/"*.svg /usr/share/icons/hicolor/scalable/apps/
         [ "$DRY_RUN" -eq 0 ] && gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
-    fi
-
-    run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/gaming/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/steam_filedialog_fix.c"
-    if [ "$DRY_RUN" -eq 0 ] && command -v gcc >/dev/null 2>&1; then
-        gcc -shared -fPIC -O2 "$TARGET_HOME/.local/lib/steam_filedialog_fix.c" -ldl -lpthread -o "$TARGET_HOME/.local/lib/steam_filedialog_fix.so"
-        chown "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/lib/steam_filedialog_fix.so"
     fi
 
     run install -m 0644 "$US/profile.d/turnip-gaming.sh" /etc/profile.d/turnip-gaming.sh

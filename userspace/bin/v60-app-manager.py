@@ -312,6 +312,7 @@ def scan_apps():
     apps = {}
     dirs = [
         ("/usr/share/applications", "APT"),
+        ("/usr/local/share/applications", "Local"),
         ("/var/lib/flatpak/exports/share/applications", "Flatpak"),
         (os.path.expanduser("~/.local/share/flatpak/exports/share/applications"), "Flatpak"),
         (os.path.expanduser("~/.local/share/applications"), "Local"),
@@ -380,10 +381,14 @@ def scan_apps():
 
 
 def open_in_terminal(shell_cmd):
-    if shutil.which("qmlkonsole"):
+    if shutil.which("kgx"):
+        subprocess.Popen(["kgx", "--", "bash", "-c", shell_cmd], start_new_session=True)
+    elif shutil.which("qmlkonsole"):
         subprocess.Popen(["qmlkonsole", "-e", "bash", "-c", shell_cmd], start_new_session=True)
     elif shutil.which("konsole"):
         subprocess.Popen(["konsole", "-e", "bash", "-c", shell_cmd], start_new_session=True)
+    elif shutil.which("x-terminal-emulator"):
+        subprocess.Popen(["x-terminal-emulator", "-e", "bash", "-c", shell_cmd], start_new_session=True)
     else:
         subprocess.Popen(["bash", "-c", shell_cmd], start_new_session=True)
 
@@ -805,19 +810,28 @@ class AppDetailView(QWidget):
     @staticmethod
     def _launch_manager(launcher):
         cmd_map = {
-            "Steam": ["gtk-launch", "steam"],
+            "Steam": ["armada-steam"] if shutil.which("armada-steam") else ["gtk-launch", "armada-steam"],
             "Waydroid": ["waydroid", "show-full-ui"],
             "Heroic": ["gtk-launch", "heroic"],
             "Lutris": ["gtk-launch", "lutris"],
             "Bottles": ["gtk-launch", "bottles"],
         }
         cmd = cmd_map.get(launcher, ["gtk-launch", launcher.lower()])
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
 
     def get_apt_pkg(self):
         if self.info.get("base_kind") != "APT":
             return ""
-        return subprocess.run(["dpkg", "-S", self.info["desktop"]], capture_output=True, text=True).stdout.split(":")[0].strip()
+        try:
+            r = subprocess.run(["dpkg", "-S", self.info["desktop"]], capture_output=True, text=True, timeout=5)
+            if r.returncode != 0:
+                return ""
+            return r.stdout.split(":")[0].strip()
+        except Exception:
+            return ""
 
     def update_storage_label(self):
         c_mb = dir_size_mb(self.cache_paths)
@@ -834,9 +848,15 @@ class AppDetailView(QWidget):
             cmd = ["kioclient", "exec", desk]
         elif shutil.which("gtk-launch"):
             cmd = ["gtk-launch", self.info["id"]]
-        else:
+        elif self.info.get("bin"):
             cmd = [self.info["bin"]]
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        else:
+            show_info(self, tr("Error"), tr("No se encontró ejecutable para esta app."))
+            return
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        except OSError as e:
+            show_info(self, tr("Error"), str(e))
 
     def graceful_stop(self):
         for pid in self._safe_app_pids():
@@ -848,8 +868,8 @@ class AppDetailView(QWidget):
         self.changed = True
 
     def force_stop(self):
-        if self.info.get("base_kind") == "Flatpak":
-            subprocess.run(["flatpak", "kill", self.info["id"]], stderr=subprocess.DEVNULL)
+        if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
+            subprocess.run(["flatpak", "kill", self.info["id"]], stderr=subprocess.DEVNULL, timeout=5)
         for pid in self._safe_app_pids():
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -886,16 +906,18 @@ class AppDetailView(QWidget):
         self.force_stop()
         time.sleep(0.25)
         n = self._wipe_paths(self.cache_paths + self.data_paths)
-        if self.info.get("base_kind") == "Flatpak":
-            subprocess.run(["flatpak", "permission-reset", self.info["id"]], stderr=subprocess.DEVNULL)
-        else:
-            subprocess.run(["dconf", "reset", "-f", "/" + self.info["id"].replace(".", "/") + "/"], stderr=subprocess.DEVNULL)
+        if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
+            subprocess.run(["flatpak", "permission-reset", self.info["id"]], stderr=subprocess.DEVNULL, timeout=5)
+        elif shutil.which("dconf"):
+            subprocess.run(["dconf", "reset", "-f", "/" + self.info["id"].replace(".", "/") + "/"], stderr=subprocess.DEVNULL, timeout=5)
         self.update_storage_label()
         self.changed = True
         show_info(self, tr("Restablecida"), tr("{n} ruta(s) limpiadas.", n=n))
 
     def refresh_flatpak_perms(self):
-        cur = subprocess.run(["flatpak", "info", "--show-permissions", self.info["id"]], capture_output=True, text=True).stdout
+        if not shutil.which("flatpak"):
+            return
+        cur = subprocess.run(["flatpak", "info", "--show-permissions", self.info["id"]], capture_output=True, text=True, timeout=5).stdout
         for perm, btn in self.perm_btns.items():
             on = perm in cur
             btn.setObjectName("OkBtn" if on else "ActionBtn")
@@ -903,25 +925,29 @@ class AppDetailView(QWidget):
             btn.style().polish(btn)
 
     def toggle_flatpak_perm(self, perm):
+        if not shutil.which("flatpak"):
+            return
         aid = self.info["id"]
-        cur = subprocess.run(["flatpak", "info", "--show-permissions", aid], capture_output=True, text=True).stdout
+        cur = subprocess.run(["flatpak", "info", "--show-permissions", aid], capture_output=True, text=True, timeout=5).stdout
         if perm == "host":
             flag = "--nofilesystem=host" if "host" in cur else "--filesystem=host"
         elif perm.startswith("device"):
             flag = "--nodevice=all" if "device=all" in cur else "--device=all"
         else:
             flag = f"--unshare={perm}" if perm in cur else f"--share={perm}"
-        subprocess.run(["flatpak", "override", "--user", flag, aid], stderr=subprocess.DEVNULL)
+        subprocess.run(["flatpak", "override", "--user", flag, aid], stderr=subprocess.DEVNULL, timeout=5)
         self.refresh_flatpak_perms()
 
     def repair_app(self):
         done_msg = tr("Listo. Pulsa Enter...")
-        if self.info.get("base_kind") == "Flatpak":
+        if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
             open_in_terminal(f"flatpak repair --user; flatpak update -y {shlex.quote(self.info['id'])}; read -p {shlex.quote(done_msg)}")
         elif self.info.get("base_kind") == "APT":
             pkg = self.get_apt_pkg()
             if pkg:
                 open_in_terminal(f"pkexec apt install --reinstall -y {shlex.quote(pkg)}; read -p {shlex.quote(done_msg)}")
+            else:
+                show_info(self, tr("Sin paquete APT"), tr("No se pudo asociar un paquete APT a esta app."))
         else:
             show_info(self, tr("App Local"), tr("Es un lanzador local; usa 'Restablecer datos' si falló."))
 
@@ -930,14 +956,20 @@ class AppDetailView(QWidget):
             return
         done_msg = tr("Listo. Pulsa Enter...")
         self.force_stop()
-        if self.info.get("base_kind") == "Flatpak":
-            subprocess.run(["flatpak", "uninstall", "-y", self.info["id"]])
+        if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
+            open_in_terminal(f"flatpak uninstall -y {shlex.quote(self.info['id'])}; read -p {shlex.quote(done_msg)}")
         elif self.info.get("base_kind") == "APT":
             pkg = self.get_apt_pkg()
             if pkg:
                 open_in_terminal(f"pkexec apt purge -y {shlex.quote(pkg)}; read -p {shlex.quote(done_msg)}")
+            else:
+                show_info(self, tr("Sin paquete APT"), tr("No se encontró paquete APT para desinstalar."))
+                return
         elif os.path.exists(self.info["desktop"]):
-            os.remove(self.info["desktop"])
+            try:
+                os.remove(self.info["desktop"])
+            except PermissionError:
+                open_in_terminal(f"pkexec rm -f {shlex.quote(self.info['desktop'])}; read -p {shlex.quote(done_msg)}")
         self.changed = True
         self.go_back()
 

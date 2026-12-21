@@ -8,16 +8,19 @@ from PyQt6.QtWidgets import (
 )
 
 uid = os.getuid()
-os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
-os.environ["WAYLAND_DISPLAY"] = "wayland-0"
-os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path=/run/user/{uid}/bus"
-os.environ["QT_QPA_PLATFORM"] = "wayland"
+os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+os.environ.setdefault("WAYLAND_DISPLAY", "wayland-0")
+os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
+os.environ.setdefault("QT_QPA_PLATFORM", "wayland")
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 def run_cmd(cmd):
     env = os.environ.copy(); env["LC_ALL"] = "C.UTF-8"
-    p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-    return p.returncode, ANSI_RE.sub("", (p.stdout or "") + "\n" + (p.stderr or "")).strip()
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=5)
+        return p.returncode, ANSI_RE.sub("", (p.stdout or "") + "\n" + (p.stderr or "")).strip()
+    except Exception as e:
+        return 1, str(e)
 
 def parse_outputs():
     _, out = run_cmd(["kscreen-doctor", "-o"])
@@ -193,7 +196,9 @@ class DisplayPortWin(QMainWindow):
 
     def refresh(self):
         self.outputs = parse_outputs()
-        _, ds = run_cmd(["pactl", "get-default-sink"])
+        rc, ds = run_cmd(["pactl", "get-default-sink"])
+        if rc != 0:
+            _, ds = run_cmd(["wpctl", "inspect", "@DEFAULT_AUDIO_SINK@"])
         self.sw_audio[1].setChecked("HDMI__HDMI__sink" in ds)
         self.sw_land[1].setChecked(self.outputs.get("DSI-1", {}).get("rotation") in ("2", "8"))
 

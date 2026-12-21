@@ -147,11 +147,34 @@ def make_touch_scroll(content):
     return sc
 
 
+def _desktop_exec_exists(exec_val, try_exec):
+    import shutil
+    if try_exec:
+        return os.path.exists(try_exec) if os.path.isabs(try_exec) else bool(shutil.which(try_exec))
+    for part in (exec_val or "").split():
+        part = part.strip('"').strip("'")
+        if not part or part.startswith(("%", "-")) or "=" in part or part in ("env", "/usr/bin/env"):
+            continue
+        if part in ("flatpak", "sh", "bash", "/bin/sh", "/bin/bash"):
+            return True
+        return os.path.exists(part) if os.path.isabs(part) else bool(shutil.which(part))
+    return True
+
+
 def scan_installed_apps():
     apps = {}
-    for d in ["/usr/share/applications", os.path.expanduser("~/.local/share/applications")]:
+    dirs = [
+        "/usr/share/applications",
+        "/usr/local/share/applications",
+        "/var/lib/flatpak/exports/share/applications",
+        os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+        os.path.expanduser("~/.local/share/applications"),
+    ]
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
         for path in glob.glob(os.path.join(d, "*.desktop")):
-            name, icon, hidden = None, "application-x-executable", False
+            name, icon, hidden, exec_val, try_exec = None, "application-x-executable", False, "", ""
             key = os.path.splitext(os.path.basename(path))[0].lower()
             if "v60-nav-config" in key:
                 continue
@@ -165,7 +188,11 @@ def scan_installed_apps():
                             name = line.split("=", 1)[1].strip()
                         elif line.startswith("Icon="):
                             icon = line.split("=", 1)[1].strip()
-                if not hidden and name:
+                        elif line.startswith("Exec=") and not exec_val:
+                            exec_val = line.split("=", 1)[1].strip()
+                        elif line.startswith("TryExec=") and not try_exec:
+                            try_exec = line.split("=", 1)[1].strip()
+                if not hidden and name and _desktop_exec_exists(exec_val, try_exec):
                     apps[key.split(".")[-1]] = (name, icon)
             except Exception:
                 pass
@@ -849,15 +876,21 @@ class NavConfigApp(QMainWindow):
         self.open_picker(key, key)
 
     def apply_recommended(self):
-        apps = self.cfg.setdefault("apps", {})
-        apps.update({
+        self.installed = scan_installed_apps()
+        self.app_meta = dict(self.installed)
+        recs = {
             "steam": "esc",
+            "armada-steam": "esc",
             "gamescope": "esc",
             "waydroid": "back",
             "chromium": "alt+left",
             "firefox": "alt+left",
             "dolphin": "alt+left",
-        })
+        }
+        apps = self.cfg.setdefault("apps", {})
+        for k, v in recs.items():
+            if k in self.app_meta:
+                apps[k] = v
         self.save_cfg()
         self.refresh_list()
 
@@ -920,8 +953,17 @@ class NavConfigApp(QMainWindow):
             if item.widget():
                 item.widget().deleteLater()
 
-        q = self.search.text().strip().lower()
+        # Re-escanear dinámicamente las apps realmente instaladas y purgar reglas obsoletas
+        self.installed = scan_installed_apps()
+        self.app_meta = dict(self.installed)
         rules = self.cfg.get("apps", {})
+        stale = [k for k in list(rules.keys()) if k not in self.app_meta]
+        if stale:
+            for k in stale:
+                rules.pop(k, None)
+            self.save_cfg()
+
+        q = self.search.text().strip().lower()
         shown = set()
 
         for key, mode in sorted(rules.items()):

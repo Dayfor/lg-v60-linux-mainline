@@ -5,6 +5,7 @@
  */
 #include <linux/errno.h>
 #include <linux/module.h>
+#include <linux/slab.h>
 #include <linux/devfreq.h>
 #include <linux/devfreq-governor.h>
 #include <linux/math64.h>

@@ -38,16 +38,25 @@ static const u8 dw7800_sine_wave[] = {
 static void dw7800_work(struct work_struct *work)
 {
 	struct dw7800_haptics *hap = container_of(work, struct dw7800_haptics, work);
-	int i;
+	u8 wave[sizeof(dw7800_sine_wave)];
+	u8 mag = hap->magnitude ? hap->magnitude : 128;
+	int i, j;
 
 	if (!hap->active)
 		return;
 
+	wave[0] = dw7800_sine_wave[0];
+	for (j = 1; j < sizeof(dw7800_sine_wave); j++) {
+		s8 sample = (s8)dw7800_sine_wave[j];
+		wave[j] = (u8)((sample * (int)mag) / 255);
+	}
+
 	i2c_smbus_write_byte_data(hap->client, DW7800_REG_LDO, 0x03);
 	for (i = 0; i < 6 && hap->active; i++) {
-		i2c_master_send(hap->client, dw7800_sine_wave, sizeof(dw7800_sine_wave));
+		i2c_master_send(hap->client, wave, sizeof(wave));
 		usleep_range(4000, 5000);
 	}
+	i2c_smbus_write_byte_data(hap->client, DW7800_REG_LDO, 0x00);
 }
 
 static int dw7800_play_effect(struct input_dev *dev, void *data,

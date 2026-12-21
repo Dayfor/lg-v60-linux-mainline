@@ -761,22 +761,6 @@ class FloatHubConfigApp(QMainWindow):
         lc_tm.addLayout(hd_r)
         l2.addWidget(c_tm)
 
-        c_perf, lc_perf = self._card(tr("RENDIMIENTO CPU / GPU"))
-        lc_perf.addWidget(make_label(tr("Perfil de rendimiento del móvil"), "RowTitle"))
-        p_row = QHBoxLayout()
-        p_row.setSpacing(5)
-        self.perf_btns = {}
-        for pid, plbl in (("powersave", tr("Ahorro")), ("balanced", tr("Equilibrado")), ("performance", tr("Máximo"))):
-            b = QPushButton(plbl)
-            b.setObjectName("SegBtn")
-            b.setCheckable(True)
-            b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            b.clicked.connect(lambda _, p=pid: self._set_perf(p))
-            self.perf_btns[pid] = b
-            p_row.addWidget(b, 1)
-        lc_perf.addLayout(p_row)
-        l2.addWidget(c_perf)
-
         c_kb, lc_kb = self._card(tr("SECCIÓN TECLADO Y ATAJOS PC"))
         lc_kb.addWidget(make_label(tr("El Hub flotante incluye una pestaña dedicada de teclado PC (Esc, Tab, F1-F12, Alt+Tab, Alt+Enter, Ctrl, flechas) y teclado Plasma."), "Sub", wrap=True))
         b_vkb = QPushButton(tr("Alternar Teclado Virtual Plasma"))
@@ -988,10 +972,6 @@ class FloatHubConfigApp(QMainWindow):
         repolish(self.pill_state)
         repolish(self.btn_hero)
 
-        cp = hub.get_perf_profile()
-        if cp in self.perf_btns:
-            self.perf_btns[cp].setChecked(True)
-
         snap, self._prev_cpu = hub.read_live_telemetry(self._prev_cpu)
         self.tm_vals["cpu"].setText(f"{snap['cpu_pct']}% · {snap['cpu_mhz']}M · {snap['cpu_temp']}°C")
         self.tm_vals["gpu"].setText(f"{snap['gpu_pct']}% · {snap['gpu_mhz']}M · {snap['gpu_temp']}°C")
@@ -1184,10 +1164,6 @@ class FloatHubConfigApp(QMainWindow):
             ctrls.pop(idx)
             self._save_and_reload()
             self._sync_ui()
-
-    def _set_perf(self, prof):
-        hub.set_perf_profile(prof)
-        QTimer.singleShot(200, self._refresh_live)
 
     def _set_hud_detail(self, detail):
         self.cfg["hud_detail"] = detail

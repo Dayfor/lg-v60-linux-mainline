@@ -426,6 +426,8 @@ static void rtc6226_update_search_list(struct rtc6226_device *radio, int freq)
 	temp_freq = temp_freq -
 		(radio->recv_conf.band_low_limit * TUNE_STEP_SIZE);
 	temp_freq = temp_freq / 50;
+	if (index >= ARRAY_SIZE(radio->srch_list.rel_freq))
+		return;
 	radio->srch_list.rel_freq[index].rel_freq_lsb = GET_LSB(temp_freq);
 	radio->srch_list.rel_freq[index].rel_freq_msb = GET_MSB(temp_freq);
 	radio->srch_list.num_stations_found++;

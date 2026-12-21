@@ -137,7 +137,15 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 - **Navegación V60 (`nav` — `v60-nav-config.py` + `v60-nav-backd.py` + QML)**: Barra Android de 4 botones (rotación lateral en horizontal, sin tapar ventanas), botón Atrás configurable por app y vibración háptica.
 - **Gestor de Apps V60 (`app-manager` — `v60-app-manager.py` + `v60-phoc-*`)**: RAM en vivo, cachés, permisos Flatpak, delegación de juegos y compactador de ventanas por app (`kwinrulesrc` + escala interna por ventana).
 - **Modo Ratón V60 (`mouse` — `v60-mouse-config.py` + `mouse_touch.py`)**: Puntero táctil `uinput` consciente de la rotación + QuickSetting y botón Asistente.
-- **V60 Hub Flotante (`float-hub` — `v60-float-hub.py` + `v60-float-hubd.py`)**: Mando virtual Xbox 360 (`uinput`) + teclado/ratón multitáctil en overlay `GtkLayerShell`, perfiles de energía y DisplayPort.
-- **Gaming opcional (`gaming`)**: Wrapper `steam`, Turnip v819 (`turnip-gaming.sh`), SDL (`xbox-sdl2.sh`), `steam_filedialog_fix.c`, reglas Box64, ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB). Para **Armada Gaming (Steam ARM64 + FEX + Proton-CachyOS ARM64)** usa [`scripts/install-armada-gaming.sh`](scripts/install-armada-gaming.sh) junto al bundle `armada-gaming.tar.zst` (auto-detecta `steam-factory.tar.zst`, extrae `ArchLinux.sqsh` en `/opt/armada-gaming/fex/fex-mesa`, activa `Multiblock=1`, configura Turnip v819, copia `extra-libs/` incl. `libfmt.so.11` e instala `libluajit-5.1-2` y `libgtk2.0-0t64`).
-- **Teclado español opcional (`es-keyboard`)**: Layout personalizado `es_ES` para Plasma Keyboard.
+- **V60 Hub Flotante (`float-hub` — `v60-float-hub.py` + `v60-float-hubd.py`)**: Mando virtual Xbox 360 (`uinput`) + teclado/ratón multitáctil en overlay `GtkLayerShell`, telemetría HUD y salida DisplayPort.
+- **Gaming opcional (`gaming`)**: Integración con **Armada Gaming (Steam ARM64 + FEX + Proton-CachyOS ARM64)** mediante [`scripts/install-armada-gaming.sh`](scripts/install-armada-gaming.sh) junto al bundle `armada-gaming.tar.zst`, Turnip v819 (`turnip-gaming.sh`), mandos Xbox (`xbox-sdl2.sh`), ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB).
+- **Teclado español opcional (`es-keyboard`)**: Layout personalizado `es_ES` para Plasma Keyboard con corrector `hunspell-es`.
 - **Multiidioma automático (`v60_i18n.py`)**: Todas las apps gráficas, `.desktop` y QuickSettings detectan automáticamente el idioma del sistema (`es` / `en`).
+
+---
+
+## Créditos y Atribuciones
+
+Este proyecto se apoya en el trabajo de **Linux Mainline**, **omnipha (`linux-qualcomm-sm8250`)**, el código GPLv2 del kernel stock de **LG Electronics (`LM-V600TM`)**, **Mobian / Debian**, **KDE Plasma Mobile 6**, **linux-msm (`hexagonrpc`, `pd-mapper`, `qrtr`)**, **libcamera**, **PipeWire / WirePlumber / ALSA UCM2**, **Mesa Freedreno / Turnip**, **Armada Gaming**, **FEX-Emu**, **Box64**, **DXVK / VKD3D-Proton / CachyOS Proton**, **MangoHud** y **Waydroid**.
+
+Consulta la lista completa de fuentes, licencias y avisos sobre blobs propietarios en **[`CREDITS.md`](CREDITS.md)**.

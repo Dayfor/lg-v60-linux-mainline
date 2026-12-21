@@ -399,22 +399,6 @@ class HubMenuWindow(Gtk.Window):
         hd_row.pack_start(self.btn_hd_ful, True, True, 0)
         p_tl.pack_start(hd_row, False, False, 0)
 
-        l_perf = Gtk.Label(label=tr("RENDIMIENTO CPU / GPU"))
-        l_perf.set_xalign(0.0)
-        l_perf.get_style_context().add_class("menu-sub")
-        p_tl.pack_start(l_perf, False, False, 0)
-
-        perf_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
-        perf_row.set_homogeneous(True)
-        self.perf_btns = {}
-        for pid, plbl in (("powersave", tr("Ahorro")), ("balanced", tr("Equilibrado")), ("performance", tr("Máximo"))):
-            b = Gtk.Button(label=plbl)
-            b.get_style_context().add_class("m-btn")
-            b.connect("clicked", lambda _w, p=pid: self._on_perf(p))
-            self.perf_btns[pid] = b
-            perf_row.pack_start(b, True, True, 0)
-        p_tl.pack_start(perf_row, False, False, 0)
-
         self.dp_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         l_dp = Gtk.Label(label=tr("SALIDA DISPLAYPORT / MONITOR"))
         l_dp.set_xalign(0.0)
@@ -435,10 +419,6 @@ class HubMenuWindow(Gtk.Window):
     def _switch_tab(self, tid):
         self.active_tab = tid
         self.stack.set_visible_child_name(tid)
-        self.refresh_state()
-
-    def _on_perf(self, prof):
-        hub.set_perf_profile(prof)
         self.refresh_state()
 
     def refresh_telemetry_labels(self, snap):
@@ -478,12 +458,7 @@ class HubMenuWindow(Gtk.Window):
             c = btn.get_style_context()
             c.add_class(cls) if on else c.remove_class(cls)
 
-        # Perf / HUD / Style
-        cur_perf = hub.get_perf_profile()
-        for pid, b in self.perf_btns.items():
-            c = b.get_style_context()
-            c.add_class("on") if pid == cur_perf else c.remove_class("on")
-
+        # HUD / Style
         show_hud = self.daemon.cfg.get("show_hud", True)
         hdet = self.daemon.cfg.get("hud_detail", "compact")
         for btn, on, cls in (

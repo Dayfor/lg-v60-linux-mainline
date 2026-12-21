@@ -2731,6 +2731,8 @@ static void s5kgw1_remove(struct i2c_client *client)
 }
 
 static const struct dev_pm_ops s5kgw1_pm_ops = {
+	SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend,
+				pm_runtime_force_resume)
 	SET_RUNTIME_PM_OPS(s5kgw1_power_off, s5kgw1_power_on, NULL)
 };
 
