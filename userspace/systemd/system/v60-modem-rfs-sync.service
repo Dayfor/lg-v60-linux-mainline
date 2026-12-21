@@ -1,8 +1,8 @@
 [Unit]
-Description=LG V60 SDX55M Modem RFS & MCFG Sync for tqftpserv
+Description=LG V60 SDX55M Modem RFS & MCFG Sync
 Requires=dev-disk-by\x2dpartlabel-persist.device
 After=local-fs.target dev-disk-by\x2dpartlabel-persist.device
-Before=tqftpserv.service
+Before=v60-sdx55-rfsd.service
 
 [Service]
 Type=oneshot

@@ -144,18 +144,11 @@ def hfd_available():
 def get_wayland_active_class():
     try:
         from gi.repository import Gio, GLib
-<<<<<<< HEAD
         rt_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
         js_path = os.path.join(rt_dir, "v60_backd_win.js")
         fd = os.open(js_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write('var w=workspace.activeWindow;callDBus("org.v60.BackD","/","org.v60.BackD","Win",w?String(w.resourceClass||""):"");\n')
-=======
-        js_path = "/tmp/v60_backd_win.js"
-        if not os.path.exists(js_path):
-            with open(js_path, "w", encoding="utf-8") as f:
-                f.write('var w=workspace.activeWindow;callDBus("org.v60.BackD","/","org.v60.BackD","Win",w?String(w.resourceClass||""):"");\n')
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         loop = GLib.MainLoop()
         res = [""]
@@ -229,7 +222,6 @@ def resolve_action(cfg, win_part, wl):
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-<<<<<<< HEAD
     def _is_local_non_browser(self):
         host = (self.headers.get("Host") or "").strip().lower()
         if host and host not in ("127.0.0.1:18923", "localhost:18923"):
@@ -239,8 +231,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return False
         return True
 
-=======
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     def _send_json(self, code, obj):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -248,13 +238,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(obj).encode("utf-8"))
 
     def do_GET(self):
-<<<<<<< HEAD
         if not self._is_local_non_browser():
             self.send_response(403)
             self.end_headers()
             return
-=======
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/status":
             cfg = load_config()
@@ -291,15 +278,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/vibrate":
             cfg = load_config()
             qs = urllib.parse.parse_qs(parsed.query)
-<<<<<<< HEAD
             try:
                 ms = max(1, min(200, int(qs.get("ms", [cfg.get("haptic_ms", 18)])[0])))
             except (ValueError, TypeError):
                 self._send_json(400, {"ok": False, "error": "invalid ms"})
                 return
-=======
-            ms = int(qs.get("ms", [cfg.get("haptic_ms", 18)])[0])
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
             ok = trigger_haptic(ms)
             self._send_json(200, {"ok": ok, "ms": ms})
             return
@@ -316,16 +299,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if keys and os.path.exists(YDOTOOL_SOCK):
                 env = os.environ.copy()
                 env["YDOTOOL_SOCKET"] = YDOTOOL_SOCK
-<<<<<<< HEAD
                 def _run_ydotool(cmd_keys, cmd_env):
                     try:
                         subprocess.run(["ydotool", "key"] + cmd_keys, env=cmd_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
                     except Exception:
                         pass
                 threading.Thread(target=_run_ydotool, args=(list(keys), env), daemon=True).start()
-=======
-                subprocess.Popen(["ydotool", "key"] + keys, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
         self.send_response(200)
         self.end_headers()

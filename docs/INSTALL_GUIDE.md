@@ -78,11 +78,7 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
    git apply ../lg-v60-linux-mainline/hexagonrpc/0001-v60-virt-dir-readdir.patch
    meson setup build-arm64 --cross-file ../lg-v60-linux-mainline/hexagonrpc/cross-arm64.txt
    ninja -C build-arm64
-<<<<<<< HEAD
    # Instala build-arm64/hexagonrpcd/hexagonrpcd en /usr/local/bin/hexagonrpcd dentro del rootfs
-=======
-   # Instala build-arm64/hexagonrpcd/hexagonrpcd en /usr/bin/hexagonrpcd dentro del rootfs
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
    ```
 
 ### Paso 4: Construir `initramfs` y empaquetar el Release ROM
@@ -116,19 +112,11 @@ sudo ./scripts/install-userspace.sh --user mobian
 ```
 Y en la sesión del usuario, activa los servicios base de sesión:
 ```bash
-<<<<<<< HEAD
 systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service
 ```
 
 **Opciones adicionales modularizadas (`./scripts/install-v60-apps.sh`):**
 - **Apps gráficas V60 (`--pack apps` o por módulo):** Monitor V60 (`telemetry`), Cámara Pro V60 (`camera`), Barra Android de 4 botones + Atrás (`nav`), Gestor de Apps + Compactador de Ventanas (`app-manager`), Modo Ratón táctil (`mouse`) y Hub Flotante (`float-hub`). Consulta [`docs/OPTIONAL_APPS.md`](OPTIONAL_APPS.md).
-=======
-systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service
-```
-
-**Opciones adicionales modularizadas (`./scripts/install-v60-apps.sh`):**
-- **Apps gráficas V60 (`--pack apps` o por módulo):** Monitor V60 (`telemetry`), Barra Android de 4 botones + Atrás (`nav`), Gestor de Apps + Compactador de Ventanas (`app-manager`), Modo Ratón táctil (`mouse`) y Hub Flotante (`float-hub`). Consulta [`docs/OPTIONAL_APPS.md`](OPTIONAL_APPS.md).
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 - **Gaming (`gaming`):** `sudo ./scripts/install-v60-apps.sh gaming` instala el wrapper `/usr/local/bin/steam`, env Turnip/SDL (`turnip-819` si `turnip-v60-819.tar.gz` está presente), `steam_filedialog_fix.so`, reglas Box64, ZRAM `1.5x` y `/swapfile-ufs`. Si deseas Steam ARM64 + FEX, ejecuta además `./scripts/install-steam-arm64.sh`.
 - **Teclado virtual español (`es-keyboard`):** `sudo ./scripts/install-v60-apps.sh es-keyboard`.
 - **Waydroid:** ejecuta `sudo waydroid init` (con las imágenes de Lineage/Waydroid) y habilita `waydroid-container.service`.

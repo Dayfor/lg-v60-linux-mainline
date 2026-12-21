@@ -1,16 +1,7 @@
 # LG V60 ThinQ (timelm) Hot-Plug Peripherals & Auto-Mount udev Rules
-<<<<<<< HEAD
 # (DisplayPort / USB-hub power/control="on" rules live in udev/optional/ to avoid ~2.3-3.3W idle drain)
 
 # Keep active hot-plugged peripherals (Audio, HID mice/keyboards, Printers, Storage) responsive
-=======
-
-# Keep DisplayPort / USB-C Alt Mode PHY active for monitor hot-plug without reboot
-ACTION=="add", SUBSYSTEM=="platform", KERNEL=="ae01000.display-controller|ae90000.displayport-controller|88e8000.phy", TEST=="power/control", ATTR{power/control}="on"
-
-# Keep USB hubs and hot-plugged peripherals (HID mice/keyboards, Audio, Printers, Storage) responsive
-ACTION=="add", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="09", TEST=="power/control", ATTR{power/control}="on"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="01", TEST=="../power/control", ATTR{../power/control}="on"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="03", TEST=="../power/control", ATTR{../power/control}="on"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="07", TEST=="../power/control", ATTR{../power/control}="on"

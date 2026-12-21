@@ -67,10 +67,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `userspace/sbin/v60-sensor-kick`, `userspace/systemd/system/v60-sensor-kick.service` → `/usr/local/sbin/` y `/etc/systemd/system/` (`Type=simple`, verifica `HasAccelerometer = b true` sin reiniciar sensores sanos en arranque)
   - Repo: `userspace/polkit/50-v60-sensor-proxy.rules` → `/etc/polkit-1/rules.d/`
   - Repo: `userspace/udev/81-v60-ssc-sensors.rules` → `/etc/udev/rules.d/`
-- **Demonio de rotación por eventos y botón en barra superior:**
-  - Repo: `userspace/bin/v60-autorotate`, `userspace/bin/v60-autorotate-ctl` → `/usr/local/bin/`
-  - Repo: `userspace/systemd/user/v60-autorotate.service` → `~/.config/systemd/user/`
-  - Repo: `userspace/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml` → `/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/`
+- **Rotación de pantalla:**
+  - Gestionada nativamente por **KWin / Plasma Mobile 6** vía `iio-sensor-proxy` (`libssc` / SLPI), sin demonio externo `v60-autorotate`.
 
 ## 6. Wi-Fi (`ath11k`), Bluetooth (`QCA6390`), NFC (`NXP NCI`), USB y Módem 5G (`SDX55M`)
 - **Wi-Fi / Bluetooth / NFC / PCIe / USB:**

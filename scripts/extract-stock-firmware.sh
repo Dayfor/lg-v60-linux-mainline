@@ -168,8 +168,21 @@ if id -u fastrpc >/dev/null 2>&1; then
     chown -R fastrpc:fastrpc /usr/share/qcom
 fi
 
-# Extraer siempre (idempotente, solo lectura) EFS reales de 2 MB para el módem 5G SDX55M
+# Extraer siempre (idempotente, solo lectura) blobs Sahara + EFS reales de 2 MB para el módem 5G SDX55M
 mkdir -p /lib/firmware/qcom/sdx55m
+for part in "modem_${STOCK_SLOT}" modem_b modem_a; do
+    if [ -b "/dev/disk/by-partlabel/$part" ]; then
+        MNT_SDX="$(mktemp -d /tmp/v60-sdx55-ro.XXXXXX)"
+        if mount -o ro,noatime "/dev/disk/by-partlabel/$part" "$MNT_SDX" 2>/dev/null; then
+            if [ -d "$MNT_SDX/image/sdx55m" ]; then
+                cp -an "$MNT_SDX/image/sdx55m/." /lib/firmware/qcom/sdx55m/ 2>/dev/null || true
+            fi
+            umount "$MNT_SDX" 2>/dev/null || true
+        fi
+        rmdir "$MNT_SDX" 2>/dev/null || true
+        break
+    fi
+done
 for n in 1 2 3; do
     src="/dev/disk/by-partlabel/mdm1m9kefs${n}"
     dst="/lib/firmware/qcom/sdx55m/efs${n}.bin"
@@ -177,14 +190,9 @@ for n in 1 2 3; do
     [ -f "$dst" ] && sz="$(stat -c%s "$dst" 2>/dev/null || echo 0)"
     if [ -b "$src" ] && { [ "$FORCE" -eq 1 ] || [ "$sz" -lt 100000 ]; }; then
         dd if="$src" of="$dst" bs=1M status=none
-<<<<<<< HEAD
         chmod 0600 "$dst"
         echo "EFS real extraído (solo lectura): $dst ($(stat -c%s "$dst") bytes)"
     elif [ -f "$dst" ]; then
         chmod 0600 "$dst"
-=======
-        chmod 0644 "$dst"
-        echo "EFS real extraído (solo lectura): $dst ($(stat -c%s "$dst") bytes)"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     fi
 done

@@ -13,11 +13,7 @@ OUTPUT_IMG="${4:-boot-v60-mainline.img}"
 
 MKBOOTIMG="${MKBOOTIMG:-mkbootimg}"
 AVBTOOL="${AVBTOOL:-avbtool}"
-<<<<<<< HEAD
 CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default transparent_hugepage=madvise cpuidle.governor=teo msm.disable_acd=1}"
-=======
-CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default mitigations=off transparent_hugepage=madvise cpuidle.governor=teo msm.disable_acd=1}"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 for f in "$KERNEL_IMG" "$DTB_IMG" "$INITRAMFS_IMG"; do
     if [ ! -f "$f" ]; then

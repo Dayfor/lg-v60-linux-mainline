@@ -63,12 +63,8 @@ meson setup "$WORK_DIR/build" \
   -Dshader-cache-default=true \
   -Dc_args="-mcpu=cortex-a77 -mtune=cortex-a77 -O3 -fno-semantic-interposition -fomit-frame-pointer -fno-trapping-math" \
   -Dcpp_args="-mcpu=cortex-a77 -mtune=cortex-a77 -O3 -fno-semantic-interposition -fomit-frame-pointer -fno-trapping-math" \
-<<<<<<< HEAD
   --prefix="$INSTALL_DIR" \
   --libdir=lib
-=======
-  --prefix="$INSTALL_DIR"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 echo "[5/5] Compilando y empaquetando..."
 ninja -C "$WORK_DIR/build" -j"$(nproc)"

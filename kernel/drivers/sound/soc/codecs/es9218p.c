@@ -1540,11 +1540,7 @@ static ssize_t set_forced_ess_custom_filter(struct kobject *obj,
 
 	if ( es9218_power_state < ESS_PS_HIFI ) {
 		pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
-<<<<<<< HEAD
 		kfree(orig_buf);
-=======
-		kfree(received_data);
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 		return -EINVAL;
 	}
 

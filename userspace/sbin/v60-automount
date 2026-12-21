@@ -13,7 +13,6 @@ case "$ACTION" in
         if findmnt -rn "$DEVNODE" >/dev/null 2>&1; then
             exit 0
         fi
-<<<<<<< HEAD
         # Mount as active desktop user (UID 1000 / mobian) so FAT32/exFAT/NTFS are user-writable
         DESKTOP_USER="$(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $2; exit}')"
         [ -n "$DESKTOP_USER" ] || DESKTOP_USER="$(awk -F: '$3 == 1000 {print $1; exit}' /etc/passwd 2>/dev/null || true)"
@@ -23,9 +22,6 @@ case "$ACTION" in
         else
             udisksctl mount -b "$DEVNODE" --no-user-interaction >/dev/null 2>&1 || true
         fi
-=======
-        udisksctl mount -b "$DEVNODE" --no-user-interaction >/dev/null 2>&1 || true
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         ;;
     unmount)
         if findmnt -rn "$DEVNODE" >/dev/null 2>&1; then

@@ -44,16 +44,11 @@ GPUMHZ
 sudo chmod +x /usr/local/bin/gpu-mhz
 
 echo "[4/5] Configurando ~/.drirc y MangoHud..."
-<<<<<<< HEAD
 TARGET_USER="${SUDO_USER:-$USER}"
 TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || echo "$HOME")"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
 mkdir -p "$TARGET_HOME/.config/MangoHud"
 cat << 'DRIRC' > "$TARGET_HOME/.drirc"
-=======
-mkdir -p "$HOME/.config/MangoHud"
-cat << 'DRIRC' > "$HOME/.drirc"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 <driconf>
   <device screen="0" driver="turnip">
     <application name="Default">
@@ -64,10 +59,7 @@ cat << 'DRIRC' > "$HOME/.drirc"
   </device>
 </driconf>
 DRIRC
-<<<<<<< HEAD
 chown -R "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.drirc" "$TARGET_HOME/.config/MangoHud" 2>/dev/null || true
-=======
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 echo "[5/5] Creando wrapper /usr/local/bin/turnip-819 (Vulkan puro por defecto, --zink opcional)..."
 sudo tee /usr/local/bin/turnip-819 >/dev/null << 'WRAPPER'

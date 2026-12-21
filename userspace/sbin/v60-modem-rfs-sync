@@ -48,7 +48,7 @@ if [ -b "$PERSIST_DEV" ]; then
     fi
 fi
 
-chmod -R a+rX "$TQFTPSERV_DIR" || true
+chmod -R u=rwX,go= "$TQFTPSERV_DIR" || true
 touch "$TQFTPSERV_DIR/readwrite_ready"
 
 if [ ! -f "$MODEM_PR_DST/mcfg/configs/mcfg_hw/mbn_hw.txt" ]; then

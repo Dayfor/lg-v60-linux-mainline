@@ -53,15 +53,16 @@ index eaba520..67d3ae9 100644
 +{
 +	struct virt_dir_data *data = fd->data;
 +
-+	if (*data->cursor == NULL) {
-+		if (size > 0)
-+			name[0] = '\0';
++	if (size == 0)
++		return 0;
++
++	if (data == NULL || data->cursor == NULL || *data->cursor == NULL) {
++		name[0] = '\0';
 +		return 0;
 +	}
 +
 +	strncpy(name, (*data->cursor)->name, size);
-+	if (size > 0)
-+		name[size - 1] = '\0';
++	name[size - 1] = '\0';
 +	data->cursor++;
 +
 +	return 0;

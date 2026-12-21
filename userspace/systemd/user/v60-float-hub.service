@@ -9,8 +9,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-<<<<<<< HEAD
 WantedBy=graphical-session.target
-=======
-WantedBy=default.target
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6

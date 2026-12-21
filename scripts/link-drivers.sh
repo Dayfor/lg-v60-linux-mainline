@@ -49,11 +49,7 @@ if [ -d "$FW_TIMELM" ]; then
     for f in amss20.bin m3.bin wlan_mac.bin bdwlan.elf bdwlan.e*; do
         [ -e "$FW_TIMELM/$f" ] || continue
         if [ ! -e "$FW_ATH11K/$f" ]; then
-<<<<<<< HEAD
             ln -sfn "../../../qcom/sm8250/lge/timelm/$f" "$FW_ATH11K/$f"
-=======
-            ln -sf "../../../qcom/sm8250/lge/timelm/$f" "$FW_ATH11K/$f"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         fi
     done
 fi
@@ -72,19 +68,12 @@ for n in 1 2 3; do
         dd if="$src" of="$dst" bs=1M status=none
         chmod 0600 "$dst"
         echo "  -> EFS real restaurado: $dst ($(stat -c%s "$dst") bytes)"
-<<<<<<< HEAD
     elif [ -f "$dst" ]; then
         chmod 0600 "$dst"
     fi
 done
 
 # Registrar Turnip v819 globalmente si está instalado en /opt/turnip-v60-819 (o limpiar ICD colgante)
-=======
-    fi
-done
-
-# Registrar Turnip v819 globalmente si está instalado en /opt/turnip-v60-819
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 if [ -f /opt/turnip-v60-819/lib/libvulkan_freedreno.so ]; then
     mkdir -p /etc/vulkan/icd.d
     cat << 'JSONEOF' > /etc/vulkan/icd.d/00-turnip-v60-819.json
@@ -98,14 +87,9 @@ if [ -f /opt/turnip-v60-819/lib/libvulkan_freedreno.so ]; then
 }
 JSONEOF
     echo "  -> Vulkan ICD Turnip v819 enlazado globalmente"
-<<<<<<< HEAD
 elif [ -f /etc/vulkan/icd.d/00-turnip-v60-819.json ]; then
     rm -f /etc/vulkan/icd.d/00-turnip-v60-819.json
     echo "  -> Vulkan ICD Turnip v819 colgante eliminado"
-=======
-else
-    rm -f /etc/vulkan/icd.d/00-turnip-v60-819.json
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 fi
 
 echo "=== [3/6] Enlazando perfiles de audio ALSA UCM2 (LG/timelm) ==="

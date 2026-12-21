@@ -2,18 +2,10 @@
 set -e
 
 apply_common() {
-<<<<<<< HEAD
   # Keep Wi-Fi (0000:*) and SDX55M modem (0002:*) PCIe PM locked to 'on' and Wi-Fi power_save off
   if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
       iw dev "$iface" set power_save off 2>/dev/null || true
-=======
-  wps="${1:-on}"
-  pctrl="${2:-auto}"
-  if command -v iw >/dev/null 2>&1; then
-    for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-      iw dev "$iface" set power_save "$wps" 2>/dev/null || true
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     done
   fi
   for p in /sys/bus/pci/devices/0000:00:00.0/power/control \

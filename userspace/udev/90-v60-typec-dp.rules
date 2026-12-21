@@ -1,5 +1,1 @@
-<<<<<<< HEAD
 ACTION=="add", SUBSYSTEM=="typec", ATTR{svid}=="ff01", RUN+="/usr/bin/systemd-run --no-block --collect --unit=v60-typec-dp-kick /usr/local/sbin/v60-typec-dp-kick"
-=======
-ACTION=="add", SUBSYSTEM=="typec", ATTR{svid}=="ff01", RUN+="/usr/bin/systemd-run --no-block --unit=v60-typec-dp-kick /usr/local/sbin/v60-typec-dp-kick"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6

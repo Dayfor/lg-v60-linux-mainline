@@ -1,0 +1,25 @@
+#!/bin/sh
+# Persist and restore system clock across reboots (Qualcomm pm8xxx RTC is read-only under TZ)
+set -eu
+STATE="/var/lib/v60-clock.epoch"
+MIN_VALID=1735689600 # 2025-01-01T00:00:00Z
+
+case "${1:-restore}" in
+    restore)
+        NOW="$(date -u +%s 2>/dev/null || echo 0)"
+        if [ "$NOW" -lt "$MIN_VALID" ] && [ -r "$STATE" ]; then
+            SAVED="$(tr -dc '0-9' < "$STATE" 2>/dev/null || echo 0)"
+            if [ "${SAVED:-0}" -ge "$MIN_VALID" ]; then
+                date -u -s "@$SAVED" >/dev/null 2>&1 || true
+            fi
+        fi
+        ;;
+    save)
+        NOW="$(date -u +%s 2>/dev/null || echo 0)"
+        if [ "$NOW" -ge "$MIN_VALID" ]; then
+            printf '%s\n' "$NOW" > "$STATE"
+            chmod 0644 "$STATE"
+        fi
+        ;;
+esac
+exit 0

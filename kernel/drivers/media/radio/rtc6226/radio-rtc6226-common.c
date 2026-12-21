@@ -886,11 +886,7 @@ static void rtc6226_update_af_list(struct rtc6226_device *radio)
 	u32 tuned_freq_khz;
 	struct kfifo *buff;
 	struct af_list_ev ev;
-<<<<<<< HEAD
 	spinlock_t *lock = &radio->buf_lock[RTC6226_FM_BUF_AF_LIST];
-=======
-	spinlock_t lock = radio->buf_lock[RTC6226_FM_BUF_AF_LIST];
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 	rtc6226_get_freq(radio, &tuned_freq_khz);
 
@@ -969,11 +965,7 @@ static void rtc6226_update_af_list(struct rtc6226_device *radio)
 				kfifo_in_locked(buff,
 						(u8 *)&ev,
 						GET_AF_EVT_LEN(ev.af_size),
-<<<<<<< HEAD
 						lock);
-=======
-						&lock);
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 				FMDBG("%s: posting AF list evt,currfreq %u\n",
 						__func__, ev.tune_freq_khz);
@@ -1642,18 +1634,12 @@ static ssize_t rtc6226_fops_read(struct file *file, char __user *buffer,
 		return -ENXIO;
 	}
 
-<<<<<<< HEAD
 	if (count == 0)
 		return 0;
 
 	buf_type = RTC6226_FM_BUF_EVENTS;
 	len = min_t(size_t, count, STD_BUF_SIZE);
 	FMDBG("%s: requesting buffer %d (len=%d)\n", __func__, buf_type, len);
-=======
-	buf_type = count;
-	len = STD_BUF_SIZE;
-	FMDBG("%s: requesting buffer %d\n", __func__, buf_type);
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 	if ((buf_type < RTC6226_FM_BUF_MAX) && (buf_type >= 0)) {
 		data_fifo = &radio->data_buf[buf_type];

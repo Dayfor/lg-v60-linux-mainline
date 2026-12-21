@@ -73,7 +73,6 @@ Item {
         xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
-<<<<<<< HEAD
                 if (typeof watchRestartTimer === "undefined" || !watchRestartTimer) {
                     return;
                 }
@@ -81,12 +80,6 @@ Item {
                     try {
                         var obj = JSON.parse(xhr.responseText);
                         if (obj && obj.panel && typeof root !== "undefined" && root) {
-=======
-                if (xhr.status === 200) {
-                    try {
-                        var obj = JSON.parse(xhr.responseText);
-                        if (obj && obj.panel) {
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
                             root.applyPanelLayout(obj.panel);
                         }
                     } catch (e) {}

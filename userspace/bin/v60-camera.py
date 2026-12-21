@@ -249,15 +249,9 @@ def get_flash_brightness() -> int:
 def switch_pipewire_mic(use_asmr: bool) -> bool:
     """Switch PipeWire card profile between Standard Mic and ASMR Stereo Mic2."""
     profile = (
-<<<<<<< HEAD
         "HiFi (Headphones2, Mic2, Speaker)"
         if use_asmr
         else "HiFi (Headphones2, Mic, Speaker)"
-=======
-        "HiFi (Headphones, Headphones2, Mic2, Speaker)"
-        if use_asmr
-        else "HiFi (Headphones, Headphones2, Mic, Speaker)"
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     )
     res = subprocess.run(
         ["pactl", "set-card-profile", "alsa_card.platform-sound", profile],
@@ -929,13 +923,9 @@ def main() -> int:
     if args.self_test:
         return run_self_test()
 
-<<<<<<< HEAD
     rt_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     os.makedirs(rt_dir, exist_ok=True)
     lock_fp = open(os.path.join(rt_dir, "v60-camera.lock"), "w", encoding="utf-8")
-=======
-    lock_fp = open("/tmp/v60-camera.lock", "w", encoding="utf-8")
->>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     try:
         fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
