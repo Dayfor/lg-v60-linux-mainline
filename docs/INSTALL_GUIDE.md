@@ -54,7 +54,7 @@ Recomendada si ya tienes los archivos binarios publicados en **GitHub Releases**
    sudo apt update
    grep -vE '^\s*#|^\s*$' userspace/apt/packages-core.txt | sudo xargs -r apt install -y
    ```
-   *(Opcional)* Si también vas a usar las apps gráficas V60 (`v60-telemetry`, `v60-nav-config`, `v60-app-manager`, `v60-float-hub`) o el módulo Gaming (`box64`/`waydroid`), instala además `userspace/apt/packages-apps.txt` y/o `userspace/apt/packages-gaming.txt` (con `sudo dpkg --add-architecture armhf` antes de `apt update` si necesitas `libc6:armhf`).
+   *(Opcional)* Si también vas a usar las apps gráficas V60 (`v60-display-ctl`, `v60-telemetry`, `v60-camera`, `v60-nav-config`, `v60-app-manager`, `v60-mouse-config`, `v60-float-hub`) o el módulo Gaming (`armada-steam`/`waydroid`), instala además `userspace/apt/packages-apps.txt` y/o `userspace/apt/packages-gaming.txt` (con `sudo dpkg --add-architecture armhf` antes de `apt update` si necesitas `libc6:armhf`).
 3. Copia tus blobs de firmware según `docs/FIRMWARE_MANIFEST.txt`.
 4. Configura `/etc/fstab` apuntando por `UUID` a `/dev/sda28` (nunca uses `LABEL=nuraos` de la microSD para el sistema raíz).
 
@@ -117,7 +117,7 @@ systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service
 
 **Opciones adicionales modularizadas (`./scripts/install-v60-apps.sh`):**
 - **Apps gráficas V60 (`--pack apps` o por módulo):** Monitor V60 (`telemetry`), Cámara Pro V60 (`camera`), Barra Android de 4 botones + Atrás (`nav`), Gestor de Apps + Compactador de Ventanas (`app-manager`), Modo Ratón táctil (`mouse`) y Hub Flotante (`float-hub`). Consulta [`docs/OPTIONAL_APPS.md`](OPTIONAL_APPS.md).
-- **Gaming (`gaming`):** `sudo ./scripts/install-v60-apps.sh gaming` instala el wrapper `/usr/local/bin/steam`, env Turnip/SDL (`turnip-819` si `turnip-v60-819.tar.gz` está presente), `steam_filedialog_fix.so`, reglas Box64, ZRAM `1.5x` y `/swapfile-ufs`. Si deseas Steam ARM64 + FEX, ejecuta además `./scripts/install-steam-arm64.sh`.
+- **Gaming (`gaming`):** `sudo ./scripts/install-v60-apps.sh gaming` instala **Armada Steam ARM64** (vía `scripts/install-armada-gaming.sh` si `armada-gaming.tar.zst` está presente), env Turnip v819/SDL (`turnip-819` si `turnip-v60-819.tar.gz` está presente), reglas de mandos Xbox, ZRAM `1.5x` y `/swapfile-ufs`.
 - **Teclado virtual español (`es-keyboard`):** `sudo ./scripts/install-v60-apps.sh es-keyboard`.
 - **Waydroid:** ejecuta `sudo waydroid init` (con las imágenes de Lineage/Waydroid) y habilita `waydroid-container.service`.
 

@@ -74,7 +74,7 @@ SYSTEM_IDS = {
     "org.gnome.settings", "org.gnome.nautilus", "org.gnome.console", "org.gnome.terminal",
     "org.mobian.tweaks", "mobi.phosh.phosh", "org.freedesktop.fwupd", "org.kde.konsole",
     "org.kde.qmlkonsole", "org.kde.dolphin", "org.kde.plasma.settings", "org.kde.kinfocenter",
-    "org.kde.discover", "org.gnome.software", "v60-telemetry", "v60-nav-config",
+    "org.kde.discover", "org.gnome.software", "v60-telemetry", "v60-nav-config", "v60-display-ctl", "v60-camera",
 }
 
 PROTECTED_PROCS = {

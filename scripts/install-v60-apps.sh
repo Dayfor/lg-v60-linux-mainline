@@ -33,8 +33,8 @@ Módulos individuales:
   app-manager           Gestor de Apps V60 (RAM, caché, permisos, Compactador de Ventanas)
   mouse                 Modo Ratón V60 (daemon uinput, app de ajustes y QuickSetting)
   float-hub             V60 Hub Flotante (overlay LayerShell, mando virtual y QuickSetting)
-  autorotate-dock       Auto-rotación SLPI, escala pantalla, DisplayPort/HDMI dock y reglas udev DP
-  gaming                Utilidades opcionales Gaming (wrapper Steam, Turnip, Box64, ZRAM 1.5x, swapfile 8GB)
+  autorotate-dock       Auto-rotación SLPI, escala pantalla, DisplayPort/HDMI dock (v60-display-ctl.py) y reglas udev DP
+  gaming                Utilidades Gaming (Armada Steam + FEX + Turnip v819, Xbox udev, ZRAM 1.5x, swapfile 8GB)
   es-keyboard           Teclado virtual español personalizado (es_ES) para Plasma Keyboard
 
 Packs disponibles:
@@ -725,8 +725,8 @@ Módulos opcionales individuales:
   app-manager     [$(status_mark /usr/local/bin/v60-app-manager.py)] Gestor de Apps, RAM, cachés y Compactador de Ventanas
   mouse           [$(status_mark /usr/local/bin/v60-mouse-config.py)] Modo Ratón táctil + QuickSetting
   float-hub       [$(status_mark /usr/local/bin/v60-float-hub.py)] Hub Flotante Wayland + mando virtual + QuickSetting
-  autorotate-dock [$(status_mark /usr/local/bin/v60-hdmi-dock)] Escala y DP/HDMI Dock (rotación nativa KWin)
-  gaming          [$(status_mark /usr/local/bin/steam)] Wrapper Steam, Turnip, Box64, ZRAM 1.5x y swapfile
+  autorotate-dock [$(status_mark /usr/local/bin/v60-display-ctl.py /usr/local/bin/v60-hdmi-dock)] V60 DisplayPort / HDMI, Escala y DP Dock (rotación nativa KWin)
+  gaming          [$(status_mark /usr/local/bin/armada-steam /etc/profile.d/turnip-gaming.sh)] Armada Steam ARM64, Turnip v819, mandos Xbox, ZRAM 1.5x y swapfile
   es-keyboard     [$(status_mark "$TARGET_HOME/.local/share/plasma/keyboard/layouts/es_ES/main.qml")] Teclado virtual español (es_ES)
 
 Packs disponibles:
