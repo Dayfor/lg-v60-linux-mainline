@@ -495,10 +495,12 @@ remove_float_hub() {
 
 install_autorotate_dock() {
     log "Instalando utilidades de Escala y DisplayPort/HDMI Dock (rotación nativa KWin)..."
-    run install -d -m 0755 /usr/local/bin /usr/local/sbin /etc/sudoers.d /etc/udev/rules.d
-    for f in v60-hdmi-dock v60-dp-mode v60-scale v60-perf; do
+    run install -d -m 0755 /usr/local/bin /usr/local/sbin /usr/local/share/applications /etc/sudoers.d /etc/udev/rules.d
+    for f in v60-display-ctl.py v60-hdmi-dock v60-dp-mode v60-scale v60-perf; do
         run install -m 0755 "$US/bin/$f" "/usr/local/bin/$f"
     done
+    [ -f "$US/applications/system/v60-display-ctl.desktop" ] && \
+        run install -m 0644 "$US/applications/system/v60-display-ctl.desktop" /usr/local/share/applications/v60-display-ctl.desktop
     run install -m 0755 "$US/sbin/v60-waydroid-sync" /usr/local/sbin/v60-waydroid-sync
     install_sudoer "$US/sudoers/v60-sensor-dock" "v60-sensor-dock"
     install_sudoer "$US/sudoers/v60-waydroid-sync" "v60-waydroid-sync"

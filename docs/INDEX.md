@@ -35,7 +35,8 @@ Guía de búsqueda rápida por subsistema. Cada sección indica los archivos exa
   - Repo: `kernel/drivers/gpu/drm/panel/panel-lg-sw43103.c` → Kernel: `drivers/gpu/drm/panel/`
   - Repo: `kernel/drivers/input/touchscreen/lg-sw42902.c` → Kernel: `drivers/input/touchscreen/`
   - Parche DP/PHY en `kernel/patches/0001-lge-timelm-sm8250-mainline.patch`: `dp_panel.c` (`max_supported_bpp = 24`), `phy-qcom-qmp-combo.c` (`pipe_clk`), `sm8250-lge-timelm.dts` (`orientation-switch;`).
-- **Control seguro de HDMI / Dock y brillo OLED:**
+- **Control seguro de HDMI / DisplayPort, app gráfica y brillo OLED:**
+  - Repo: `userspace/bin/v60-display-ctl.py` → `/usr/local/bin/v60-display-ctl.py` + `userspace/applications/system/v60-display-ctl.desktop` → `/usr/local/share/applications/v60-display-ctl.desktop` (app gráfica PyQt6 sin terminal: presets DP 1.4 HBR3 hasta `4K@60Hz`, modos Escritorio PC / Espejo / Extendido / Solo Móvil, escala, rotación, audio HDMI y apagado seguro del OLED)
   - Repo: `userspace/bin/v60-hdmi-dock`, `userspace/bin/v60-dp-mode`, `userspace/bin/v60-scale` → `/usr/local/bin/`
   - Repo: `userspace/systemd/user/v60-hdmi-dock.service` → `~/.config/systemd/user/`
   - Repo: `userspace/udev/80-v60-backlight.rules` → `/etc/udev/rules.d/`

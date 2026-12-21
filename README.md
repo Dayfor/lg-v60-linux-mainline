@@ -132,6 +132,7 @@ sudo ./scripts/install-v60-apps.sh es-keyboard
 sudo ./scripts/install-v60-apps.sh --remove float-hub
 ```
 
+- **Pantallas HDMI / DP V60 (`v60-display-ctl.py` — instalada en la base hardware `--core-only`)**: App gráfica PyQt6 sin terminal para USB-C DisplayPort 1.4 HBR3 (presets rápidos `4K@60Hz`, `4K@30Hz`, `2K QHD`, `Ultrawide`, `1080p`, `720p`, lista EDID completa, modos Escritorio PC / Espejo / Extendido / Solo Móvil, escala, rotación, Audio TV HDMI, apagado seguro del OLED y Touchpad).
 - **Monitor V60 (`telemetry` — `v60-telemetry.py`)**: Monitorización de CPU/GPU/RAM/batería/red/disco y procesos bajo demanda.
 - **Cámara Pro V60 (`camera` — `v60-camera.py`)**: App nativa GTK4 multi-lente (`Main 16MP OIS` / `Ultra-Wide 13MP` / `Front 10MP`), selector de resolución, controles manuales PRO (foco VCM `0..1023`, ganancia ISO `1..16`, exposición), Flash/Linterna, micro Estándar/ASMR y video MP4 H.264 por hardware (`v4l2h264enc` Venus).
 - **Navegación V60 (`nav` — `v60-nav-config.py` + `v60-nav-backd.py` + QML)**: Barra Android de 4 botones (rotación lateral en horizontal, sin tapar ventanas), botón Atrás configurable por app y vibración háptica.
