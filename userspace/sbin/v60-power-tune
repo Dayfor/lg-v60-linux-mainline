@@ -9,6 +9,25 @@ for pol in policy0:1804800 policy4:2419200 policy7:2841600; do
     [ -w "$base/scaling_governor" ] && echo schedutil > "$base/scaling_governor" 2>/dev/null || true
     [ -w "$base/scaling_max_freq" ] && echo "$m" > "$base/scaling_max_freq" 2>/dev/null || true
     [ -w "$base/schedutil/rate_limit_us" ] && echo 1000 > "$base/schedutil/rate_limit_us" 2>/dev/null || true
+<<<<<<< HEAD
+=======
+done
+
+# 1b. Adreno 650 stock ceiling (587 MHz)
+[ -w /sys/class/devfreq/3d00000.gpu/governor ] && echo msm-adreno-tz > /sys/class/devfreq/3d00000.gpu/governor 2>/dev/null || true
+[ -w /sys/class/devfreq/3d00000.gpu/max_freq ] && echo 587000000 > /sys/class/devfreq/3d00000.gpu/max_freq 2>/dev/null || true
+
+# 2. PCIe ASPM powersupersave
+if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
+    echo powersupersave > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
+fi
+
+# 3. PCIe runtime PM (SDX55M modem 0002:* + Wi-Fi 0000:*)
+for dev in /sys/bus/pci/devices/*; do
+    [ -d "$dev/power" ] || continue
+    [ -w "$dev/power/autosuspend_delay_ms" ] && echo 2000 > "$dev/power/autosuspend_delay_ms" 2>/dev/null || true
+    [ -w "$dev/power/control" ] && echo auto > "$dev/power/control" 2>/dev/null || true
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 done
 
 # 1b. Adreno 650 stock ceiling (587 MHz)
@@ -32,14 +51,29 @@ if command -v iw >/dev/null 2>&1; then
     done
 fi
 
+<<<<<<< HEAD
 # 5. UFS read_ahead_kb tuning
+=======
+# 6. UFS read_ahead_kb tuning
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 for q in /sys/block/sd*/queue/read_ahead_kb; do
     [ -w "$q" ] && echo 512 > "$q" 2>/dev/null || true
 done
 
+<<<<<<< HEAD
 # 6. Display controller runtime PM
 if [ -w /sys/bus/platform/devices/ae01000.display-controller/power/control ]; then
     echo auto > /sys/bus/platform/devices/ae01000.display-controller/power/control 2>/dev/null || true
+=======
+# 7. Display controller runtime PM
+if [ -w /sys/bus/platform/devices/ae01000.display-controller/power/control ]; then
+    echo auto > /sys/bus/platform/devices/ae01000.display-controller/power/control 2>/dev/null || true
+fi
+
+# 8. Soft-block unused NFC radio
+if command -v rfkill >/dev/null 2>&1; then
+    rfkill block nfc 2>/dev/null || true
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 fi
 
 exit 0

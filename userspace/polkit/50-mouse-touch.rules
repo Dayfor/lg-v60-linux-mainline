@@ -1,9 +1,15 @@
 polkit.addRule(function(action, subject) {
+<<<<<<< HEAD
   var cmd = action.lookup("command_line");
   if (action.id == "org.freedesktop.policykit.exec" &&
       action.lookup("program") == "/usr/bin/python3" &&
       (cmd == "/usr/bin/python3 /usr/local/sbin/mouse_touch.py" ||
        cmd == "/usr/bin/python3 -u /usr/local/sbin/mouse_touch.py") &&
+=======
+  if (action.id == "org.freedesktop.policykit.exec" &&
+      action.lookup("program") == "/usr/bin/python3" &&
+      action.lookup("command_line").indexOf("/home/mobian/mouse_touch.py") !== -1 &&
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
       subject.user == "mobian") {
     return polkit.Result.YES;
   }

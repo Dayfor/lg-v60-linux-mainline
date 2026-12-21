@@ -32,8 +32,13 @@ INPUT_EVENT_FMT = "llHHi"
 INPUT_EVENT_SIZE = struct.calcsize(INPUT_EVENT_FMT)
 
 CARD_NAME = "alsa_card.platform-sound"
+<<<<<<< HEAD
 HIFI_MIC_PROFILE = "HiFi (Headphones2, Mic, Speaker)"
 HIFI_HEADSET_PROFILE = "HiFi (Headphones2, Headset, Speaker)"
+=======
+HIFI_MIC_PROFILE = "HiFi (Headphones, Headphones2, Mic, Speaker)"
+HIFI_HEADSET_PROFILE = "HiFi (Headphones, Headphones2, Headset, Speaker)"
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 HDMI_PROFILE = "HDMI"
 
 QUAD_DAC_SINK_NAME = "alsa_output.platform-sound.HiFi__Headphones2__sink"
@@ -351,6 +356,7 @@ class AudioHotplugRouter:
         mic_plugged = read_jack_plugged(self.numids.get("Mic Jack"))
         dp_plugged = read_jack_plugged(self.numids.get("DP0 Jack"))
 
+<<<<<<< HEAD
         active_profile = ""
         try:
             r_card = run_cmd(["pactl", "-f", "json", "list", "cards"])
@@ -365,6 +371,8 @@ class AudioHotplugRouter:
         if active_profile.startswith("VoiceCall") or "Mic2" in active_profile:
             return
 
+=======
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         has_bt_or_usb = any(
             n.startswith("bluez_output.") or n.startswith("alsa_output.usb-")
             for n in sinks
@@ -379,8 +387,24 @@ class AudioHotplugRouter:
 
         sink_name, sink_id = pick_best_sink(sinks, hp_plugged, dp_plugged)
         if sink_name and sink_id is not None and sink_name != self.last_sink_name:
+<<<<<<< HEAD
             run_cmd(["wpctl", "set-default", str(sink_id)])
             run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
+=======
+            if sink_name == QUAD_DAC_SINK_NAME:
+                try:
+                    run_cmd(["amixer", "-c", "0", "cset", "name='Es9018 HEADSET TYPE'", "2"])
+                except Exception:
+                    pass
+            run_cmd(["wpctl", "set-default", str(sink_id)])
+            run_cmd(["wpctl", "set-mute", str(sink_id), "0"])
+            vol = get_sink_volume(sink_id)
+            if sink_name.startswith(("bluez_output.", "alsa_output.usb-")) or sink_name in (QUAD_DAC_SINK_NAME, HEADPHONE_SINK_NAME):
+                if vol is not None and vol < 0.95:
+                    run_cmd(["wpctl", "set-volume", str(sink_id), "1.0"])
+            elif vol is not None and vol < 0.80:
+                run_cmd(["wpctl", "set-volume", str(sink_id), "0.90"])
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
             if sink_name.startswith("bluez_output."):
                 self.boost_avrcp13_bt_volume(sink_name, reason)
             move_active_sink_inputs(sink_name)
@@ -484,8 +508,11 @@ def main():
     signal.signal(signal.SIGTERM, stop_handler)
     signal.signal(signal.SIGINT, stop_handler)
 
+<<<<<<< HEAD
     if shutil.which("v60-audio-ctl"):
         run_cmd(["v60-audio-ctl", "apply"])
+=======
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     router.sync_routes("startup")
 
     threading.Thread(target=router.evdev_worker, daemon=True).start()

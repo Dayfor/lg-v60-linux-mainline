@@ -6,7 +6,11 @@ import subprocess
 import sys
 import time
 
+<<<<<<< HEAD
 sys.path.insert(0, f"/usr/local/lib/python{sys.version_info.major}.{sys.version_info.minor}/dist-packages")
+=======
+sys.path.insert(0, "/usr/local/lib/python3.14/dist-packages")
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 import v60_phoc_common as phoc
 
 VALID = ("toggle", "on", "off", "sync", "status", "reload", "fit-now", "restart")

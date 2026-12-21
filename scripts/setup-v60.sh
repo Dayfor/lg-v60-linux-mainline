@@ -30,6 +30,7 @@ if command -v apt-get >/dev/null 2>&1; then
     command -v zstd >/dev/null 2>&1 || BASE_MISSING+=(zstd)
     command -v iw >/dev/null 2>&1 || BASE_MISSING+=(iw)
     command -v curl >/dev/null 2>&1 || BASE_MISSING+=(curl)
+<<<<<<< HEAD
     command -v v4l2-ctl >/dev/null 2>&1 || BASE_MISSING+=(v4l-utils)
     command -v pactl >/dev/null 2>&1 || BASE_MISSING+=(pulseaudio-utils)
     python3 -c "import PyQt6" >/dev/null 2>&1 || BASE_MISSING+=(python3-pyqt6)
@@ -39,6 +40,9 @@ if command -v apt-get >/dev/null 2>&1; then
     elif dpkg-query -W -f='${Version}\n' libcamera0.8 >/dev/null 2>&1 && [ ! -f /usr/lib/aarch64-linux-gnu/libcamera/ipa/ipa_softisp.so ]; then
         BASE_MISSING+=(libcamera-ipa)
     fi
+=======
+    python3 -c "import PyQt6" >/dev/null 2>&1 || BASE_MISSING+=(python3-pyqt6)
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     if [ ${#BASE_MISSING[@]} -gt 0 ]; then
         echo "  -> Instalando paquetes faltantes: ${BASE_MISSING[*]}..."
         apt-get update -qq || true

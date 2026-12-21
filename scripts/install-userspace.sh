@@ -137,16 +137,24 @@ done
 
 echo "=== 3. Instalando unidades systemd hardware y drop-ins ==="
 install -d -m 0755 /etc/systemd/system
+<<<<<<< HEAD
 rm -f /etc/systemd/system/v60-cpu-efficiency.service /etc/systemd/system/v60-firmware-setup.service /etc/systemd/system/v60-usb-net.service
 for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
     install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
 done
 for d in accounts-daemon.service.d bootmac-bluetooth.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d tqftpserv.service.d; do
+=======
+for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
+    install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
+done
+for d in accounts-daemon.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d tqftpserv.service.d; do
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     install -d -m 0755 "/etc/systemd/system/$d"
     for conf in "$US/systemd/system/$d/"*.conf; do
         [ -f "$conf" ] && install -m 0644 "$conf" "/etc/systemd/system/$d/$(basename "$conf")"
     done
 done
+<<<<<<< HEAD
 # Ajustar ruta real de hexagonrpcd (/usr/local/bin si fue compilado localmente, /usr/bin si viene de APT)
 HEX_BIN="/usr/bin/hexagonrpcd"
 [ -x /usr/local/bin/hexagonrpcd ] && HEX_BIN="/usr/local/bin/hexagonrpcd"
@@ -156,6 +164,8 @@ sed -i "s|/usr/local/bin/hexagonrpcd|$HEX_BIN|g" /etc/systemd/system/hexagonrpcd
 install -d -m 0755 /etc/environment.d
 printf 'POWERDEVIL_NO_DDCUTIL=1\n' > /etc/environment.d/90-v60-powerdevil.conf
 chmod 0644 /etc/environment.d/90-v60-powerdevil.conf
+=======
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 
 install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
 for svc in v60-hdmi-dock.service v60-jack-switch.service; do
@@ -331,8 +341,11 @@ if ! is_chroot_like; then
     systemctl daemon-reload
     udevadm control --reload-rules && udevadm trigger || true
     sysctl --system >/dev/null 2>&1 || true
+<<<<<<< HEAD
     systemctl unmask bootmac-bluetooth.service 2>/dev/null || true
     systemctl enable bootmac-bluetooth.service 2>/dev/null || true
+=======
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     systemctl enable --now v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service || true
     systemctl enable v60-display-wake.service || true
     TARGET_UID="$(id -u "$TARGET_USER")"
@@ -340,10 +353,17 @@ if ! is_chroot_like; then
         su -s /bin/sh "$TARGET_USER" -c "export XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus; systemctl --user disable --now v60-autorotate.service 2>/dev/null || true; systemctl --user daemon-reload && systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service" 2>/dev/null || true
     fi
 else
+<<<<<<< HEAD
     systemctl enable bootmac-bluetooth.service v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
 fi
 
 for bad_unit in eg25-manager.service rmtfs.service rmtfs-dir.service droid-juicer.service tqftpserv.service v60-cpu-efficiency.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer tqftpserv-populate-readwrite.service; do
+=======
+    systemctl enable v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service v60-display-wake.service 2>/dev/null || true
+fi
+
+for bad_unit in eg25-manager.service rmtfs.service rmtfs-dir.service droid-juicer.service tqftpserv.service bootmac-bluetooth.service v60-cpu-efficiency.service multipathd.service multipathd.socket systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service fwupd.service fwupd-refresh.timer tqftpserv-populate-readwrite.service; do
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     if ! is_chroot_like; then
         systemctl disable --now "$bad_unit" 2>/dev/null || true
         systemctl mask "$bad_unit" 2>/dev/null || true
@@ -386,7 +406,11 @@ fi
 echo ""
 echo "Instalación base completada para '$TARGET_USER'."
 echo "En la sesión gráfica del usuario, asegúrate de tener activos:"
+<<<<<<< HEAD
 echo "  systemctl --user enable --now v60-hdmi-dock.service v60-jack-switch.service"
+=======
+echo "  systemctl --user enable --now v60-autorotate.service v60-hdmi-dock.service v60-jack-switch.service"
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
 echo "Para añadir o quitar módulos opcionales más adelante:"
 echo "  ./scripts/install-v60-apps.sh --list"
 

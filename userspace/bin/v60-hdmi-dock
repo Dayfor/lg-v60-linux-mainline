@@ -229,6 +229,7 @@ def watch_loop():
     else:
         apply_phone_mode()
 
+    last_rot_check = time.monotonic()
     while running:
         time.sleep(2.0 if last_connected else 4.0)
         if not running:
@@ -240,9 +241,23 @@ def watch_loop():
             dp, edid_len, _ = find_real_dp()
             if dp is not None:
                 apply_pc_mode(dp, edid_len, blank=is_auto_blank_enabled())
+<<<<<<< HEAD
         elif now_connected and last_connected:
             if is_auto_blank_enabled() and read_int(BACKLIGHT_PATH, 0) > 0:
                 blank_oled()
+=======
+            last_rot_check = time.monotonic()
+        elif now_connected and last_connected:
+            if is_auto_blank_enabled() and read_int(BACKLIGHT_PATH, 0) > 0:
+                blank_oled()
+            now_t = time.monotonic()
+            if (now_t - last_rot_check) >= 5.0:
+                last_rot_check = now_t
+                outputs = parse_kscreen()
+                dsi = outputs.get("DSI-1", {})
+                if dsi.get("enabled") and dsi.get("rotation") != "8":
+                    run_cmd(["kscreen-doctor", "output.DSI-1.rotation.right"], timeout=5.0)
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
         elif not now_connected and last_connected:
             apply_phone_mode()
         last_connected = now_connected

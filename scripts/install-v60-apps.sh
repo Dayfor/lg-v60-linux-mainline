@@ -401,6 +401,7 @@ remove_app_manager() {
 install_mouse() {
     ensure_i18n
     log "Instalando Modo Ratón V60..."
+<<<<<<< HEAD
     run install -d -m 0755 /usr/local/bin /usr/local/sbin /etc/systemd/system /etc/polkit-1/rules.d
     run rm -f "$TARGET_HOME/mouse_touch.py"
     run install -m 0755 -o root -g root "$US/bin/mouse_touch.py" /usr/local/sbin/mouse_touch.py
@@ -415,6 +416,23 @@ install_mouse() {
         chmod 0644 /etc/polkit-1/rules.d/50-mouse-touch.rules
     else
         echo "[dry-run] Instalar v60-mouse.service y 50-mouse-touch.rules adaptados a $TARGET_USER"
+=======
+    run install -d -m 0755 /usr/local/bin /etc/systemd/system /etc/polkit-1/rules.d
+    run install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/bin/mouse_touch.py" "$TARGET_HOME/mouse_touch.py"
+    run install -m 0755 "$US/bin/v60-mouse-ctl" /usr/local/bin/v60-mouse-ctl
+    run install -m 0755 "$US/bin/v60-mouse-config.py" /usr/local/bin/v60-mouse-config.py
+    if [ "$DRY_RUN" -eq 0 ]; then
+        sed -e "s|/home/mobian|$TARGET_HOME|g" \
+            -e "/^\[Service\]/a Environment=V60_USER=$TARGET_USER" \
+            "$US/systemd/system/v60-mouse.service" > /etc/systemd/system/v60-mouse.service
+        chmod 0644 /etc/systemd/system/v60-mouse.service
+        sed -e "s|/home/mobian|$TARGET_HOME|g" \
+            -e "s|\"mobian\"|\"$TARGET_USER\"|g" \
+            "$US/polkit/50-mouse-touch.rules" > /etc/polkit-1/rules.d/50-mouse-touch.rules
+        chmod 0644 /etc/polkit-1/rules.d/50-mouse-touch.rules
+    else
+        echo "[dry-run] Instalar v60-mouse.service y 50-mouse-touch.rules adaptados a $TARGET_USER ($TARGET_HOME)"
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     fi
 
     run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.local/share/applications"
@@ -444,7 +462,11 @@ remove_mouse() {
         run systemctl disable v60-mouse.service || true
     fi
     unregister_qs "org.kde.plasma.quicksetting.v60mouse"
+<<<<<<< HEAD
     run rm -f "$TARGET_HOME/mouse_touch.py" /usr/local/sbin/mouse_touch.py /usr/local/bin/v60-mouse-ctl /usr/local/bin/v60-mouse-config.py \
+=======
+    run rm -f "$TARGET_HOME/mouse_touch.py" /usr/local/bin/v60-mouse-ctl /usr/local/bin/v60-mouse-config.py \
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
               /etc/systemd/system/v60-mouse.service /etc/polkit-1/rules.d/50-mouse-touch.rules \
               "$TARGET_HOME/.local/share/applications/v60-mouse.desktop"
     run rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60mouse
@@ -522,10 +544,21 @@ install_autorotate_dock() {
 }
 
 remove_autorotate_dock() {
+<<<<<<< HEAD
     log "Desinstalando utilidades opcionales de Escala y DisplayPort/HDMI Dock (conservando binarios base)..."
     unregister_qs "org.kde.plasma.quicksetting.v60scale"
     run rm -f /etc/sudoers.d/v60-sensor-dock \
               /etc/udev/rules.d/60-v60-dp-power.rules /etc/udev/rules.d/60-v60-usb-hub-power.rules
+=======
+    log "Desinstalando utilidades de Escala y DisplayPort/HDMI Dock..."
+    as_user "systemctl --user disable --now v60-hdmi-dock.service" || true
+    unregister_qs "org.kde.plasma.quicksetting.v60scale"
+    run rm -f /usr/local/bin/v60-hdmi-dock \
+              /usr/local/bin/v60-dp-mode /usr/local/bin/v60-scale /usr/local/bin/v60-perf \
+              /usr/local/sbin/v60-waydroid-sync /etc/sudoers.d/v60-sensor-dock /etc/sudoers.d/v60-waydroid-sync \
+              /etc/udev/rules.d/60-v60-dp-power.rules /etc/udev/rules.d/60-v60-usb-hub-power.rules \
+              "$TARGET_HOME/.config/systemd/user/v60-hdmi-dock.service"
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     run rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale
     as_user "systemctl --user daemon-reload" || true
 }
@@ -647,7 +680,11 @@ remove_gaming() {
               /usr/share/icons/hicolor/scalable/apps/steam.svg /usr/share/icons/hicolor/scalable/apps/steam-bigpicture.svg \
               "$TARGET_HOME/.local/lib/steam_filedialog_fix.c" "$TARGET_HOME/.local/lib/steam_filedialog_fix.so" \
               /etc/profile.d/turnip-gaming.sh /etc/profile.d/xbox-sdl2.sh \
+<<<<<<< HEAD
               /usr/local/bin/turnip-819 /etc/drirc.d/00-turnip-v60.conf /etc/vulkan/icd.d/00-turnip-v60-819.json \
+=======
+              /usr/local/bin/turnip-819 /etc/drirc.d/00-turnip-v60.conf \
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
               /etc/udev/rules.d/99-xbox-controller.rules /etc/modules-load.d/joydev.conf \
               /etc/binfmt.d/box32.conf /etc/binfmt.d/box64.conf /etc/box64.box64rc \
               /etc/systemd/zram-generator.conf.d/99-steam.conf
@@ -660,10 +697,13 @@ remove_gaming() {
 
 install_es_keyboard() {
     log "Instalando teclado virtual español personalizado (es_ES)..."
+<<<<<<< HEAD
     if [ "$DRY_RUN" -eq 0 ] && command -v apt-get >/dev/null 2>&1; then
         dpkg-query -W -f='${Status}' hunspell-es 2>/dev/null | grep -q "install ok installed" || \
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq hunspell-es >/dev/null 2>&1 || true
     fi
+=======
+>>>>>>> 04722455374095fe3c623deae3d1b0bcf74900c6
     run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" \
         "$TARGET_HOME/.config/environment.d" \
         "$TARGET_HOME/.local/share/plasma/keyboard/layouts/es_ES" \
