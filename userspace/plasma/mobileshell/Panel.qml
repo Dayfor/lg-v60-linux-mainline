@@ -58,13 +58,135 @@ Item {
         imagePath: "widgets/panel-background"
     }
 
+    readonly property bool leftEdge: containment?.plasmoid?.location === PlasmaCore.Types.LeftEdge
     readonly property bool rightEdge: containment?.plasmoid?.location === PlasmaCore.Types.RightEdge
     readonly property bool bottomEdge: containment?.plasmoid?.location === PlasmaCore.Types.BottomEdge
 
-    readonly property bool isNavPanel: root.bottomEdge || root.rightEdge
+    readonly property bool isNavPanel: root.bottomEdge || root.rightEdge || root.leftEdge
     readonly property bool navAutoHideActive: ShellSettings.Settings.autoHidePanelsEnabled
     readonly property bool navShouldReserveSpace: isNavPanel && (!navAutoHideActive || MobileShellState.ShellDBusClient.panelState !== "hidden")
     property bool _syncingNavVis: false
+    property bool androidFixedBar: false
+    property bool _syncingNavEdge: false
+
+    function applyAndroidNavConfig(p) {
+        if (!p || typeof p.android_fixed_bar === "undefined") {
+            return;
+        }
+        const want = Boolean(p.android_fixed_bar);
+        if (root.androidFixedBar !== want) {
+            root.androidFixedBar = want;
+        }
+        navEdgeTimer.restart();
+    }
+
+    function fetchAndroidNavConfig() {
+        if (!root.isNavPanel) {
+            return;
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "http://127.0.0.1:18923/panel-layout", true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                try {
+                    root.applyAndroidNavConfig(JSON.parse(xhr.responseText));
+                } catch (e) {}
+            }
+        };
+        xhr.send();
+    }
+
+    function watchAndroidNavConfig() {
+        if (!root.isNavPanel) {
+            return;
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (typeof navWatchRestartTimer === "undefined" || !navWatchRestartTimer) {
+                    return;
+                }
+                if (xhr.status === 200) {
+                    try {
+                        var obj = JSON.parse(xhr.responseText);
+                        if (obj && obj.panel && typeof root !== "undefined" && root) {
+                            root.applyAndroidNavConfig(obj.panel);
+                        }
+                    } catch (e) {}
+                    navWatchRestartTimer.interval = 80;
+                } else {
+                    navWatchRestartTimer.interval = 3000;
+                }
+                navWatchRestartTimer.restart();
+            }
+        };
+        xhr.send();
+    }
+
+    function syncAndroidNavEdge() {
+        if (!panel || !containment || !root.isNavPanel || root._syncingNavEdge) {
+            return;
+        }
+        var geom = panel.screenGeometry;
+        if (!geom || geom.width <= 0 || geom.height <= 0) {
+            return;
+        }
+        var targetLoc = PlasmaCore.Types.BottomEdge;
+        if (root.androidFixedBar && geom.width > geom.height) {
+            // En horizontal, mantener la barra en el borde físico inferior del móvil (igual que Android)
+            if (Screen.orientation === Qt.InvertedLandscapeOrientation) {
+                targetLoc = PlasmaCore.Types.LeftEdge;
+            } else {
+                targetLoc = PlasmaCore.Types.RightEdge;
+            }
+        }
+        if (panel.location !== targetLoc) {
+            root._syncingNavEdge = true;
+            panel.location = targetLoc;
+            root._syncingNavEdge = false;
+            navRemapTimer.restart();
+        }
+    }
+
+    Timer {
+        id: navEdgeTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.syncAndroidNavEdge()
+    }
+
+    Timer {
+        id: navWatchRestartTimer
+        interval: 150
+        repeat: false
+        onTriggered: root.watchAndroidNavConfig()
+    }
+
+    Connections {
+        target: Screen
+        function onOrientationChanged() {
+            if (root.isNavPanel) {
+                navEdgeTimer.restart();
+            }
+        }
+    }
+
+    onIsNavPanelChanged: {
+        if (root.isNavPanel) {
+            fetchAndroidNavConfig();
+            watchAndroidNavConfig();
+            navEdgeTimer.restart();
+        }
+    }
+
+    Component.onCompleted: {
+        if (root.isNavPanel) {
+            fetchAndroidNavConfig();
+            watchAndroidNavConfig();
+            navEdgeTimer.restart();
+        }
+    }
 
     function syncNavVisibilityMode() {
         if (!panel || !isNavPanel || _syncingNavVis || !navAutoHideActive) {
@@ -176,6 +298,7 @@ Item {
         }
         function onScreenGeometryChanged() {
             if (root.isNavPanel) {
+                navEdgeTimer.restart();
                 navRemapTimer.restart();
             }
         }

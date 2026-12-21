@@ -63,6 +63,7 @@ DEFAULT_PANEL = {
         "rotate": True,
         "keyboard": True,
     },
+    "android_fixed_bar": False,
 }
 
 QSS = """
@@ -320,7 +321,11 @@ class NavConfigApp(QMainWindow):
                         if x not in order:
                             order.append(x)
                     vis = {k: bool(panel.get("visible", {}).get(k, dv)) for k, dv in DEFAULT_PANEL["visible"].items()}
-                    data["panel"] = {"order": order, "visible": vis}
+                    data["panel"] = {
+                        "order": order,
+                        "visible": vis,
+                        "android_fixed_bar": bool(panel.get("android_fixed_bar", False)),
+                    }
                     return data
             except Exception:
                 pass
@@ -539,7 +544,9 @@ class NavConfigApp(QMainWindow):
         self.btn_kbd.clicked.connect(self._toggle_kbd_btn)
         self._add_row(l_mode, "Forzar botón teclado siempre", self.btn_kbd)
 
-        self.r_android_rot = self._add_row(l_mode, "Rotación estilo Android", add_divider=False)
+        self.btn_android_rot = QPushButton()
+        self.btn_android_rot.clicked.connect(self._toggle_android_fixed_bar)
+        self._add_row(l_mode, "Barra fija estilo Android (no gira en horizontal)", self.btn_android_rot, add_divider=False)
         sl.addWidget(c_mode)
 
         c_hap, l_hap = self._card("VIBRACIÓN DEL BOTÓN ATRÁS")
@@ -791,14 +798,11 @@ class NavConfigApp(QMainWindow):
         kb = kread_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false") == "true"
         self.btn_kbd.setText(tr("Siempre" if kb else "Automático"))
 
-        android_rot = False
-        try:
-            with open(CONSTANTS_QML, "r", encoding="utf-8") as f:
-                txt = f.read()
-                android_rot = "screenWidth > screenHeight" in txt and "return false; // screenWidth" not in txt
-        except Exception:
-            pass
-        self.r_android_rot.setText(tr("Activa (lateral en horizontal)" if android_rot else "Desactivada"))
+        android_fixed = bool(self.cfg.setdefault("panel", json.loads(json.dumps(DEFAULT_PANEL))).get("android_fixed_bar", False))
+        self.btn_android_rot.setText(tr("Activada (fija)" if android_fixed else "Desactivada"))
+        self.btn_android_rot.setObjectName("OnBtn" if android_fixed else "OffBtn")
+        self.btn_android_rot.style().unpolish(self.btn_android_rot)
+        self.btn_android_rot.style().polish(self.btn_android_rot)
 
         hap_on = self.cfg.get("haptic", True)
         self.btn_haptic.setText(tr("Activada" if hap_on else "Desactivada"))
@@ -820,6 +824,12 @@ class NavConfigApp(QMainWindow):
     def _toggle_kbd_btn(self):
         cur = kread_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false") == "true"
         kwrite_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false" if cur else "true")
+        self._refresh_system_controls()
+
+    def _toggle_android_fixed_bar(self):
+        panel = self.cfg.setdefault("panel", json.loads(json.dumps(DEFAULT_PANEL)))
+        panel["android_fixed_bar"] = not bool(panel.get("android_fixed_bar", False))
+        self.save_cfg(reload_panel=True)
         self._refresh_system_controls()
 
     def _set_haptic_ms(self, ms):

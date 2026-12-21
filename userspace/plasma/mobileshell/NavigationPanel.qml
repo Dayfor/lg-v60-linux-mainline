@@ -33,6 +33,7 @@ Item {
     property real rightPadding: 0
 
     property bool isVertical: false
+    readonly property bool effectiveVertical: isVertical || (height > width && width > 0)
 
     // Personalización en vivo desde v60-nav-config.py / v60-nav-backd
     property var buttonOrder: ["tasks", "home", "back", "close"]
@@ -126,10 +127,10 @@ Item {
         id: icons
         anchors {
             fill: parent
-            topMargin: root.isVertical ? root.leftPadding : 0
-            bottomMargin: root.isVertical ? root.rightPadding : 0
-            leftMargin: root.isVertical ? 0 : root.leftPadding
-            rightMargin: root.isVertical ? 0 : root.rightPadding
+            topMargin: root.effectiveVertical ? root.leftPadding : 0
+            bottomMargin: root.effectiveVertical ? root.rightPadding : 0
+            leftMargin: root.effectiveVertical ? 0 : root.leftPadding
+            rightMargin: root.effectiveVertical ? 0 : root.rightPadding
         }
 
         readonly property var activeOrder: {
@@ -143,7 +144,7 @@ Item {
             return res;
         }
         readonly property int visibleCount: Math.max(1, activeOrder.length)
-        readonly property real spanLength: root.isVertical ? icons.height : icons.width
+        readonly property real spanLength: root.effectiveVertical ? icons.height : icons.width
         readonly property real buttonLength: Math.min(Kirigami.Units.gridUnit * 8, spanLength * 0.88 / visibleCount)
         readonly property real startOffset: Math.max(0, (spanLength - visibleCount * buttonLength) / 2)
         readonly property real cornerSize: Kirigami.Units.gridUnit * 2
@@ -161,10 +162,10 @@ Item {
             enabled: root.leftCornerAction ? root.leftCornerAction.enabled : false
             shrinkSize: root.leftCornerAction ? root.leftCornerAction.shrinkSize : 0
             iconSource: root.leftCornerAction ? root.leftCornerAction.iconSource : ""
-            x: root.isVertical ? 0 : 0
-            y: root.isVertical ? Math.max(0, icons.height - icons.cornerSize) : 0
-            width: root.isVertical ? icons.width : icons.cornerSize
-            height: root.isVertical ? icons.cornerSize : icons.height
+            x: root.effectiveVertical ? 0 : 0
+            y: root.effectiveVertical ? Math.max(0, icons.height - icons.cornerSize) : 0
+            width: root.effectiveVertical ? icons.width : icons.cornerSize
+            height: root.effectiveVertical ? icons.cornerSize : icons.height
             onClicked: {
                 if (enabled && root.leftCornerAction) {
                     root.leftCornerAction.triggered();
@@ -182,10 +183,10 @@ Item {
             enabled: root.leftAction ? root.leftAction.enabled : false
             shrinkSize: root.leftAction ? root.leftAction.shrinkSize : 0
             iconSource: root.leftAction ? root.leftAction.iconSource : ""
-            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
-            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
-            width: root.isVertical ? icons.width : icons.buttonLength
-            height: root.isVertical ? icons.buttonLength : icons.height
+            x: root.effectiveVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.effectiveVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.effectiveVertical ? icons.width : icons.buttonLength
+            height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
                 if (enabled && root.leftAction) {
                     root.leftAction.triggered();
@@ -203,10 +204,10 @@ Item {
             enabled: root.middleAction ? root.middleAction.enabled : false
             shrinkSize: root.middleAction ? root.middleAction.shrinkSize : 0
             iconSource: root.middleAction ? root.middleAction.iconSource : ""
-            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
-            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
-            width: root.isVertical ? icons.width : icons.buttonLength
-            height: root.isVertical ? icons.buttonLength : icons.height
+            x: root.effectiveVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.effectiveVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.effectiveVertical ? icons.width : icons.buttonLength
+            height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
                 if (enabled && root.middleAction) {
                     root.middleAction.triggered();
@@ -224,10 +225,10 @@ Item {
             enabled: true
             shrinkSize: 0
             iconSource: "go-previous"
-            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
-            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
-            width: root.isVertical ? icons.width : icons.buttonLength
-            height: root.isVertical ? icons.buttonLength : icons.height
+            x: root.effectiveVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.effectiveVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.effectiveVertical ? icons.width : icons.buttonLength
+            height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
                 var xhr = new XMLHttpRequest();
                 xhr.open("GET", "http://127.0.0.1:18923/back", true);
@@ -245,10 +246,10 @@ Item {
             enabled: root.rightAction ? root.rightAction.enabled : false
             shrinkSize: root.rightAction ? root.rightAction.shrinkSize : 0
             iconSource: root.rightAction ? root.rightAction.iconSource : ""
-            x: root.isVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
-            y: root.isVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
-            width: root.isVertical ? icons.width : icons.buttonLength
-            height: root.isVertical ? icons.buttonLength : icons.height
+            x: root.effectiveVertical ? 0 : (icons.startOffset + Math.max(0, slot) * icons.buttonLength)
+            y: root.effectiveVertical ? (icons.startOffset + Math.max(0, slot) * icons.buttonLength) : 0
+            width: root.effectiveVertical ? icons.width : icons.buttonLength
+            height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
                 if (enabled && root.rightAction) {
                     root.rightAction.triggered();
@@ -265,10 +266,10 @@ Item {
             enabled: root.rightCornerAction ? root.rightCornerAction.enabled : false
             shrinkSize: root.rightCornerAction ? root.rightCornerAction.shrinkSize : 0
             iconSource: root.rightCornerAction ? root.rightCornerAction.iconSource : ""
-            x: root.isVertical ? 0 : Math.max(0, icons.width - icons.cornerSize)
-            y: root.isVertical ? 0 : 0
-            width: root.isVertical ? icons.width : icons.cornerSize
-            height: root.isVertical ? icons.cornerSize : icons.height
+            x: root.effectiveVertical ? 0 : Math.max(0, icons.width - icons.cornerSize)
+            y: root.effectiveVertical ? 0 : 0
+            width: root.effectiveVertical ? icons.width : icons.cornerSize
+            height: root.effectiveVertical ? icons.cornerSize : icons.height
             onClicked: {
                 if (enabled && root.rightCornerAction) {
                     root.rightCornerAction.triggered();

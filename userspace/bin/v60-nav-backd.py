@@ -22,6 +22,7 @@ DEFAULT_PANEL = {
         "rotate": True,
         "keyboard": True,
     },
+    "android_fixed_bar": False,
 }
 
 DEFAULT_CFG = {
@@ -64,7 +65,11 @@ def normalize_panel(panel):
     vis = {}
     for k, dv in DEFAULT_PANEL["visible"].items():
         vis[k] = bool(raw_vis.get(k, dv))
-    return {"order": order, "visible": vis}
+    return {
+        "order": order,
+        "visible": vis,
+        "android_fixed_bar": bool(panel.get("android_fixed_bar", False)),
+    }
 
 
 def load_config():
