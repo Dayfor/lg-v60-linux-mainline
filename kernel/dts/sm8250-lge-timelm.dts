@@ -819,7 +819,7 @@
 
 &mdss_dp_out {
 	data-lanes = <0 1 2 3>;
-	link-frequencies = /bits/ 64 <1620000000 2700000000>;
+	link-frequencies = /bits/ 64 <1620000000 2700000000 5400000000 8100000000>;
 	remote-endpoint = <&usb_1_qmpphy_dp_in>;
 };
 
@@ -885,7 +885,7 @@
 &pm8150b_haptics {
 	qcom,vmax-mv = <3016>;
 	qcom,play-rate-us = <6667>;
-	status = "okay";
+	status = "disabled";
 };
 
 &tlmm {
@@ -1338,6 +1338,7 @@
 		reg = <0x28>;
 		interrupt-parent = <&tlmm>;
 		interrupts = <39 IRQ_TYPE_EDGE_FALLING>;
+		wakeup-source;
 		reset-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
 		vcl-gpios = <&tlmm 67 GPIO_ACTIVE_HIGH>;
 		vdd-gpios = <&tlmm 68 GPIO_ACTIVE_HIGH>;

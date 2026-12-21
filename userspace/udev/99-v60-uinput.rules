@@ -1,0 +1,2 @@
+# Permitir acceso local (uaccess) a /dev/uinput para v60-float-hub (mando/teclado virtual)
+KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", TAG+="uaccess"

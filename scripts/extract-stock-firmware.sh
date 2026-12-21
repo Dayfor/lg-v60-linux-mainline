@@ -177,7 +177,9 @@ for n in 1 2 3; do
     [ -f "$dst" ] && sz="$(stat -c%s "$dst" 2>/dev/null || echo 0)"
     if [ -b "$src" ] && { [ "$FORCE" -eq 1 ] || [ "$sz" -lt 100000 ]; }; then
         dd if="$src" of="$dst" bs=1M status=none
-        chmod 0644 "$dst"
+        chmod 0600 "$dst"
         echo "EFS real extraído (solo lectura): $dst ($(stat -c%s "$dst") bytes)"
+    elif [ -f "$dst" ]; then
+        chmod 0600 "$dst"
     fi
 done

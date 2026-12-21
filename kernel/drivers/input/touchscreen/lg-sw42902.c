@@ -289,8 +289,8 @@ static void sw42902_report_pen(struct sw42902_ts *ts,
 
 	x = clamp_t(u16, le16_to_cpu(pen->x), 0, SW42902_MAX_X - 1);
 	y = clamp_t(u16, le16_to_cpu(pen->y), 0, SW42902_MAX_Y - 1);
-	tilt = clamp_t(u16, le16_to_cpu(pen->tilt), 0, 180);
-	azimuth = clamp_t(u16, le16_to_cpu(pen->azimuth), 0, 180);
+	tilt = clamp_t(u16, le16_to_cpu(pen->tilt), 0, 90);
+	azimuth = clamp_t(u16, le16_to_cpu(pen->azimuth), 0, 360);
 	pressure = pen->pressure;
 	if (pen->contact && pressure == 0)
 		pressure = ts->pen_prev_pressure ? ts->pen_prev_pressure : 1;
@@ -303,8 +303,10 @@ static void sw42902_report_pen(struct sw42902_ts *ts,
 	input_report_abs(ts->pen_input, ABS_Y, y);
 	input_report_abs(ts->pen_input, ABS_PRESSURE, pressure);
 	input_report_abs(ts->pen_input, ABS_DISTANCE, 1);
-	input_report_abs(ts->pen_input, ABS_TILT_X, tilt);
-	input_report_abs(ts->pen_input, ABS_TILT_Y, azimuth);
+	input_report_abs(ts->pen_input, ABS_TILT_X,
+			 (azimuth >= 180) ? -(int)tilt : (int)tilt);
+	input_report_abs(ts->pen_input, ABS_TILT_Y,
+			 (azimuth >= 90 && azimuth <= 270) ? -(int)tilt : (int)tilt);
 
 	ts->pen_prev_pressure = pressure;
 	input_sync(ts->pen_input);
@@ -331,8 +333,18 @@ static irqreturn_t sw42902_irq_handler(int irq, void *dev_id)
 	if (intr_type != INTR_TYPE_REPORT_PACKET || info.wakeup_type != ABS_MODE)
 		return IRQ_HANDLED;
 
-	if (info.pen_cnt)
+	if (info.pen_cnt) {
 		sw42902_report_pen(ts, &info.pen);
+	} else if (ts->pen_prev_pressure) {
+		input_report_key(ts->pen_input, BTN_TOUCH, 0);
+		input_report_key(ts->pen_input, BTN_TOOL_PEN, 0);
+		input_report_key(ts->pen_input, BTN_STYLUS, 0);
+		input_report_key(ts->pen_input, BTN_STYLUS2, 0);
+		input_report_abs(ts->pen_input, ABS_PRESSURE, 0);
+		input_report_abs(ts->pen_input, ABS_DISTANCE, 0);
+		input_sync(ts->pen_input);
+		ts->pen_prev_pressure = 0;
+	}
 
 	count = min_t(u32, info.touch_cnt, MAX_FINGERS);
 	if (!(count > 0 && info.data[0].track_id == PALM_ID)) {
@@ -468,8 +480,8 @@ static int sw42902_probe(struct i2c_client *client)
 	input_set_abs_params(ts->pen_input, ABS_Y, 0, SW42902_MAX_Y - 1, 0, 0);
 	input_set_abs_params(ts->pen_input, ABS_PRESSURE, 0, 4095, 0, 0);
 	input_set_abs_params(ts->pen_input, ABS_DISTANCE, 0, 1, 0, 0);
-	input_set_abs_params(ts->pen_input, ABS_TILT_X, 0, 180, 0, 0);
-	input_set_abs_params(ts->pen_input, ABS_TILT_Y, 0, 180, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_TILT_X, -90, 90, 0, 0);
+	input_set_abs_params(ts->pen_input, ABS_TILT_Y, -90, 90, 0, 0);
 
 	ret = input_register_device(ts->pen_input);
 	if (ret)
@@ -480,6 +492,8 @@ static int sw42902_probe(struct i2c_client *client)
 					dev_name(dev), ts);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to request IRQ\n");
+
+	device_init_wakeup(dev, true);
 
 	return 0;
 }
@@ -499,11 +513,20 @@ static int sw42902_suspend(struct device *dev)
 static int sw42902_resume(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
+	struct sw42902_ts *ts = i2c_get_clientdata(client);
 
-	if (device_may_wakeup(dev))
+	if (device_may_wakeup(dev)) {
 		disable_irq_wake(client->irq);
-	else
+	} else {
+		/* Drain any pending edge-falling IRQ latched while suspended */
+		if (ts) {
+			struct sw42902_touch_info info;
+
+			sw42902_reg_read(ts, SW42902_TC_IC_STATUS, &info,
+					 sizeof(info));
+		}
 		enable_irq(client->irq);
+	}
 
 	return 0;
 }

@@ -464,8 +464,9 @@ int g_ess_rev = ESS_B;
 
 #define ES9218_RATES (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_11025 |  \
         SNDRV_PCM_RATE_16000 | SNDRV_PCM_RATE_22050 |   \
-        SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000 |   \
-        SNDRV_PCM_RATE_96000 | SNDRV_PCM_RATE_192000 | SNDRV_PCM_RATE_176400 | SNDRV_PCM_RATE_384000 ) //|SNDRV_PCM_RATE_352800  TODO for dop128
+        SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_44100 | SNDRV_PCM_RATE_48000 |   \
+        SNDRV_PCM_RATE_88200 | SNDRV_PCM_RATE_96000 | SNDRV_PCM_RATE_176400 | \
+        SNDRV_PCM_RATE_192000 | SNDRV_PCM_RATE_384000 ) //|SNDRV_PCM_RATE_352800  TODO for dop128
 
 #define ES9218_FORMATS (SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S16_BE | \
         SNDRV_PCM_FMTBIT_S20_3LE | SNDRV_PCM_FMTBIT_S20_3BE | \
@@ -1527,15 +1528,19 @@ static ssize_t set_forced_ess_custom_filter(struct kobject *obj,
                    struct kobj_attribute *attr,
                    const char *buf, size_t count) {
 	char *datatoken, *delimiter = ",";
-	char *received_data = kzalloc(MAX_FILTER_STRING_SIZE * sizeof(char), GFP_KERNEL);
-	int filter_data[MAX_FILTER_DATA_SIZE], i = 0;
+	char *orig_buf = kzalloc(MAX_FILTER_STRING_SIZE * sizeof(char), GFP_KERNEL);
+	char *received_data = orig_buf;
+	int filter_data[MAX_FILTER_DATA_SIZE] = { 0 }, i = 0;
 
+	if (!orig_buf)
+		return -ENOMEM;
 
-	sscanf(buf, "%s", received_data);
+	strscpy(orig_buf, buf, min_t(size_t, count + 1, MAX_FILTER_STRING_SIZE));
+	strim(orig_buf);
 
 	if ( es9218_power_state < ESS_PS_HIFI ) {
 		pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
-		kfree(received_data);
+		kfree(orig_buf);
 		return -EINVAL;
 	}
 
@@ -1543,7 +1548,7 @@ static ssize_t set_forced_ess_custom_filter(struct kobject *obj,
 	while ((datatoken = strsep(&received_data, delimiter)) != NULL && i < MAX_FILTER_DATA_SIZE) {
 		if (kstrtoint(datatoken, 10, &filter_data[i]) != 0) {
 			pr_err("Failed to convert filter data!");
-		        kfree(received_data);
+			kfree(orig_buf);
 			return -EINVAL;
 		}
 		i++;
@@ -1555,28 +1560,16 @@ static ssize_t set_forced_ess_custom_filter(struct kobject *obj,
 	if(filter_data[1] == 0 || filter_data[1] == 1) /* Copy filter symmetry config */
 		es9218_sabre_custom_ft[3].symmetry = filter_data[1];
 	for(i = 0; i < 14; i++) {
-			/* 
-			 * Load stage 2 coefficients, totaling 14 data points. The last two datapoints are 
-			 * always zero according to ES9218/P's Official Datasheet.
-			 */
 		if(filter_data[i+2] <= 9999999 && filter_data[i+2] >= -9999999)
 			es9218_sabre_custom_ft[3].stage2_coeff[i] = filter_data[i+2];
 	}
-		/* 
-		 * Stage 1 coefficients aren't needed... stage 2 seems to override them or at least
-		 * significantly impact the results from stage 1, and i really doubt it's
-		 * even possible to translate 128 data points into a UI that's both accurate and
-		 * user-friendly. That's why stage 1 isn't read from, nor written to.
-		 *
-		 * This also reduces ESS's sysfs memory usage by quite a bit, and makes sysfs calls
-		 * that read or write to the custom filter a bit faster as well.
-		 */
 
-	/* Apply the filter (just to update the data internally in case custom filter is not selected) */
-	es9218_sabre_cfg_custom_filter(&es9218_sabre_custom_ft[g_sabre_cf_num]);
+	/* Apply the filter (only if index is within custom filter array bounds) */
+	if (g_sabre_cf_num >= 0 && g_sabre_cf_num < ARRAY_SIZE(es9218_sabre_custom_ft))
+		es9218_sabre_cfg_custom_filter(&es9218_sabre_custom_ft[g_sabre_cf_num]);
 
-	/* We already used up the received data, so free all previously allocated space. */
-	kfree(received_data);
+	/* Free the original allocated buffer pointer */
+	kfree(orig_buf);
 
 	return count;
 }
@@ -4061,16 +4054,16 @@ SOC_ENUM_SINGLE_EXT(ARRAY_SIZE(es9218_clk_divider_texts),
         es9218_clk_divider_texts);
 
 static struct snd_kcontrol_new es9218_digital_ext_snd_controls[] = {
-    SOC_SINGLE_EXT("Es9018 Left Volume", SND_SOC_NOPM, 0, 256, 0,
+    SOC_SINGLE_EXT("Es9018 Left Volume", SND_SOC_NOPM, 0, 255, 0,
                     es9218_left_volume_get,
                     es9218_left_volume_put),
-    SOC_SINGLE_EXT("Es9018 Right Volume", SND_SOC_NOPM, 0, 256, 0,
+    SOC_SINGLE_EXT("Es9018 Right Volume", SND_SOC_NOPM, 0, 255, 0,
                     es9218_right_volume_get,
                     es9218_right_volume_put),
-    SOC_SINGLE_EXT("Es9018 Master Volume", SND_SOC_NOPM, 0, 100, 0,
+    SOC_SINGLE_EXT("Es9018 Master Volume", SND_SOC_NOPM, 0, 90, 0,
                     es9218_master_volume_get,
                     es9218_master_volume_put),
-    SOC_SINGLE_EXT("HIFI Custom Filter", SND_SOC_NOPM, 0, 12, 0, //current 0~3 custom filter num 4~11 built-in filter
+    SOC_SINGLE_EXT("HIFI Custom Filter", SND_SOC_NOPM, 0, 3, 0, //0~3 custom filter array bounds
                     es9218_filter_enum_get,
                     es9218_filter_enum_put),
     //SOC_SINGLE_EXT("HIFI THD Value", SND_SOC_NOPM, 0, 0xFFFFFF, 0, //current 0~3 filter num
@@ -4652,13 +4645,19 @@ static void es9218_remove(struct i2c_client *client)
     if( pdata->vreg_dvdd != NULL )
         regulator_put(pdata->vreg_dvdd);
 #endif
-    snd_soc_unregister_component(&client->dev);
+    if (g_es9218_priv) {
+        cancel_delayed_work_sync(&g_es9218_priv->sleep_work);
+        cancel_delayed_work_sync(&g_es9218_priv->hifi_in_standby_work);
+        cancel_delayed_work_sync(&g_es9218_priv->plug_headphone_on_work1);
+        cancel_delayed_work_sync(&g_es9218_priv->plug_headphone_on_work2);
+    }
     if (es9218_kernelobj) {
         sysfs_remove_group(es9218_kernelobj, &es9218_attr_group);
         kobject_put(es9218_kernelobj);
         es9218_kernelobj = NULL;
     }
-    mutex_destroy(&g_es9218_priv->power_lock);
+    if (g_es9218_priv)
+        mutex_destroy(&g_es9218_priv->power_lock);
     return;
 }
 

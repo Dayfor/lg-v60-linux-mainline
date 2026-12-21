@@ -73,10 +73,13 @@ Item {
         xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (typeof watchRestartTimer === "undefined" || !watchRestartTimer) {
+                    return;
+                }
                 if (xhr.status === 200) {
                     try {
                         var obj = JSON.parse(xhr.responseText);
-                        if (obj && obj.panel) {
+                        if (obj && obj.panel && typeof root !== "undefined" && root) {
                             root.applyPanelLayout(obj.panel);
                         }
                     } catch (e) {}

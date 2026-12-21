@@ -7,4 +7,4 @@ ExecStart=/usr/bin/python3 /home/mobian/.local/bin/v60-nav-backd.py
 Restart=always
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target

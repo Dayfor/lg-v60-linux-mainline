@@ -7,7 +7,7 @@ import signal
 import subprocess
 import time
 
-POLL_INTERVAL_S = 8.0
+POLL_INTERVAL_S = 20.0
 NO_MODEM_GRACE_S = 75.0
 RESTART_COOLDOWN_S = 180.0
 

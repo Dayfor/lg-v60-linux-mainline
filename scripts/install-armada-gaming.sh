@@ -10,8 +10,7 @@ if [ "${1:-}" = "--remove" ]; then
                 /usr/share/icons/hicolor/256x256/apps/armada-steam.png \
                 /usr/lib/fex-emu /usr/share/fex-emu /usr/lib64/fex-emu \
                 /usr/share/guestos/fex-mesa /usr/lib/armada /usr/share/armada
-    echo "$PREFIX/lib64" | sudo tee /etc/ld.so.conf.d/armada-gaming.conf >/dev/null
-sudo ldconfig
+    sudo ldconfig
     sudo update-desktop-database /usr/share/applications 2>/dev/null || true
     echo "Módulo Armada Gaming desinstalado."
     exit 0
@@ -82,7 +81,8 @@ fi
 /usr/local/bin/v60-perf performance 2>/dev/null || true
 BOOST
 sudo chmod +x /usr/local/bin/armada-boost
-echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/armada-boost" | sudo tee /etc/sudoers.d/armada-boost >/dev/null
+TARGET_USER="${SUDO_USER:-$USER}"
+echo "$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/armada-boost" | sudo tee /etc/sudoers.d/armada-boost >/dev/null
 sudo chmod 440 /etc/sudoers.d/armada-boost
 
 for t in "$PREFIX/compat/proton-cachyos-11.0-arm64/proton" "$PREFIX/compat/lepton-armada/lepton"; do
@@ -167,9 +167,12 @@ for icd in \
     /opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.cortex-a77.json \
     /opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.aarch64.json; do
     if [ -f "$icd" ]; then
-        export VK_ICD_FILENAMES="$icd"
-        export VK_DRIVER_FILES="$icd"
-        break
+        so_path="$(grep -oE '"library_path"[[:space:]]*:[[:space:]]*"[^"]+"' "$icd" | head -n 1 | cut -d'"' -f4)"
+        if [ -n "$so_path" ] && [ -f "$so_path" ]; then
+            export VK_ICD_FILENAMES="$icd"
+            export VK_DRIVER_FILES="$icd"
+            break
+        fi
     fi
 done
 export PROTON_ENABLE_WAYLAND=0

@@ -72,7 +72,7 @@ A) /usr/local/bin/steam (modificado el 2026-12-07 14:00):
    - Nota sobre Gamescope: está desactivado por defecto en modo escritorio; solo
      se usa si STEAM_GAMESCOPE=1 o si DISPLAY está vacío.
 
-B) /home/mobian/.local/share/Steam/userdata/920524231/config/localconfig.vdf (línea 173):
+B) /home/mobian/.local/share/Steam/userdata/<STEAM_ID>/config/localconfig.vdf (línea 173):
    - Solo Sonic Mania (AppID 584400) tiene LaunchOptions configuradas:
      "LaunchOptions"		"PROTON_USE_WINED3D=1 PROTOM_LOG=1 %command%"
    - Nota: PROTOM_LOG=1 tiene un error tipográfico (en lugar de PROTON_LOG=1),

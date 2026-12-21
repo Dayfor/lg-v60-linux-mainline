@@ -597,7 +597,20 @@ def main():
     nav_keys = VirtualNavKeys()
 
     class KeyHandler(BaseHTTPRequestHandler):
+        def _is_local_non_browser(self):
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host and host not in ("127.0.0.1:18765", "localhost:18765"):
+                return False
+            for h in ("Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"):
+                if self.headers.get(h) is not None:
+                    return False
+            return True
+
         def do_GET(self):
+            if not self._is_local_non_browser():
+                self.send_response(403)
+                self.end_headers()
+                return
             parsed = urlparse(self.path)
             if parsed.path != "/key":
                 self.send_response(404)

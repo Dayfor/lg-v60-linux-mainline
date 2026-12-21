@@ -88,6 +88,7 @@ static int dw7800_probe(struct i2c_client *client)
 		return -ENOMEM;
 
 	hap->client = client;
+	i2c_set_clientdata(client, hap);
 	INIT_WORK(&hap->work, dw7800_work);
 
 	hap->input = devm_input_allocate_device(&client->dev);

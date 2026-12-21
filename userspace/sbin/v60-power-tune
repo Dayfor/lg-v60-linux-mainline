@@ -15,43 +15,31 @@ done
 [ -w /sys/class/devfreq/3d00000.gpu/governor ] && echo msm-adreno-tz > /sys/class/devfreq/3d00000.gpu/governor 2>/dev/null || true
 [ -w /sys/class/devfreq/3d00000.gpu/max_freq ] && echo 587000000 > /sys/class/devfreq/3d00000.gpu/max_freq 2>/dev/null || true
 
-# 2. PCIe ASPM powersupersave
-if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
-    echo powersupersave > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
-fi
-
-# 3. PCIe runtime PM (SDX55M modem 0002:* + Wi-Fi 0000:*)
-for dev in /sys/bus/pci/devices/*; do
-    [ -d "$dev/power" ] || continue
-    [ -w "$dev/power/autosuspend_delay_ms" ] && echo 2000 > "$dev/power/autosuspend_delay_ms" 2>/dev/null || true
-    [ -w "$dev/power/control" ] && echo auto > "$dev/power/control" 2>/dev/null || true
+# 2. Keep PCIe ASPM at default and keep Wi-Fi (0000:*) + SDX55M modem (0002:*) active (power/control=on)
+for dev in /sys/bus/pci/devices/0000:* /sys/bus/pci/devices/0002:*; do
+    [ -w "$dev/power/control" ] && echo on > "$dev/power/control" 2>/dev/null || true
 done
 
-# 4. USB hub / controller runtime autosuspend
+# 3. USB hub / controller runtime autosuspend
 for usb in /sys/bus/usb/devices/usb*; do
     [ -w "$usb/power/control" ] && echo auto > "$usb/power/control" 2>/dev/null || true
 done
 
-# 5. Wi-Fi power save on active wireless interfaces
+# 4. Keep Wi-Fi power_save off to prevent QCA6390 ath11k drops
 if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-        iw dev "$iface" set power_save on 2>/dev/null || true
+        iw dev "$iface" set power_save off 2>/dev/null || true
     done
 fi
 
-# 6. UFS read_ahead_kb tuning
+# 5. UFS read_ahead_kb tuning
 for q in /sys/block/sd*/queue/read_ahead_kb; do
     [ -w "$q" ] && echo 512 > "$q" 2>/dev/null || true
 done
 
-# 7. Display controller runtime PM
+# 6. Display controller runtime PM
 if [ -w /sys/bus/platform/devices/ae01000.display-controller/power/control ]; then
     echo auto > /sys/bus/platform/devices/ae01000.display-controller/power/control 2>/dev/null || true
-fi
-
-# 8. Soft-block unused NFC radio
-if command -v rfkill >/dev/null 2>&1; then
-    rfkill block nfc 2>/dev/null || true
 fi
 
 exit 0

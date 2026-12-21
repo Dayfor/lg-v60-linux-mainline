@@ -2,18 +2,17 @@
 set -e
 
 apply_common() {
-  wps="${1:-on}"
-  pctrl="${2:-auto}"
+  # Keep Wi-Fi (0000:*) and SDX55M modem (0002:*) PCIe PM locked to 'on' and Wi-Fi power_save off
   if command -v iw >/dev/null 2>&1; then
     for iface in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-      iw dev "$iface" set power_save "$wps" 2>/dev/null || true
+      iw dev "$iface" set power_save off 2>/dev/null || true
     done
   fi
   for p in /sys/bus/pci/devices/0000:00:00.0/power/control \
            /sys/bus/pci/devices/0000:01:00.0/power/control \
            /sys/bus/pci/devices/0002:00:00.0/power/control \
            /sys/bus/pci/devices/0002:01:00.0/power/control; do
-    [ -w "$p" ] && echo "$pctrl" > "$p" 2>/dev/null || true
+    [ -w "$p" ] && echo on > "$p" 2>/dev/null || true
   done
 }
 
@@ -25,8 +24,11 @@ set_policy() {
   base="/sys/devices/system/cpu/cpufreq/$pol"
   [ -d "$base" ] || return 0
   echo schedutil > "$base/scaling_governor" 2>/dev/null || true
-  echo "$minf" > "$base/scaling_min_freq"
-  echo "$maxf" > "$base/scaling_max_freq"
+  # Avoid -EINVAL when new min > current max (e.g. during thermal throttling)
+  hwmin=$(cat "$base/cpuinfo_min_freq" 2>/dev/null || echo "$minf")
+  echo "$hwmin" > "$base/scaling_min_freq" 2>/dev/null || true
+  echo "$maxf" > "$base/scaling_max_freq" 2>/dev/null || true
+  echo "$minf" > "$base/scaling_min_freq" 2>/dev/null || true
   [ -w "$base/schedutil/rate_limit_us" ] && echo "$ratelimit" > "$base/schedutil/rate_limit_us" || true
 }
 
@@ -36,8 +38,9 @@ set_gpu() {
   poll="$3"
   gpu="/sys/class/devfreq/3d00000.gpu"
   [ -d "$gpu" ] || return 0
-  echo "$minf" > "$gpu/min_freq"
-  echo "$maxf" > "$gpu/max_freq"
+  echo 150000000 > "$gpu/min_freq" 2>/dev/null || true
+  echo "$maxf" > "$gpu/max_freq" 2>/dev/null || true
+  echo "$minf" > "$gpu/min_freq" 2>/dev/null || true
   [ -w "$gpu/polling_interval" ] && echo "$poll" > "$gpu/polling_interval" || true
 }
 

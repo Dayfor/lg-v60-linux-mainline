@@ -2,12 +2,12 @@
 
 Estas herramientas son **módulos opcionales** sobre la instalación base limpia de **Mobian + Plasma Mobile 6** (`scripts/install-userspace.sh --core-only`). Puedes instalar únicamente las que necesites o desinstalarlas en cualquier momento sin afectar el arranque ni los controladores base del LG V60 ThinQ 5G.
 
-Las 5 aplicaciones gráficas comparten soporte multiidioma automático conectado al idioma del sistema mediante `userspace/lib/python/v60_i18n.py` (`es` / `en`).
+Las 6 aplicaciones gráficas comparten soporte multiidioma automático conectado al idioma del sistema mediante `userspace/lib/python/v60_i18n.py` (`es` / `en`).
 
 ---
 
 ## Requisitos APT recomendados según módulo
-- **Apps gráficas V60 (`apps`):** `userspace/apt/packages-apps.txt` (`python3-pyqt6`, `gir1.2-gtklayershell-0.1`, `ydotool`, `wlrctl`, `qmlkonsole`)
+- **Apps gráficas V60 (`apps`):** `userspace/apt/packages-apps.txt` (`python3-pyqt6`, `gir1.2-gtk-4.0`, `gir1.2-gtklayershell-0.1`, `libgtk-layer-shell0`, `python3-gi-cairo`, `gstreamer1.0-libcamera`, `libcamera-ipa`, `v4l-utils`, `hunspell-es`, `ydotool`, `wlrctl`, `qmlkonsole`)
 - **Gaming / Waydroid (`gaming`):** `userspace/apt/packages-gaming.txt` (`box64`, `libc6:armhf`, `binfmt-support`, `mangohud`, `vulkan-tools`, `waydroid`, `build-essential`)
 
 ```bash
@@ -68,7 +68,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 | **`app-manager`** | `v60-app-manager.py`, `v60-phoc-ctl`, `v60-phoc-exec`, `v60-phoc-fitd.py`, `v60_phoc_common.py`, `v60-phoc-fit.service`, `v60-app-manager.desktop`, `v60_i18n.py` | Control de RAM/procesos, cachés, permisos Flatpak, delegación de juegos y compactador real por ventana (`kwinrulesrc` + escala interna por app `0.68x`). |
 | **`mouse`** | `mouse_touch.py`, `v60-mouse-ctl`, `v60-mouse-config.py`, `v60-mouse.service`, `50-mouse-touch.rules`, `v60-mouse.desktop`, QuickSetting `v60mouse` | Ratón táctil global consciente de rotación (QuickSettings o botón Asistente) + app de perfiles y gestos. |
 | **`float-hub`** | `v60_hub_common.py`, `v60-float-hubd.py`, `v60-float-hub.py`, `v60-float-hub-ctl`, `v60-float-hub.service`, `v60-float-hub.desktop`, QuickSetting `v60hub` | Mando virtual Xbox 360 + Teclado/Ratón multitáctil en overlay `GtkLayerShell` + menú de mando, teclado PC y monitor en vivo. |
-| **`autorotate-dock`** | `v60-autorotate*`, `v60-hdmi-dock`, `v60-dp-mode`, `v60-scale`, `v60-perf`, `v60-waydroid-sync`, reglas `udev/optional/*`, QuickSetting `v60scale` | Reinstala o desinstala las utilidades de rotación SLPI, escala rápida y salida DisplayPort/HDMI dock. |
+| **`autorotate-dock`** | QuickSetting `v60scale`, `v60-sensor-dock`, reglas `udev/optional/*` (rotación gestionada nativamente por KWin/Plasma Mobile) | Reinstala o desinstala las opciones extra de escala rápida y alimentación fija DisplayPort/USB-hub sin tocar los binarios base. |
 | **`gaming`** | `steam` wrapper, `steam*.desktop`, `fex-steam.desktop`, `steam_filedialog_fix.c`, `turnip-gaming.sh`, `turnip-v819/` (`turnip-819`), `xbox-sdl2.sh`, `box64`, `99-steam.conf`, `/swapfile-ufs` | Entorno opcional para Steam ARM64/FEX y mandos Xbox sin ensuciar instalaciones limpias. |
 | **`es-keyboard`** | `90-plasma-keyboard.conf`, `org.kde.plasma.keyboard.desktop`, layout `es_ES` | Teclado virtual español personalizado para Plasma Keyboard. |
 

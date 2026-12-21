@@ -56,29 +56,36 @@ while true; do
     BVOLT=$(cat "$BATT_VOLT" 2>/dev/null || echo 3900000)
     BSTAT=$(cat "$BATT_STAT" 2>/dev/null || echo Discharging)
 
-    # Carga PM8150B con histeresis bidireccional (recupera corriente al enfriarse)
+    # Carga PM8150B con histeresis termica (solo reduce cuando calienta; nunca fuerza > corriente negociada)
     if [ -f "$CHG_ONLINE" ] && [ "$(cat "$CHG_ONLINE" 2>/dev/null)" = "1" ] && [ -w "$CHG_MAX" ]; then
         CUR_I=$(cat "$CHG_MAX" 2>/dev/null || echo 0)
+        if [ "${CHG_NEGOTIATED:-0}" -le 0 ]; then
+            CHG_NEGOTIATED="$CUR_I"
+        fi
+        CAP_I="$CHG_NEGOTIATED"
         if [ "$BTEMP" -ge 460 ]; then
             CHG_TGT=500000
         elif [ "$BTEMP" -ge 420 ]; then
-            if [ "$CHG_TGT" -ne 500000 ] || [ "$BTEMP" -le 440 ]; then
+            if [ "${CHG_TGT:-$CAP_I}" -ne 500000 ] || [ "$BTEMP" -le 440 ]; then
                 CHG_TGT=1000000
             fi
         elif [ "$BTEMP" -ge 380 ]; then
-            if [ "$CHG_TGT" -le 1000000 ]; then
+            if [ "${CHG_TGT:-$CAP_I}" -le 1000000 ]; then
                 [ "$BTEMP" -le 400 ] && CHG_TGT=1500000
             else
                 CHG_TGT=1500000
             fi
         elif [ "$BTEMP" -le 360 ]; then
-            CHG_TGT=2000000
-        elif [ "$CHG_TGT" -lt 1500000 ]; then
+            CHG_TGT="$CAP_I"
+        elif [ "${CHG_TGT:-$CAP_I}" -lt 1500000 ]; then
             CHG_TGT=1500000
         fi
-        if [ "$CUR_I" -ne "$CHG_TGT" ]; then
+        [ "$CHG_TGT" -gt "$CAP_I" ] && CHG_TGT="$CAP_I"
+        if [ "$CHG_TGT" -gt 0 ] && [ "$CUR_I" -ne "$CHG_TGT" ]; then
             echo "$CHG_TGT" > "$CHG_MAX" 2>/dev/null || true
         fi
+    else
+        CHG_NEGOTIATED=0
     fi
 
     # Perfil seleccionado (powersave / balanced / performance / turbo)
@@ -155,8 +162,21 @@ while true; do
             ;;
     esac
 
-    set_cpu_max "$S_TGT" "$G_TGT" "$P_TGT"
-    [ -w "$GPU_MAX" ] && echo "$GPU_TGT" > "$GPU_MAX" 2>/dev/null || true
+    CUR_KEY="${S_TGT}:${G_TGT}:${P_TGT}:${GPU_TGT}"
+    if [ "$CUR_KEY" != "${LAST_APPLIED_KEY:-}" ]; then
+        for pair in "policy0:$S_TGT" "policy4:$G_TGT" "policy7:$P_TGT"; do
+            pol="${pair%%:*}"; tgt="${pair##*:}"
+            minf=$(cat "/sys/devices/system/cpu/cpufreq/$pol/scaling_min_freq" 2>/dev/null || echo 0)
+            [ "$minf" -gt "$tgt" ] && echo "$tgt" > "/sys/devices/system/cpu/cpufreq/$pol/scaling_min_freq" 2>/dev/null || true
+        done
+        set_cpu_max "$S_TGT" "$G_TGT" "$P_TGT"
+        if [ -w "$GPU_MAX" ]; then
+            gmin=$(cat /sys/class/devfreq/3d00000.gpu/min_freq 2>/dev/null || echo 0)
+            [ "$gmin" -gt "$GPU_TGT" ] && echo "$GPU_TGT" > /sys/class/devfreq/3d00000.gpu/min_freq 2>/dev/null || true
+            echo "$GPU_TGT" > "$GPU_MAX" 2>/dev/null || true
+        fi
+        LAST_APPLIED_KEY="$CUR_KEY"
+    fi
 
     sleep 15
 done

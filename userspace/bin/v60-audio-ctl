@@ -150,8 +150,20 @@ cmd_spk_boost() {
 cmd_apply() {
     for cfg in "$SYS_CONF" "$USER_CONF"; do
         [ -f "$cfg" ] || continue
-        # shellcheck disable=SC1090
-        source "$cfg"
+        while IFS='=' read -r k v; do
+            k="${k#"${k%%[![:space:]]*}"}"
+            [[ -z "$k" || "$k" == \#* ]] && continue
+            v="${v%\"}"; v="${v#\"}"
+            v="${v%\'}"; v="${v#\'}"
+            case "$k" in
+                DAC_MODE)    DAC_MODE="$v" ;;
+                DAC_FILTER)  DAC_FILTER="$v" ;;
+                DAC_BAL_L)   DAC_BAL_L="$v" ;;
+                DAC_BAL_R)   DAC_BAL_R="$v" ;;
+                SPK_GAIN)    SPK_GAIN="$v" ;;
+                SPK_BOOST)   SPK_BOOST="$v" ;;
+            esac
+        done < "$cfg"
     done
     [ -z "${DAC_MODE:-}" ] || cmd_dac_mode "$DAC_MODE"
     [ -z "${DAC_FILTER:-}" ] || cmd_dac_filter "$DAC_FILTER"

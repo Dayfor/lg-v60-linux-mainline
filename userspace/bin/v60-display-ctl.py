@@ -153,15 +153,11 @@ class DisplayPortWin(QMainWindow):
 
     def _set_audio(self, to_tv):
         if to_tv:
-            run_cmd(["amixer", "-c", "0", "cset", "name=TERT_MI2S_RX Audio Mixer MultiMedia4", "0"])
-            run_cmd(["amixer", "-c", "0", "cset", "name=DISPLAY_PORT_RX Audio Mixer MultiMedia4", "1"])
-            run_cmd(["pactl", "set-card-profile", "alsa_card.platform-sound", "pro-audio"])
-            QTimer.singleShot(900, lambda: self._finish_audio("alsa_output.platform-sound.pro-output-3"))
+            run_cmd(["pactl", "set-card-profile", "alsa_card.platform-sound", "HDMI"])
+            QTimer.singleShot(600, lambda: self._finish_audio("alsa_output.platform-sound.HDMI__HDMI__sink"))
         else:
-            run_cmd(["amixer", "-c", "0", "cset", "name=DISPLAY_PORT_RX Audio Mixer MultiMedia4", "0"])
-            run_cmd(["amixer", "-c", "0", "cset", "name=TERT_MI2S_RX Audio Mixer MultiMedia4", "1"])
-            run_cmd(["pactl", "set-card-profile", "alsa_card.platform-sound", "HiFi (Mic, Speaker)"])
-            QTimer.singleShot(900, lambda: self._finish_audio("alsa_output.platform-sound.HiFi__Speaker__sink"))
+            run_cmd(["pactl", "set-card-profile", "alsa_card.platform-sound", "HiFi (Headphones2, Mic, Speaker)"])
+            QTimer.singleShot(600, lambda: self._finish_audio("effect_input.v60_speaker_dsp"))
 
     def _finish_audio(self, sink):
         run_cmd(["pactl", "set-default-sink", sink])
@@ -171,7 +167,7 @@ class DisplayPortWin(QMainWindow):
         self.refresh()
 
     def on_toggle_landscape(self):
-        rot = "left" if self.sw_land[1].isChecked() else "normal"
+        rot = "left" if self.sw_land[1].isChecked() else "none"
         args = ["kscreen-doctor", "output.DSI-1.enable", f"output.DSI-1.rotation.{rot}", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0"]
         if self.ext_name: args.append(f"output.{self.ext_name}.position.1640,0")
         run_cmd(args); QTimer.singleShot(350, self.refresh)
@@ -185,12 +181,12 @@ class DisplayPortWin(QMainWindow):
             self.sw_land[1].setChecked(True)
             run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.left", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0", f"output.{self.ext_name}.enable", f"output.{self.ext_name}.position.1640,0"])
         else:
-            run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.normal", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0", f"output.{self.ext_name}.enable", f"output.{self.ext_name}.position.720,0"])
+            run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.none", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0", f"output.{self.ext_name}.enable", f"output.{self.ext_name}.position.720,0"])
         QTimer.singleShot(400, self.refresh)
 
     def apply_mode(self, m):
         if not self.ext_name or not m: return
-        rot = "left" if self.sw_land[1].isChecked() else "normal"
+        rot = "left" if self.sw_land[1].isChecked() else "none"
         pos = "0,0" if self.dmode == "mirror" else ("1640,0" if rot == "left" else "720,0")
         run_cmd(["kscreen-doctor", f"output.{self.ext_name}.enable", f"output.{self.ext_name}.mode.{m['id']}", f"output.{self.ext_name}.scale.{self.scale_val}", f"output.{self.ext_name}.position.{pos}", "output.DSI-1.enable", f"output.DSI-1.rotation.{rot}", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0"])
         QTimer.singleShot(450, self.refresh)
@@ -198,7 +194,7 @@ class DisplayPortWin(QMainWindow):
     def refresh(self):
         self.outputs = parse_outputs()
         _, ds = run_cmd(["pactl", "get-default-sink"])
-        self.sw_audio[1].setChecked("pro-output-3" in ds)
+        self.sw_audio[1].setChecked("HDMI__HDMI__sink" in ds)
         self.sw_land[1].setChecked(self.outputs.get("DSI-1", {}).get("rotation") in ("2", "8"))
 
         while self.modes_box.count():
