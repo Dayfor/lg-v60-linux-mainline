@@ -39,7 +39,7 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 - `iio-sensor-proxy` bloqueaba a `kwin_wayland` corriendo bajo `systemd --user` porque Polkit tenía `allow_any=no`: resuelto con `50-v60-sensor-proxy.rules`.
 - `iio-sensor-proxy.service.d/override.conf` + `v60-sensor-kick.service` (`Type=simple`) ordenan el arranque tras `hexagonrpcd.service` y verifican `HasAccelerometer = b true` sin bloquear el arranque ni reiniciar sensores cuando ya están listos.
 - **`v60-modem-setup` y Geoclue2 (`99-v60-plasma.conf`)**: `v60-modem-setup` sondea el servicio UIM con `qrtr-lookup` antes de recurrir a `qmicli` (evitando bloqueos de 33 s cuando el módem/SIM no responde), y `99-v60-plasma.conf` en `/etc/geoclue/conf.d/` habilita acceso de ubicación para Plasma Mobile (`org.kde.plasma.mobileshell`, `kweather`, `marble`, `itinerary`, `pure-maps`, `firefox-esr`).
-- `/usr/local/bin/v60-autorotate` lee eventos en tiempo real vía `monitor-sensor --accel` con antirrebote (`0.65 s`) en lugar de hacer polling con `busctl`, pausa con pantalla apagada y está conectado al botón de barra superior (`v60-autorotate-ctl`).
+- La rotación automática es gestionada nativamente por **KWin / Plasma Mobile 6** vía `iio-sensor-proxy` (`libssc` / SLPI), sin demonio externo `v60-autorotate`.
 
 ## 6. Almacenamiento UFS, I/O y microSD
 - `initramfs` arranca buscando primero `LABEL=mobian_root` y `/dev/sda28` (UFS interno).

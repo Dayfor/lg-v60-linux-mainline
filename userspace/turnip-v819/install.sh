@@ -12,7 +12,8 @@ PREFIX="/opt/turnip-v60-819"
 echo "[1/5] Instalando binarios Turnip + Zink en $PREFIX..."
 sudo rm -rf "$PREFIX"
 sudo mkdir -p /opt
-sudo tar -xzf "$ARCHIVE" -C /opt
+sudo tar --no-same-owner -xzf "$ARCHIVE" -C /opt
+sudo chown -R root:root "$PREFIX"
 
 echo "[2/5] Registrando Turnip v819 como ICD Vulkan global (/etc/vulkan/icd.d/)..."
 sudo mkdir -p /etc/vulkan/icd.d /etc/profile.d
@@ -27,19 +28,22 @@ sudo tee /etc/vulkan/icd.d/00-turnip-v60-819.json >/dev/null << 'JSONEOF'
 }
 JSONEOF
 sudo tee /etc/profile.d/turnip-gaming.sh >/dev/null << 'PROFEOF'
-export MESA_VK_WSI_PRESENT_MODE=mailbox
+# Cache de shaders Mesa para Turnip Adreno 650 (TU_DEBUG=noconform se aplica solo en armada-steam/turnip-819)
 export MESA_SHADER_CACHE_MAX_SIZE=2G
-export TU_DEBUG=noconform
 PROFEOF
 
 echo "[3/5] Instalando monitor de frecuencia Adreno 650 (/usr/local/bin/gpu-mhz)..."
 sudo tee /usr/local/bin/gpu-mhz >/dev/null << 'GPUMHZ'
 #!/usr/bin/env bash
 CUR=$(cat /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null || cat /sys/class/devfreq/*gpu*/cur_freq 2>/dev/null || echo 0)
-MAX=$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || cat /sys/class/devfreq/*gpu*/max_freq 2>/dev/null || echo 1)
+MAX=$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || cat /sys/class/devfreq/*gpu*/max_freq 2>/dev/null || echo 0)
 MHZ=$((CUR / 1000000))
-PCT=$((CUR * 100 / MAX))
-echo "${MHZ} MHz (${PCT}%)"
+if [ "${MAX:-0}" -gt 0 ]; then
+    PCT=$((CUR * 100 / MAX))
+    echo "${MHZ} MHz (${PCT}% del techo)"
+else
+    echo "${MHZ} MHz"
+fi
 GPUMHZ
 sudo chmod +x /usr/local/bin/gpu-mhz
 
@@ -48,6 +52,7 @@ TARGET_USER="${SUDO_USER:-$USER}"
 TARGET_HOME="$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || echo "$HOME")"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
 mkdir -p "$TARGET_HOME/.config/MangoHud"
+[ -f "$TARGET_HOME/.drirc" ] && [ ! -f "$TARGET_HOME/.drirc.v60.bak" ] && cp -a "$TARGET_HOME/.drirc" "$TARGET_HOME/.drirc.v60.bak"
 cat << 'DRIRC' > "$TARGET_HOME/.drirc"
 <driconf>
   <device screen="0" driver="turnip">
@@ -70,8 +75,16 @@ if [ "${1:-}" = "--zink" ]; then
     USE_ZINK=1
     shift
 fi
-export VK_ICD_FILENAMES="$PREFIX/share/vulkan/icd.d/freedreno_icd.cortex-a77.json"
-export VK_DRIVER_FILES="$VK_ICD_FILENAMES"
+for cand in \
+    "$PREFIX/share/vulkan/icd.d/freedreno_icd.aarch64.json" \
+    "$PREFIX/share/vulkan/icd.d/freedreno_icd.cortex-a77.json" \
+    /etc/vulkan/icd.d/00-turnip-v60-819.json; do
+    if [ -f "$cand" ]; then
+        export VK_ICD_FILENAMES="$cand"
+        export VK_DRIVER_FILES="$cand"
+        break
+    fi
+done
 export TU_DEBUG="${TU_DEBUG:-noconform}"
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-2G}"
 if [ "$USE_ZINK" -eq 1 ]; then

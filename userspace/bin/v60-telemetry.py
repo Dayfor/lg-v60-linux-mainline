@@ -1070,6 +1070,7 @@ class V60Telemetry(QMainWindow):
         st = rsys("/sys/class/power_supply/qcom-battery/status", "--")
         ce = rsys("/sys/class/power_supply/pm8150b-charger/charging_enabled", "1")
         on = rsys("/sys/class/power_supply/pm8150b-charger/online", "0")
+        qi_on = rsys("/sys/class/power_supply/wireless/online", "0")
         v = rint("/sys/class/power_supply/qcom-battery/voltage_now", 0) / 1e6
         ua = rint("/sys/class/power_supply/qcom-battery/current_now", 0)
         ma = ua / 1000.0
@@ -1079,7 +1080,14 @@ class V60Telemetry(QMainWindow):
         cn = rint("/sys/class/power_supply/qcom-battery/charge_now", 0) // 1000
         bt = rint("/sys/class/power_supply/qcom-battery/temp", 300) / 10.0
         hl = min(100, int(cf * 100 / cd))
-        mode = "BYP" if ce == "0" else ("FULL" if st == "Full" else ("CHG" if (st == "Charging" or on == "1") else "BAT"))
+        if ce == "0":
+            mode = "BYP"
+        elif st == "Full":
+            mode = "FULL"
+        elif (on == "1" or qi_on == "1" or st == "Charging") and ua >= -50000:
+            mode = "QI" if (qi_on == "1" and on != "1") else "CHG"
+        else:
+            mode = "BAT"
 
         # Disk
         ds = [int(x) for x in rsys("/sys/block/sda/stat", "0 0 0 0 0 0 0 0").split()]

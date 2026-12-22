@@ -126,11 +126,10 @@ while true; do
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
     esac
 
-    # Proteccion anti-UVLO en bateria baja sin cargador
-    if [ "$BSTAT" != "Charging" ]; then
-        if [ "$BCAP" -lt 25 ] || [ "$BVOLT" -lt 3550000 ]; then
-            [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
-        fi
+    # Proteccion anti-UVLO por voltaje/corriente real (no confia ciegamente en status=Charging)
+    BCURR=$(cat "$BATT_DIR/current_now" 2>/dev/null || echo 0)
+    if [ "$BVOLT" -lt 3550000 ] || { [ "$BCAP" -lt 25 ] && [ "$BCURR" -lt 0 ]; }; then
+        [ "$GPU_TGT" -gt 587000000 ] && GPU_TGT=587000000
     fi
 
     # Throttling termico progresivo con histeresis de 4C
@@ -181,7 +180,7 @@ while true; do
     esac
 
     CUR_KEY="${S_TGT}:${G_TGT}:${P_TGT}:${GPU_TGT}"
-    if [ "$CUR_KEY" != "${LAST_APPLIED_KEY:-}" ]; then
+    if [ "$CUR_KEY" != "${LAST_APPLIED_KEY:-}" ] || [ "$THROTTLE_LVL" -gt 0 ]; then
         for pair in "policy0:$S_TGT" "policy4:$G_TGT" "policy7:$P_TGT"; do
             pol="${pair%%:*}"; tgt="${pair##*:}"
             minf=$(cat "/sys/devices/system/cpu/cpufreq/$pol/scaling_min_freq" 2>/dev/null || echo 0)

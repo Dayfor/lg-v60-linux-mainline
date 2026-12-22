@@ -1,5 +1,7 @@
+gir1.2-gst-plugins-base-1.0
 gir1.2-gtk-4.0
 gir1.2-gtklayershell-0.1
+gstreamer1.0-gtk4
 gstreamer1.0-libcamera
 gstreamer1.0-plugins-bad
 gstreamer1.0-plugins-good
@@ -9,6 +11,7 @@ libcamera-ipa
 libgtk-layer-shell0
 python3-gi
 python3-gi-cairo
+python3-psutil
 python3-pyqt6
 qmlkonsole
 v4l-utils

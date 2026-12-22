@@ -42,6 +42,8 @@ QtObject {
                     }
                     const base = sid.replace(/\\.desktop$/, "");
                     const shortBase = base.indexOf(".") >= 0 ? base.split(".").pop() : base;
+                    const genericSuffixes = ["browser", "app", "settings", "player", "client"];
+                    const allowShort = shortBase.length >= 4 && genericSuffixes.indexOf(shortBase) === -1;
                     const count = tasksModel.rowCount();
                     for (let i = 0; i < count; i++) {
                         const idx = tasksModel.index(i, 0);
@@ -54,7 +56,7 @@ QtObject {
                         const appBase = appId.replace(/\\.desktop$/, "");
                         const matched =
                             (launcher && (launcher.endsWith("/" + sid) || launcher === ("applications:" + sid) || launcher.endsWith(":" + sid))) ||
-                            (appBase && (appBase === base || (shortBase.length >= 3 && (appBase === shortBase || appBase.endsWith("." + shortBase)))));
+                            (appBase && (appBase === base || (allowShort && (appBase === shortBase || appBase.endsWith("." + shortBase)))));
                         if (matched) {
                             WindowPlugin.WindowUtil.requestShowingDesktop(false);
                             tasksModel.requestActivate(idx);

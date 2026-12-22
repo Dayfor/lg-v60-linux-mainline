@@ -36,6 +36,7 @@ struct spmi_haptics {
 	u32 base;
 	u32 vmax_mv;
 	u32 play_rate_us;
+	u32 target_vmax_val;
 	bool active;
 };
 
@@ -44,7 +45,9 @@ static void spmi_haptics_work(struct work_struct *work)
 	struct spmi_haptics *hap = container_of(work, struct spmi_haptics, work);
 	int rc;
 
-	if (hap->active) {
+	if (READ_ONCE(hap->active)) {
+		regmap_update_bits(hap->regmap, hap->base + HAP_VMAX_CFG_REG,
+				   HAP_VMAX_MV_MASK, READ_ONCE(hap->target_vmax_val));
 		rc = regmap_update_bits(hap->regmap, hap->base + HAP_EN_CTL1_REG,
 					HAP_EN_BIT, HAP_EN_BIT);
 		if (rc < 0)
@@ -69,11 +72,10 @@ static int spmi_haptics_play(struct input_dev *dev, void *data, struct ff_effect
 		vmax_mv = (hap->vmax_mv * magnitude) / 0xffff;
 		vmax_mv = clamp_val(vmax_mv, HAP_VMAX_MIN_MV, HAP_VMAX_MAX_MV);
 		val = DIV_ROUND_CLOSEST(vmax_mv, HAP_VMAX_MIN_MV) << 1;
-		regmap_update_bits(hap->regmap, hap->base + HAP_VMAX_CFG_REG,
-				   HAP_VMAX_MV_MASK, val);
-		hap->active = true;
+		WRITE_ONCE(hap->target_vmax_val, val);
+		WRITE_ONCE(hap->active, true);
 	} else {
-		hap->active = false;
+		WRITE_ONCE(hap->active, false);
 	}
 
 	schedule_work(&hap->work);
@@ -144,9 +146,22 @@ static int spmi_haptics_probe(struct platform_device *pdev)
 	if (rc < 0)
 		return rc;
 
+	platform_set_drvdata(pdev, hap);
 	dev_info(&pdev->dev, "QCOM SPMI haptics registered at 0x%x (vmax=%umV, rate=%uus)\n",
 		 hap->base, hap->vmax_mv, hap->play_rate_us);
 	return 0;
+}
+
+static void spmi_haptics_remove(struct platform_device *pdev)
+{
+	struct spmi_haptics *hap = platform_get_drvdata(pdev);
+
+	if (hap) {
+		WRITE_ONCE(hap->active, false);
+		cancel_work_sync(&hap->work);
+		regmap_update_bits(hap->regmap, hap->base + HAP_PLAY_REG, HAP_PLAY_BIT, 0);
+		regmap_update_bits(hap->regmap, hap->base + HAP_EN_CTL1_REG, HAP_EN_BIT, 0);
+	}
 }
 
 static const struct of_device_id spmi_haptics_match_table[] = {
@@ -162,6 +177,7 @@ static struct platform_driver spmi_haptics_driver = {
 		.of_match_table = spmi_haptics_match_table,
 	},
 	.probe = spmi_haptics_probe,
+	.remove = spmi_haptics_remove,
 };
 module_platform_driver(spmi_haptics_driver);
 

@@ -20,9 +20,17 @@ if hw_path.exists():
     m = re.search(r"(a6xx_gen3\s*=\s*GPUProps\(.*?\n\s*\))", txt, flags=re.DOTALL)
     assert m, "No se encontro bloque a6xx_gen3 en freedreno_devices.py"
     block = m.group(1)
-    block = block.replace("has_8bpp_ubwc = False,", "has_8bpp_ubwc = True,")
-    block = block.replace("lrz_track_quirk = True,", "lrz_track_quirk = False,")
-    block = block.replace("round_robin_errata = False,", "round_robin_errata = True,")
+    orig_block = block
+    for old_s, new_s in (
+        ("has_8bpp_ubwc = False,", "has_8bpp_ubwc = True,"),
+        ("lrz_track_quirk = True,", "lrz_track_quirk = False,"),
+        ("round_robin_errata = False,", "round_robin_errata = True,"),
+    ):
+        if old_s in block:
+            block = block.replace(old_s, new_s)
+        elif new_s not in block:
+            print(f"[WARN] freedreno_devices.py: no se encontró '{old_s}' en a6xx_gen3")
+    assert block != orig_block or "has_8bpp_ubwc = True," in block, "Ningún cambio aplicado en freedreno_devices.py"
     txt = txt[:m.start(1)] + block + txt[m.end(1):]
     hw_path.write_text(txt)
     print("[OK] freedreno_devices.py -> Perfil hardware A650 (solo a6xx_gen3) aplicado")

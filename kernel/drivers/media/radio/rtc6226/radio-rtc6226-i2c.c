@@ -523,15 +523,21 @@ static int rtc6226_fm_power_cfg(struct rtc6226_device *radio, bool powerflag)
 
 	if (powerflag) {
 		/* Turn ON sequence */
+		if (radio->ext_ldo_gpio)
+			gpiod_set_value_cansleep(radio->ext_ldo_gpio, 1);
 		rc = rtc6226_fm_vdd_reg_cfg(radio, powerflag);
 		if (rc < 0) {
 			FMDERR("In %s, vdd reg cfg failed %x\n", __func__, rc);
+			if (radio->ext_ldo_gpio)
+				gpiod_set_value_cansleep(radio->ext_ldo_gpio, 0);
 			return rc;
 		}
 		rc = rtc6226_fm_vio_reg_cfg(radio, powerflag);
 		if (rc < 0) {
 			FMDERR("In %s, vio reg cfg failed %x\n", __func__, rc);
 			rtc6226_fm_vdd_reg_cfg(radio, false);
+			if (radio->ext_ldo_gpio)
+				gpiod_set_value_cansleep(radio->ext_ldo_gpio, 0);
 			return rc;
 		}
 	} else {
@@ -542,6 +548,8 @@ static int rtc6226_fm_power_cfg(struct rtc6226_device *radio, bool powerflag)
 		rc = rtc6226_fm_vio_reg_cfg(radio, powerflag);
 		if (rc < 0)
 			FMDERR("In %s, vio reg cfg failed %x\n", __func__, rc);
+		if (radio->ext_ldo_gpio)
+			gpiod_set_value_cansleep(radio->ext_ldo_gpio, 0);
 	}
 	return rc;
 }
@@ -596,6 +604,9 @@ int rtc6226_fops_open(struct file *file)
 open_err_req_irq:
 	rtc6226_fm_power_cfg(radio, TURNING_OFF);
 open_err_setup:
+	if (!IS_ERR_OR_NULL(radio->fm_pinctrl))
+		rtc6226_pinctrl_select(radio, false);
+	fm_ant_gpios(radio, false);
 	atomic_dec(&radio->users);
 	v4l2_fh_release(file);
 	return retval;
@@ -615,6 +626,9 @@ int rtc6226_fops_release(struct file *file)
 		radio->mode = FM_OFF;
 	}
 	rtc6226_disable_irq(radio);
+	if (!IS_ERR_OR_NULL(radio->fm_pinctrl))
+		rtc6226_pinctrl_select(radio, false);
+	fm_ant_gpios(radio, false);
 	atomic_dec(&radio->users);
 	retval = rtc6226_fm_power_cfg(radio, TURNING_OFF);
 	if (retval < 0)
@@ -815,7 +829,7 @@ static int rtc6226_i2c_probe(struct i2c_client *client)
 		FMDBG("%s: pinctrl not active (%d)\n", __func__, retval);
 
 	if (radio->ext_ldo_gpio) {
-		retval = gpiod_direction_output(radio->ext_ldo_gpio, 1);
+		retval = gpiod_direction_output(radio->ext_ldo_gpio, 0);
 		if (retval) {
 			pr_err("%s Unable to set direction(LDO)\n", __func__);
 			goto err_v4l2;
@@ -920,7 +934,8 @@ static void rtc6226_i2c_remove(struct i2c_client *client)
 
 	rtc6226_disable_irq(radio);
 	video_unregister_device(&radio->videodev);
-	v4l2_ctrl_handler_free(&radio->ctrl_handler);
+	if (radio->ext_ldo_gpio)
+		gpiod_set_value_cansleep(radio->ext_ldo_gpio, 0);
 	destroy_workqueue(radio->wqueue_rds);
 	destroy_workqueue(radio->wqueue_scan);
 	destroy_workqueue(radio->wqueue);

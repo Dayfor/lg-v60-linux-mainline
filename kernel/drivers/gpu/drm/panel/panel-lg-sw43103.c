@@ -119,8 +119,13 @@ static int sw43103_program(struct drm_panel *panel)
 
 	sw43103->link->mode_flags |= MIPI_DSI_MODE_LPM;
 
-	mipi_dsi_dcs_write_seq_multi(&ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
-				     0x05, 0x00);
+	{
+		u16 br = sw43103->base.backlight ?
+			 sw43103->base.backlight->props.brightness : 1200;
+		u8 br_cmd[3] = { MIPI_DCS_SET_DISPLAY_BRIGHTNESS, br >> 8, br & 0xff };
+
+		mipi_dsi_dcs_write_buffer_multi(&ctx, br_cmd, sizeof(br_cmd));
+	}
 
 	return ctx.accum_err;
 }
@@ -197,10 +202,13 @@ static int sw43103_backlight_update_status(struct backlight_device *bl)
 	u8 payload[2] = { brightness >> 8, brightness & 0xff };
 	int ret;
 
-	if (backlight_is_blank(bl) ||
-	    
-	    bl->props.state & (BL_CORE_SUSPENDED | BL_CORE_FBBLANK))
+	if (bl->props.state & BL_CORE_SUSPENDED)
 		return 0;
+
+	if (backlight_is_blank(bl) || (bl->props.state & BL_CORE_FBBLANK))
+		brightness = 0;
+	payload[0] = brightness >> 8;
+	payload[1] = brightness & 0xff;
 
 	ret = mipi_dsi_dcs_write(dsi, MIPI_DCS_SET_DISPLAY_BRIGHTNESS,
 				 payload, sizeof(payload));

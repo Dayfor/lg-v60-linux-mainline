@@ -344,7 +344,7 @@ static int idtp9222_get_property(struct power_supply *psy,
 		mutex_lock(&wlc->lock);
 		val->intval = wlc->onpad ?
 			POWER_SUPPLY_STATUS_CHARGING :
-			POWER_SUPPLY_STATUS_DISCHARGING;
+			POWER_SUPPLY_STATUS_NOT_CHARGING;
 		mutex_unlock(&wlc->lock);
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:

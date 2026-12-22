@@ -208,12 +208,12 @@ install_apt_deps() {
     local m
     for m in "${mods[@]}"; do
         case "$m" in
-            telemetry|app-manager|mouse|nav|float-hub)
+            telemetry|app-manager|mouse|nav|float-hub|autorotate-dock)
                 pkgs+=(python3-pyqt6 python3-psutil) ;;
         esac
         case "$m" in
             camera)
-                pkgs+=(v4l-utils gstreamer1.0-libcamera gir1.2-gtk-4.0 gir1.2-gst-plugins-base-1.0 python3-gi) ;;
+                pkgs+=(v4l-utils gstreamer1.0-libcamera gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gtk4 gir1.2-gtk-4.0 gir1.2-gst-plugins-base-1.0 python3-gi) ;;
             nav)
                 pkgs+=(ydotool) ;;
             float-hub)
@@ -249,7 +249,11 @@ ensure_i18n() {
 refresh_desktop_cache() {
     if [ "$DRY_RUN" -eq 0 ]; then
         update-desktop-database /usr/share/applications 2>/dev/null || true
-        update-desktop-database "$TARGET_HOME/.local/share/applications" 2>/dev/null || true
+        [ -d /usr/local/share/applications ] && update-desktop-database /usr/local/share/applications 2>/dev/null || true
+        if [ -d "$TARGET_HOME/.local/share/applications" ]; then
+            chown -R "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/applications" 2>/dev/null || true
+            as_user "update-desktop-database '$TARGET_HOME/.local/share/applications' 2>/dev/null || true"
+        fi
     fi
 }
 
@@ -306,7 +310,7 @@ install_nav() {
     run install -m 0755 "$US/bin/v60-nav-back" /usr/local/bin/v60-nav-back
     run install -m 0644 "$US/applications/system/v60-nav-config.desktop" /usr/share/applications/v60-nav-config.desktop
 
-    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.local/bin" "$TARGET_HOME/.config/systemd/user"
+    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config" "$TARGET_HOME/.config/systemd" "$TARGET_HOME/.config/systemd/user" "$TARGET_HOME/.local" "$TARGET_HOME/.local/bin"
     run install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/bin/v60-nav-backd.py" "$TARGET_HOME/.local/bin/v60-nav-backd.py"
     run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/v60-nav-back.service" "$TARGET_HOME/.config/systemd/user/v60-nav-back.service"
     if [ "$DRY_RUN" -eq 0 ]; then
@@ -461,7 +465,8 @@ install_float_hub() {
     run install -m 0755 "$US/bin/v60-float-hub-ctl" /usr/local/bin/v60-float-hub-ctl
 
     run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" \
-        "$TARGET_HOME/.local/bin" "$TARGET_HOME/.config/systemd/user" "$TARGET_HOME/.local/share/applications"
+        "$TARGET_HOME/.config" "$TARGET_HOME/.config/systemd" "$TARGET_HOME/.config/systemd/user" \
+        "$TARGET_HOME/.local" "$TARGET_HOME/.local/bin" "$TARGET_HOME/.local/share" "$TARGET_HOME/.local/share/applications"
     run rm -f "$TARGET_HOME/.local/bin/v60-float-hub.py"
     run install -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/bin/v60-float-hubd.py" "$TARGET_HOME/.local/bin/v60-float-hubd.py"
     run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/v60-float-hub.service" "$TARGET_HOME/.config/systemd/user/v60-float-hub.service"
@@ -509,7 +514,7 @@ install_autorotate_dock() {
         [ -f "$US/udev/optional/$r" ] && run install -m 0644 "$US/udev/optional/$r" "/etc/udev/rules.d/$r"
     done
 
-    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
+    run install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config" "$TARGET_HOME/.config/systemd" "$TARGET_HOME/.config/systemd/user"
     run install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/v60-hdmi-dock.service" "$TARGET_HOME/.config/systemd/user/v60-hdmi-dock.service"
 
     run install -d -m 0755 /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui
@@ -519,14 +524,13 @@ install_autorotate_dock() {
         /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale/contents/ui/main.qml
     register_qs "org.kde.plasma.quicksetting.v60scale" "org.kde.plasma.quicksetting.mobiledata"
     as_user "systemctl --user disable --now v60-autorotate.service 2>/dev/null || true; systemctl --user daemon-reload && systemctl --user enable --now v60-hdmi-dock.service" || true
+    refresh_desktop_cache
 }
 
 remove_autorotate_dock() {
-    log "Desinstalando utilidades opcionales de Escala y DisplayPort/HDMI Dock (conservando binarios base)..."
-    unregister_qs "org.kde.plasma.quicksetting.v60scale"
+    log "Desinstalando utilidades opcionales de Escala y DisplayPort/HDMI Dock (conservando QuickSetting y binarios base)..."
     run rm -f /etc/sudoers.d/v60-sensor-dock \
               /etc/udev/rules.d/60-v60-dp-power.rules /etc/udev/rules.d/60-v60-usb-hub-power.rules
-    run rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale
     as_user "systemctl --user daemon-reload" || true
 }
 
@@ -612,11 +616,17 @@ JSONEOF
                 if [ "$DRY_RUN" -eq 1 ]; then
                     echo "[dry-run] Crear /swapfile-ufs (8192 MB) + mkswap + añadir a /etc/fstab"
                 else
-                    dd if=/dev/zero of=/swapfile-ufs bs=1M count=8192 status=progress
-                    chmod 600 /swapfile-ufs
-                    mkswap /swapfile-ufs
-                    grep -q "/swapfile-ufs" /etc/fstab || echo '/swapfile-ufs none swap sw,pri=10 0 0' >> /etc/fstab
-                    swapon -p 10 /swapfile-ufs 2>/dev/null || true
+                    local avail_mb
+                    avail_mb="$(df -Pm / | awk 'NR==2 {print $4}')"
+                    if [ "${avail_mb:-0}" -lt 10240 ]; then
+                        log "AVISO: espacio libre insuficiente (${avail_mb:-0} MB < 10240 MB); se omite /swapfile-ufs de 8 GB."
+                    else
+                        dd if=/dev/zero of=/swapfile-ufs bs=1M count=8192 status=progress
+                        chmod 600 /swapfile-ufs
+                        mkswap /swapfile-ufs
+                        grep -q "/swapfile-ufs" /etc/fstab || echo '/swapfile-ufs none swap sw,pri=10 0 0' >> /etc/fstab
+                        swapon -p 10 /swapfile-ufs 2>/dev/null || true
+                    fi
                 fi ;;
         esac
     fi
@@ -642,6 +652,13 @@ remove_gaming() {
               /etc/binfmt.d/box32.conf /etc/binfmt.d/box64.conf /etc/box64.box64rc \
               /etc/systemd/zram-generator.conf.d/99-steam.conf
     run rm -rf /opt/turnip-v60-819
+    if [ -x "$REPO_DIR/scripts/install-armada-gaming.sh" ] && [ -d /opt/armada-gaming ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] bash $REPO_DIR/scripts/install-armada-gaming.sh --remove"
+        else
+            bash "$REPO_DIR/scripts/install-armada-gaming.sh" --remove || true
+        fi
+    fi
     if [ -f /swapfile-ufs ]; then
         log "Nota: /swapfile-ufs se conserva por seguridad; para borrarlo manualmente ejecuta: sudo swapoff /swapfile-ufs && sudo rm -f /swapfile-ufs"
     fi
@@ -671,15 +688,14 @@ install_es_keyboard() {
         chmod 0644 "$TARGET_HOME/.local/share/applications/org.kde.plasma.keyboard.desktop"
 
         cp -a "$US/plasma/keyboard/layouts/"* "$TARGET_HOME/.local/share/plasma/keyboard/layouts/"
-        chown -R "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/plasma/keyboard"
-
-        KB_ES="/usr/share/plasma/keyboard/org.kde.plasma.keyboard/layouts/es_ES"
-        if [ -d "$KB_ES" ]; then
-            ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/dialpad.fallback "$KB_ES/dialpad.fallback" 2>/dev/null || true
-            ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/digits.fallback "$KB_ES/digits.fallback" 2>/dev/null || true
-            ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/handwriting.qml "$KB_ES/handwriting.qml" 2>/dev/null || true
-            ln -sf /usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback/numbers.fallback "$KB_ES/numbers.fallback" 2>/dev/null || true
+        local fb_dir="/usr/share/qt6/qml/QtQuick/VirtualKeyboard/Layouts/fallback"
+        local user_es="$TARGET_HOME/.local/share/plasma/keyboard/layouts/es_ES"
+        if [ -d "$fb_dir" ]; then
+            for fb in dialpad.fallback digits.fallback handwriting.qml numbers.fallback; do
+                [ -f "$fb_dir/$fb" ] && ln -sfn "$fb_dir/$fb" "$user_es/$fb"
+            done
         fi
+        chown -R "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/plasma/keyboard"
     else
         echo "[dry-run] Instalar layout es_ES de Plasma Keyboard en $TARGET_HOME"
     fi
@@ -711,7 +727,11 @@ expand_targets() {
 }
 
 status_mark() {
-    [ -e "$1" ] && echo "INSTALADO" || echo "no instalado"
+    local p
+    for p in "$@"; do
+        [ -e "$p" ] && { echo "INSTALADO"; return; }
+    done
+    echo "no instalado"
 }
 
 show_list() {

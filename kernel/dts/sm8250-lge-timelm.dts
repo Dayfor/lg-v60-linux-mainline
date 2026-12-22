@@ -86,11 +86,19 @@
 		ramoops: ramoops@b0000000 {
 			compatible = "ramoops";
 			reg = <0x0 0xb0000000 0x0 0x280000>;
+			no-map;
 			record-size = <0x1000>;
 			console-size = <0x40000>;
 			ftrace-size = <0x40000>;
-			pmsg-size = <0x200000>;
+			pmsg-size = <0x1c0000>;
 			ecc-size = <0x0>;
+		};
+
+		linux,cma {
+			compatible = "shared-dma-pool";
+			size = <0x0 0x08000000>;
+			reusable;
+			linux,cma-default;
 		};
 	};
 
@@ -819,7 +827,7 @@
 
 &mdss_dp_out {
 	data-lanes = <0 1 2 3>;
-	link-frequencies = /bits/ 64 <1620000000 2700000000>;
+	link-frequencies = /bits/ 64 <1620000000 2700000000 5400000000 8100000000>;
 	remote-endpoint = <&usb_1_qmpphy_dp_in>;
 };
 
@@ -845,7 +853,8 @@
 			PDO_FIXED_DUAL_ROLE |
 			PDO_FIXED_USB_COMM |
 			PDO_FIXED_DATA_SWAP)
-			PDO_FIXED(9000, 3000, 0)>;
+			PDO_FIXED(9000, 3000, 0)
+			PDO_FIXED(12000, 2000, 0)>;
 
 		altmodes {
 			displayport {

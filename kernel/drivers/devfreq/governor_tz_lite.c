@@ -15,10 +15,11 @@
 #define TZ_LITE_MAX_THRESHOLD		92
 #define TZ_LITE_DOWN_THRESHOLD		42
 #define TZ_LITE_DOWN_HYSTERESIS		3
-#define TZ_LITE_FLOOR_FREQ		305000000UL
+#define TZ_LITE_FLOOR_FREQ		150000000UL
 
 struct tz_lite_data {
 	unsigned int down_count;
+	unsigned int orig_polling_ms;
 };
 
 static int devfreq_tz_lite_func(struct devfreq *df, unsigned long *freq)
@@ -49,7 +50,7 @@ static int devfreq_tz_lite_func(struct devfreq *df, unsigned long *freq)
 	if (busy_pct >= TZ_LITE_UP_THRESHOLD) {
 		priv->down_count = 0;
 		/* Jump ~30% above proportional target to absorb frame spikes */
-		*freq = div64_u64((u64)stat->current_frequency * busy_pct * 130ULL, 6500ULL);
+		*freq = div64_u64((u64)stat->current_frequency * busy_pct * 130ULL, 10000ULL);
 		if (*freq <= stat->current_frequency)
 			*freq = stat->current_frequency + 80000000UL;
 		return 0;
@@ -60,7 +61,7 @@ static int devfreq_tz_lite_func(struct devfreq *df, unsigned long *freq)
 		if (priv->down_count >= TZ_LITE_DOWN_HYSTERESIS) {
 			priv->down_count = 0;
 			*freq = div64_u64((u64)stat->current_frequency * 85ULL, 100ULL);
-			if (*freq < TZ_LITE_FLOOR_FREQ && stat->busy_time > 0)
+			if (*freq < TZ_LITE_FLOOR_FREQ)
 				*freq = TZ_LITE_FLOOR_FREQ;
 			return 0;
 		}
@@ -81,13 +82,17 @@ static int devfreq_tz_lite_handler(struct devfreq *df, unsigned int event, void 
 		priv = kzalloc(sizeof(*priv), GFP_KERNEL);
 		if (!priv)
 			return -ENOMEM;
+		priv->orig_polling_ms = df->profile->polling_ms;
 		df->data = priv;
-		if (!df->profile->polling_ms || df->profile->polling_ms > 20)
-			df->profile->polling_ms = 16;
+		if (!df->profile->polling_ms)
+			df->profile->polling_ms = 30;
 		devfreq_monitor_start(df);
 		break;
 	case DEVFREQ_GOV_STOP:
 		devfreq_monitor_stop(df);
+		priv = df->data;
+		if (priv)
+			df->profile->polling_ms = priv->orig_polling_ms;
 		kfree(df->data);
 		df->data = NULL;
 		break;

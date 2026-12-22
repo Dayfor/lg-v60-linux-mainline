@@ -1,6 +1,7 @@
 polkit.addRule(function(action, subject) {
     if (action.id == "net.hadess.SensorProxy.claim-sensor" &&
-        subject.user == "mobian") {
+        subject.local && subject.active &&
+        (subject.isInGroup("video") || subject.isInGroup("sudo"))) {
         return polkit.Result.YES;
     }
 });

@@ -308,7 +308,7 @@ static void sw42902_report_pen(struct sw42902_ts *ts,
 	input_report_abs(ts->pen_input, ABS_TILT_Y,
 			 (azimuth >= 90 && azimuth <= 270) ? -(int)tilt : (int)tilt);
 
-	ts->pen_prev_pressure = pressure;
+	ts->pen_prev_pressure = pressure ? pressure : 1;
 	input_sync(ts->pen_input);
 }
 
@@ -493,6 +493,7 @@ static int sw42902_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to request IRQ\n");
 
+	i2c_set_clientdata(client, ts);
 	device_init_wakeup(dev, true);
 
 	return 0;

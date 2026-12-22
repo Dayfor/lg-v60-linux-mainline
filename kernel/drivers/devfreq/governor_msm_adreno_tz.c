@@ -18,10 +18,10 @@
 #define TZ_UPDATE_ID		0x02
 #define TZ_RESET_ID		0x03
 
-#define TZ_LITE_UP_FAST		75
-#define TZ_LITE_UP_MAX		92
-#define TZ_LITE_DOWN_THRES	45
-#define TZ_LITE_DOWN_HYST	3
+#define TZ_LITE_UP_FAST		82
+#define TZ_LITE_UP_MAX		94
+#define TZ_LITE_DOWN_THRES	55
+#define TZ_LITE_DOWN_HYST	2
 
 struct msm_adreno_tz_data {
 	bool tz_supported;
@@ -100,23 +100,41 @@ static int tz_get_target_freq(struct devfreq *df, unsigned long *freq)
 
 	busy_pct = div64_u64(stat->busy_time * 100ULL, stat->total_time);
 
+	unsigned int cur_idx = 0;
+	if (priv && priv->num_freqs > 0) {
+		cur_idx = priv->num_freqs - 1;
+		for (unsigned int i = 0; i < priv->num_freqs; i++) {
+			if (priv->freq_table_khz[i] * 1000UL <= cur_freq) {
+				cur_idx = i;
+				break;
+			}
+		}
+	}
+
 	if (busy_pct >= TZ_LITE_UP_MAX) {
 		if (priv)
 			priv->down_count = 0;
 		*freq = max_freq;
 	} else if (busy_pct >= TZ_LITE_UP_FAST) {
-		unsigned long target = div64_u64(cur_freq * busy_pct, 60ULL);
-		if (priv)
+		unsigned long target = cur_freq + 85000000UL;
+		if (priv) {
 			priv->down_count = 0;
-		if (target <= cur_freq)
-			target = cur_freq + 85000000UL;
+			if (priv->num_freqs > 0) {
+				unsigned int next_idx = (cur_idx > 0) ? (cur_idx - 1) : 0;
+				target = priv->freq_table_khz[next_idx] * 1000UL;
+			}
+		}
 		*freq = clamp(target, min_freq, max_freq);
 	} else if (busy_pct < TZ_LITE_DOWN_THRES) {
 		if (priv) {
 			priv->down_count++;
 			if (priv->down_count >= TZ_LITE_DOWN_HYST) {
+				unsigned long target = min_freq;
 				priv->down_count = 0;
-				unsigned long target = (cur_freq > 85000000UL) ? (cur_freq - 85000000UL) : min_freq;
+				if (priv->num_freqs > 0) {
+					unsigned int next_idx = (cur_idx + 1 < priv->num_freqs) ? (cur_idx + 1) : (priv->num_freqs - 1);
+					target = priv->freq_table_khz[next_idx] * 1000UL;
+				}
 				*freq = clamp(target, min_freq, max_freq);
 			} else {
 				*freq = clamp(cur_freq, min_freq, max_freq);
@@ -150,8 +168,8 @@ static int tz_event_handler(struct devfreq *df, unsigned int event, void *data)
 				 priv->tz_supported ? "TrustZone SCM" : "TZ-Lite fast", priv->num_freqs);
 		}
 		df->data = priv;
-		if (df->profile->polling_ms > 20)
-			df->profile->polling_ms = 16;
+		if (df->profile->polling_ms == 0)
+			df->profile->polling_ms = 30;
 		devfreq_monitor_start(df);
 		break;
 	case DEVFREQ_GOV_STOP:

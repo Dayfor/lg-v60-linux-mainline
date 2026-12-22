@@ -3418,6 +3418,8 @@ static int lge_ess_fade_inout_put(struct snd_kcontrol *kcontrol, struct snd_ctl_
         fade_direction = VOLUME_DOWN;
     } else {
         g_fade_count = get_fade_count_define();
+        if (g_fade_count <= 0)
+            g_fade_count = 1;
         g_left_fade_vol = g_left_volume;
         g_right_fade_vol = g_right_volume;
         g_left_fade_vol_per_step = (0xff - g_left_volume) / g_fade_count;
@@ -4651,6 +4653,14 @@ static void es9218_remove(struct i2c_client *client)
         cancel_delayed_work_sync(&g_es9218_priv->plug_headphone_on_work1);
         cancel_delayed_work_sync(&g_es9218_priv->plug_headphone_on_work2);
     }
+#ifdef CONFIG_SND_SOC_LGE_ESS_DIGITAL_FILTER
+    if (mute_work)
+        cancel_delayed_work_sync(mute_work);
+    if (mute_workqueue) {
+        destroy_workqueue(mute_workqueue);
+        mute_workqueue = NULL;
+    }
+#endif
     if (es9218_kernelobj) {
         sysfs_remove_group(es9218_kernelobj, &es9218_attr_group);
         kobject_put(es9218_kernelobj);

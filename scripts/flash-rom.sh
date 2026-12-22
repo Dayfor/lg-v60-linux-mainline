@@ -49,9 +49,19 @@ for req in boot.img dtbo.img vbmeta.img; do
     fi
 done
 
-if [ "$FLASH_USERDATA" -eq 1 ] && [ ! -f "$RELEASE_DIR/rootfs.img" ]; then
-    echo "ERROR: Se pidió --flash-userdata pero no existe $RELEASE_DIR/rootfs.img"
-    exit 1
+ROOTFS_IMG=""
+if [ "$FLASH_USERDATA" -eq 1 ]; then
+    for cand in "$RELEASE_DIR/rootfs.img" "$RELEASE_DIR/mobian-v60-timelm-rootfs.img"; do
+        if [ -f "$cand" ]; then
+            ROOTFS_IMG="$cand"
+            break
+        fi
+    done
+    if [ -z "$ROOTFS_IMG" ]; then
+        echo "ERROR: Se pidió --flash-userdata pero no existe rootfs.img ni mobian-v60-timelm-rootfs.img en $RELEASE_DIR"
+        echo "Si tienes mobian-v60-timelm-rootfs.zip o .img.zst, descomprímelo primero."
+        exit 1
+    fi
 fi
 
 run_fb() {
@@ -64,7 +74,7 @@ run_fb() {
 
 if [ -f "$RELEASE_DIR/SHA256SUMS.txt" ]; then
     echo "=== Verificando sumas SHA256 ==="
-    (cd "$RELEASE_DIR" && sha256sum -c SHA256SUMS.txt)
+    (cd "$RELEASE_DIR" && sha256sum --ignore-missing -c SHA256SUMS.txt)
 fi
 
 if [ "$DRY_RUN" -eq 0 ]; then
@@ -94,8 +104,8 @@ if [ "$FLASH_RECOVERY" -eq 1 ] && [ -f "$RELEASE_DIR/recovery.img" ]; then
 fi
 
 if [ "$FLASH_USERDATA" -eq 1 ]; then
-    echo "=== Flasheando rootfs.img en userdata ==="
-    run_fb flash userdata "$RELEASE_DIR/rootfs.img"
+    echo "=== Flasheando $(basename "$ROOTFS_IMG") en userdata ==="
+    run_fb flash userdata "$ROOTFS_IMG"
 fi
 
 run_fb set_active "$SLOT"

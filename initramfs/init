@@ -191,14 +191,3 @@ echo "Rebooting in 15 seconds..." > /dev/tty0 2>/dev/null || true
 sleep 15
 reboot -f 2>/dev/null || echo b > /proc/sysrq-trigger 2>/dev/null || true
 exit 1
-
-{
-    printf "\033[2J\033[1;1H"
-    echo "========================================"
-    echo " LG V60 Mobian Rescue Shell"
-    echo " Reason: $FAIL_REASON"
-    echo "========================================"
-    cat /proc/partitions
-} > /dev/tty0 2>/dev/null || true
-
-while true; do bring_up_net; sleep 3; done

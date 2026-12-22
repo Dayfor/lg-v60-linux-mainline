@@ -4,8 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK_DIR="$HOME/turnip-v60-pc"
 INSTALL_DIR="/opt/turnip-v60-819"
-GIT_HOST="https://gitlab\x2efreedesktop\x2eorg"
-GIT_REPO="mesa/mesa\x2egit"
+MESA_URL="https://gitlab.freedesktop.org/mesa/mesa.git"
+MESA_REF="${MESA_REF:-463e59ebbb}"
 
 mkdir -p "$WORK_DIR"
 cp "$SCRIPT_DIR/patch_v819.py" "$WORK_DIR/patch_v819.py"
@@ -42,10 +42,11 @@ cpu = 'cortex-a77'
 endian = 'little'
 CROSS
 
-echo "[3/5] Descargando Mesa y aplicando parches perfil v819..."
-rm -rf "$WORK_DIR/mesa-src" "$WORK_DIR/build"
-git clone --depth=1 "$(printf '%b/%b' "$GIT_HOST" "$GIT_REPO")" "$WORK_DIR/mesa-src"
+echo "[3/5] Descargando Mesa (ref: $MESA_REF) y aplicando parches perfil v819..."
+rm -rf "$WORK_DIR/mesa-src" "$WORK_DIR/build" "$WORK_DIR/staging"
+git clone --filter=blob:none --no-checkout "$MESA_URL" "$WORK_DIR/mesa-src"
 cd "$WORK_DIR/mesa-src"
+git checkout "$MESA_REF"
 python3 "$WORK_DIR/patch_v819.py"
 
 echo "[4/5] Configurando Meson para Adreno 650 (Linux Mainline msm)..."
@@ -66,8 +67,8 @@ meson setup "$WORK_DIR/build" \
   --prefix="$INSTALL_DIR" \
   --libdir=lib
 
-echo "[5/5] Compilando y empaquetando..."
+echo "[5/5] Compilando y empaquetando (usando DESTDIR sin tocar /opt del host)..."
 ninja -C "$WORK_DIR/build" -j"$(nproc)"
-sudo ninja -C "$WORK_DIR/build" install
-tar -czf "$WORK_DIR/turnip-v60-819.tar.gz" -C /opt turnip-v60-819
+DESTDIR="$WORK_DIR/staging" ninja -C "$WORK_DIR/build" install
+tar --owner=0 --group=0 -czf "$WORK_DIR/turnip-v60-819.tar.gz" -C "$WORK_DIR/staging/opt" turnip-v60-819
 echo "Listo: $WORK_DIR/turnip-v60-819.tar.gz"

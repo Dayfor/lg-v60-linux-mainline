@@ -38,9 +38,18 @@ if [ ${#MISSING_PKGS[@]} -gt 0 ] && command -v apt-get >/dev/null 2>&1; then
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${MISSING_PKGS[@]}" || true
 fi
 
+TARGET_USER="${SUDO_USER:-$USER}"
+if [ "$TARGET_USER" = "root" ] && id -u mobian >/dev/null 2>&1; then
+    TARGET_USER="mobian"
+fi
+TARGET_GROUP="$(id -gn "$TARGET_USER" 2>/dev/null || echo "$TARGET_USER")"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 || true)"
+[ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME"
+
 echo "Extrayendo $BUNDLE en $PREFIX..."
 sudo rm -rf "$PREFIX" && sudo mkdir -p "$PREFIX" /usr/libexec /usr/share/guestos /usr/lib64
-sudo tar --zstd -xf "$BUNDLE" -C "$PREFIX"
+sudo tar --no-same-owner --zstd -xf "$BUNDLE" -C "$PREFIX"
+sudo chown -R root:root "$PREFIX"
 
 # Instalar librerías extra (ej. libSPIRV-Tools*.so) si acompañan al bundle
 if [ -d "$BUNDLE_DIR/extra-libs" ]; then
@@ -81,9 +90,14 @@ fi
 /usr/local/bin/v60-perf performance 2>/dev/null || true
 BOOST
 sudo chmod +x /usr/local/bin/armada-boost
-TARGET_USER="${SUDO_USER:-$USER}"
-echo "$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/armada-boost" | sudo tee /etc/sudoers.d/armada-boost >/dev/null
-sudo chmod 440 /etc/sudoers.d/armada-boost
+SUDOERS_TMP="$(mktemp /tmp/armada-boost-sudoers.XXXXXX)"
+trap 'rm -f "$SUDOERS_TMP"' EXIT
+echo "$TARGET_USER ALL=(root) NOPASSWD: /usr/local/bin/armada-boost" > "$SUDOERS_TMP"
+if command -v visudo >/dev/null 2>&1; then
+    sudo visudo -cf "$SUDOERS_TMP" >/dev/null
+fi
+sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/armada-boost
+rm -f "$SUDOERS_TMP"
 
 for t in "$PREFIX/compat/proton-cachyos-11.0-arm64/proton" "$PREFIX/compat/lepton-armada/lepton"; do
     if [ -f "$t" ] && [ ! -f "${t}.real" ]; then
@@ -97,14 +111,16 @@ WRAP
         sudo chmod +x "$t"
     fi
 done
-echo "$PREFIX/lib64" | sudo tee /etc/ld.so.conf.d/armada-gaming.conf >/dev/null
+# No registrar $PREFIX/lib64 en /etc/ld.so.conf.d (armada-steam ya exporta LD_LIBRARY_PATH)
+sudo rm -f /etc/ld.so.conf.d/armada-gaming.conf
 sudo ldconfig
 
-mkdir -p "$HOME/.local/share/Steam" "$HOME/.steam" "$HOME/.fex-emu/RootFS"
+sudo mkdir -p "$TARGET_HOME/.local/share/Steam" "$TARGET_HOME/.steam" "$TARGET_HOME/.fex-emu/RootFS"
+sudo chown -R "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/Steam" "$TARGET_HOME/.steam" "$TARGET_HOME/.fex-emu"
 # Instalar Steam ARM64 desde paquete hermano steam-factory.tar.zst o embebido si falta
-if [ ! -x "$HOME/.local/share/Steam/steamrtarm64/steam" ]; then
+if [ ! -x "$TARGET_HOME/.local/share/Steam/steamrtarm64/steam" ]; then
     STEAM_TAR=""
-    for cand in "$BUNDLE_DIR/steam-factory.tar.zst" "$(dirname "$0")/steam-factory.tar.zst" "$HOME/armada-gaming-pack/steam-factory.tar.zst" "$HOME/steam-factory.tar.zst"; do
+    for cand in "$BUNDLE_DIR/steam-factory.tar.zst" "$(dirname "$0")/steam-factory.tar.zst" "$TARGET_HOME/armada-gaming-pack/steam-factory.tar.zst" "$TARGET_HOME/steam-factory.tar.zst"; do
         if [ -f "$cand" ]; then
             STEAM_TAR="$cand"
             break
@@ -112,9 +128,9 @@ if [ ! -x "$HOME/.local/share/Steam/steamrtarm64/steam" ]; then
     done
     if [ -n "$STEAM_TAR" ]; then
         echo "Extrayendo Steam ARM64 desde $STEAM_TAR..."
-        tar --zstd -xf "$STEAM_TAR" -C "$HOME/.local/share/Steam"
+        sudo tar --no-same-owner --zstd -xf "$STEAM_TAR" -C "$TARGET_HOME/.local/share/Steam"
     elif [ -d "$PREFIX/steam-factory" ]; then
-        cp -an "$PREFIX/steam-factory/." "$HOME/.local/share/Steam/"
+        sudo cp -an "$PREFIX/steam-factory/." "$TARGET_HOME/.local/share/Steam/"
     else
         echo "AVISO: no se encontró steam-factory.tar.zst junto a $BUNDLE" >&2
     fi
@@ -126,32 +142,37 @@ if [ -f "$PREFIX/fex/RootFS/ArchLinux.sqsh" ] && [ ! -d "$PREFIX/fex/fex-mesa/us
     sudo mkdir -p "$PREFIX/fex/fex-mesa"
     sudo unsquashfs -f -d "$PREFIX/fex/fex-mesa" "$PREFIX/fex/RootFS/ArchLinux.sqsh"
 fi
+sudo chown -R root:root "$PREFIX"
 
-cp -f "$PREFIX/fex/Config.json" "$HOME/.fex-emu/Config.json"
-sed -i 's/"Multiblock": *"0"/"Multiblock": "1"/' "$HOME/.fex-emu/Config.json"
-cp -f "$PREFIX/fex/ThunksDB.json" "$HOME/.fex-emu/ThunksDB.json"
-python3 "$PREFIX/armada-lib/armada_fex_thunks.py" "$HOME/.fex-emu/ThunksDB.json"
+sudo cp -f "$PREFIX/fex/Config.json" "$TARGET_HOME/.fex-emu/Config.json"
+sudo sed -i 's/"Multiblock": *"0"/"Multiblock": "1"/' "$TARGET_HOME/.fex-emu/Config.json"
+sudo cp -f "$PREFIX/fex/ThunksDB.json" "$TARGET_HOME/.fex-emu/ThunksDB.json"
+sudo python3 "$PREFIX/armada-lib/armada_fex_thunks.py" "$TARGET_HOME/.fex-emu/ThunksDB.json"
 
 # Solo descargar Ubuntu_24_04.sqsh si no existe RootFS extraído (ni ArchLinux ni Ubuntu)
-if [ ! -d "$PREFIX/fex/fex-mesa/usr" ] && [ ! -d "$HOME/.fex-emu/RootFS/Ubuntu_24_04" ]; then
+if [ ! -d "$PREFIX/fex/fex-mesa/usr" ] && [ ! -d "$TARGET_HOME/.fex-emu/RootFS/Ubuntu_24_04" ]; then
     SQSH_URL=$(curl -sL "https://fex-emu.gg" | grep -oE 'https://[^"]+Ubuntu_24_04[^"]+\.sqsh' | head -n 1 || true)
     if [ -n "$SQSH_URL" ] && command -v unsquashfs >/dev/null 2>&1; then
-        curl -fL "$SQSH_URL" -o /tmp/Ubuntu_24_04.sqsh
-        unsquashfs -d "$HOME/.fex-emu/RootFS/Ubuntu_24_04" /tmp/Ubuntu_24_04.sqsh && rm -f /tmp/Ubuntu_24_04.sqsh
-        sed -i 's|"RootFS":.*|"RootFS": "Ubuntu_24_04",|' "$HOME/.fex-emu/Config.json"
+        SQSH_TMP="$(mktemp /tmp/v60-fex-rootfs.XXXXXX.sqsh)"
+        trap 'rm -f "$SQSH_TMP"' EXIT
+        curl -fL "$SQSH_URL" -o "$SQSH_TMP"
+        sudo unsquashfs -d "$TARGET_HOME/.fex-emu/RootFS/Ubuntu_24_04" "$SQSH_TMP"
+        rm -f "$SQSH_TMP"
+        sudo sed -i 's|"RootFS":.*|"RootFS": "Ubuntu_24_04",|' "$TARGET_HOME/.fex-emu/Config.json"
     fi
 fi
 
-mkdir -p "$HOME/.local/share/Steam/compatibilitytools.d"
-[ -d "$PREFIX/compat/proton-cachyos-11.0-arm64" ] && ln -sfn "$PREFIX/compat/proton-cachyos-11.0-arm64" "$HOME/.local/share/Steam/compatibilitytools.d/proton-cachyos-11.0-arm64"
-[ -d "$PREFIX/compat/lepton-armada" ] && ln -sfn "$PREFIX/compat/lepton-armada" "$HOME/.local/share/Steam/compatibilitytools.d/lepton-armada"
+sudo mkdir -p "$TARGET_HOME/.local/share/Steam/compatibilitytools.d"
+[ -d "$PREFIX/compat/proton-cachyos-11.0-arm64" ] && sudo ln -sfn "$PREFIX/compat/proton-cachyos-11.0-arm64" "$TARGET_HOME/.local/share/Steam/compatibilitytools.d/proton-cachyos-11.0-arm64"
+[ -d "$PREFIX/compat/lepton-armada" ] && sudo ln -sfn "$PREFIX/compat/lepton-armada" "$TARGET_HOME/.local/share/Steam/compatibilitytools.d/lepton-armada"
 
-ln -sfn "$HOME/.local/share/Steam" "$HOME/.steam/steam"
-ln -sfn "$HOME/.local/share/Steam" "$HOME/.steam/root"
-ln -sfn "$HOME/.local/share/Steam/steamrtarm64" "$HOME/.steam/bin32"
-ln -sfn "$HOME/.local/share/Steam/steamrtarm64" "$HOME/.steam/bin64"
-ln -sfn "$HOME/.local/share/Steam/linuxarm64" "$HOME/.steam/sdkarm64"
-ln -sfn "$HOME/.local/share/Steam/linuxarm64" "$HOME/.steam/sdkarm32"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam" "$TARGET_HOME/.steam/steam"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam" "$TARGET_HOME/.steam/root"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam/steamrtarm64" "$TARGET_HOME/.steam/bin32"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam/steamrtarm64" "$TARGET_HOME/.steam/bin64"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam/linuxarm64" "$TARGET_HOME/.steam/sdkarm64"
+sudo ln -sfn "$TARGET_HOME/.local/share/Steam/linuxarm64" "$TARGET_HOME/.steam/sdkarm32"
+sudo chown -R "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/Steam" "$TARGET_HOME/.steam" "$TARGET_HOME/.fex-emu"
 
 sudo tee /usr/local/bin/armada-steam >/dev/null <<'WRAP'
 #!/usr/bin/env bash
@@ -176,12 +197,12 @@ for icd in \
     fi
 done
 export PROTON_ENABLE_WAYLAND=0
-export DXVK_CONFIG="dxvk.numCompilerThreads=2;dxvk.numAsyncThreads=2;dxvk.numDyasyncThreads=2"
+export DXVK_CONFIG="dxvk.numCompilerThreads=2"
 exec /opt/armada-gaming/armada-libexec/launch-steam --desktop "$@"
 WRAP
 sudo chmod +x /usr/local/bin/armada-steam
 
-ICON_SRC=$(find "$HOME/.local/share/Steam/" -iname "steam_tray_mono.png" -o -iname "steam.png" -o -iname "steam_icon_256.png" 2>/dev/null | head -n 1 || true)
+ICON_SRC=$(find "$TARGET_HOME/.local/share/Steam/" -iname "steam_tray_mono.png" -o -iname "steam.png" -o -iname "steam_icon_256.png" 2>/dev/null | head -n 1 || true)
 [ -n "$ICON_SRC" ] && sudo mkdir -p /usr/share/icons/hicolor/256x256/apps && sudo cp -f "$ICON_SRC" /usr/share/icons/hicolor/256x256/apps/armada-steam.png
 
 sudo tee /usr/share/applications/armada-steam.desktop >/dev/null <<'DESK'

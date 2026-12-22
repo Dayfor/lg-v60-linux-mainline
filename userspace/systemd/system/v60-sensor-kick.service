@@ -1,11 +1,9 @@
 [Unit]
 Description=LG V60 Sensor Proxy Boot Readiness
 After=hexagonrpcd.service pd-mapper.service
-Before=sddm.service display-manager.service
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=simple
 TimeoutStartSec=60
 ExecStart=/usr/local/sbin/v60-sensor-kick
 

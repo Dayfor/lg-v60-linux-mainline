@@ -38,7 +38,10 @@ RAD_TO_MDEG = (180.0 / math.pi) * 1000.0
 
 def emit(fd, ev_type, code, value):
     # struct input_event on 64-bit: timeval (16 bytes), type (u16), code (u16), value (s32)
-    os.write(fd, struct.pack("llHHi", 0, 0, ev_type, code, int(value)))
+    try:
+        os.write(fd, struct.pack("llHHi", 0, 0, ev_type, code, int(value)))
+    except (BlockingIOError, OSError):
+        pass
 
 def setup_abs(fd, code, minimum, maximum, resolution):
     fcntl.ioctl(fd, UI_SET_ABSBIT, code)
@@ -80,10 +83,12 @@ def main():
         emit(fd, EV_SYN, SYN_REPORT, 0)
 
     def shutdown(*_args):
-        loop.quit()
+        if loop.is_running():
+            loop.quit()
+        return GLib.SOURCE_REMOVE
 
-    signal.signal(signal.SIGINT, shutdown)
-    signal.signal(signal.SIGTERM, shutdown)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, shutdown)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, shutdown)
 
     accel.connect("measurement", on_accel)
     gyro.connect("measurement", on_gyro)

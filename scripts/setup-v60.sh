@@ -61,7 +61,7 @@ if [ ! -d "/lib/modules/$KVER/kernel" ]; then
     done
     if [ -n "$MOD_TAR" ]; then
         echo "  -> Extrayendo $MOD_TAR en / ..."
-        tar --zstd -xf "$MOD_TAR" -C /
+        tar --no-same-owner --zstd -xf "$MOD_TAR" -C /
         for d in /lib/modules/*; do
             [ -d "$d" ] && depmod -a "$(basename "$d")" 2>/dev/null || true
         done
@@ -107,7 +107,7 @@ if [ -t 0 ]; then
     echo "Instalación base completada. Módulos opcionales:"
     read -r -p "¿Instalar apps opcionales V60 (Monitor, Nav 4 botones, Gestor Apps, Ratón, Hub, Cámara)? [s/N]: " ans_apps
     case "$ans_apps" in
-        [sSyY]*) "$REPO_DIR/scripts/install-v60-apps.sh" --user "$TARGET_USER" || true ;;
+        [sSyY]*) "$REPO_DIR/scripts/install-v60-apps.sh" --user "$TARGET_USER" --pack apps || true ;;
     esac
     read -r -p "¿Instalar módulo Gaming (Turnip v819 / Armada OS Steam si el bundle está presente)? [s/N]: " ans_game
     case "$ans_game" in

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Script idempotente de saneamiento y endurecimiento en vivo para LG V60 ThinQ (Mobian / Plasma Mobile 6)
+# Corrige los hallazgos [LIVE-*] y [SEC-05/07/08/09] de la auditoría sin perder datos de usuario.
+# Uso: sudo ./scripts/v60-repair-live.sh [--user mobian]
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Ejecuta como root: sudo $0" >&2
+    exit 1
+fi
+
+TARGET_USER="${SUDO_USER:-mobian}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --user) TARGET_USER="$2"; shift 2 ;;
+        *) echo "Uso: sudo $0 [--user <usuario>]" >&2; exit 2 ;;
+    esac
+done
+if [ "$TARGET_USER" = "root" ] && id -u mobian >/dev/null 2>&1; then
+    TARGET_USER="mobian"
+fi
+TARGET_GROUP="$(id -gn "$TARGET_USER" 2>/dev/null || echo "$TARGET_USER")"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 || true)"
+[ -n "$TARGET_HOME" ] || TARGET_HOME="/home/$TARGET_USER"
+
+echo "=== [1/7] Reparando permisos críticos del sistema (/usr, /opt/armada-gaming, $TARGET_HOME) ==="
+chown root:root /usr /usr/lib /usr/lib/modules 2>/dev/null || true
+if [ -d /usr/lib/modules ]; then
+    chown -R root:root /usr/lib/modules
+fi
+if [ -d /opt/armada-gaming ]; then
+    chown -R root:root /opt/armada-gaming
+fi
+rm -f /etc/ld.so.conf.d/armada-gaming.conf
+ldconfig
+for d in "$TARGET_HOME/.config/systemd" "$TARGET_HOME/.local/share/applications" "$TARGET_HOME/.local/share/plasma"; do
+    [ -e "$d" ] && chown -R "$TARGET_USER:$TARGET_GROUP" "$d" || true
+done
+
+echo "=== [2/7] Limpiando symlinks rotos, scripts huérfanos y copias duplicadas ==="
+rm -f /etc/systemd/system/multi-user.target.wants/v60-firmware-setup.service \
+      /etc/systemd/system/multi-user.target.wants/v60-usb-net.service \
+      /usr/local/sbin/v60-extract-fw.sh \
+      /usr/local/sbin/v60-usb-net.sh \
+      /usr/local/bin/v60_i18n.py \
+      /etc/systemd/system/phosh.service.d/override.conf
+rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation
+
+echo "=== [3/7] Creando grupo pipewire y asignando grupos al usuario $TARGET_USER ==="
+getent group pipewire >/dev/null 2>&1 || groupadd -r pipewire
+for grp in pipewire input video plugdev lpadmin netdev dialout; do
+    if getent group "$grp" >/dev/null 2>&1; then
+        usermod -aG "$grp" "$TARGET_USER" 2>/dev/null || true
+    fi
+done
+
+echo "=== [4/7] Endureciendo Bluetooth (CVE-2023-45866), PAM, journald, sysctl y coredumps ==="
+if [ -x /usr/local/sbin/v60-bt-printer-setup ]; then
+    /usr/local/sbin/v60-bt-printer-setup || true
+fi
+if [ -f /etc/pam.d/kde-fingerprint ] && ! [ -f /usr/lib/aarch64-linux-gnu/security/pam_fprintd.so ]; then
+    sed -i 's|^\(\(auth\|password\)[[:space:]]\+required[[:space:]]\+\)pam_fprintd\.so.*|\1pam_deny.so|' /etc/pam.d/kde-fingerprint
+fi
+install -d -m 0755 /etc/systemd/journald.conf.d /etc/sysctl.d /etc/security/limits.d /etc/systemd/resolved.conf.d
+cat > /etc/systemd/journald.conf.d/99-v60-size-limit.conf <<'EOF'
+[Journal]
+SystemMaxUse=200M
+RuntimeMaxUse=64M
+EOF
+cat > /etc/sysctl.d/99-v60-hardening.conf <<'EOF'
+kernel.kptr_restrict = 1
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+kernel.sysrq = 176
+EOF
+cat > /etc/security/limits.d/99-v60-nocoredump.conf <<'EOF'
+* soft core 0
+* hard core 0
+EOF
+cat > /etc/systemd/resolved.conf.d/99-v60-no-llmnr.conf <<'EOF'
+[Resolve]
+LLMNR=no
+EOF
+sysctl --system >/dev/null 2>&1 || true
+
+echo "=== [5/7] Desactivando servicios innecesarios o conflictivos (saned, power-profiles-daemon, baloo) ==="
+for unit in saned.socket saned.service power-profiles-daemon.service; do
+    systemctl disable --now "$unit" 2>/dev/null || true
+    systemctl mask "$unit" 2>/dev/null || true
+done
+systemctl restart systemd-journald systemd-resolved 2>/dev/null || true
+
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    su -s /bin/sh "$TARGET_USER" -c 'kwriteconfig6 --file baloofilerc --group "Basic Settings" --key Indexing-Enabled false' 2>/dev/null || true
+fi
+
+echo "=== [6/7] Protegiendo panel OLED en powerdevilrc (apagado automático si estaba en 0) ==="
+PDRC="$TARGET_HOME/.config/powerdevilrc"
+if [ -f "$PDRC" ] && grep -q "TurnOffDisplayWhenIdle=false" "$PDRC"; then
+    cp -n "$PDRC" "${PDRC}.v60.bak" 2>/dev/null || true
+    python3 - "$PDRC" <<'PY'
+import sys
+p = sys.argv[1]
+txt = open(p, "r", encoding="utf-8").read()
+txt = txt.replace("DimDisplayWhenIdle=false", "DimDisplayWhenIdle=true")
+txt = txt.replace("DimDisplayIdleTimeoutSec=0", "DimDisplayIdleTimeoutSec=60")
+txt = txt.replace("TurnOffDisplayWhenIdle=false", "TurnOffDisplayWhenIdle=true")
+txt = txt.replace("TurnOffDisplayIdleTimeoutSec=0", "TurnOffDisplayIdleTimeoutSec=120")
+open(p, "w", encoding="utf-8").write(txt)
+PY
+    chown "$TARGET_USER:$TARGET_GROUP" "$PDRC"
+fi
+
+echo "=== [7/7] Corrigiendo perfiles Wi-Fi guardados a powersave=2 ==="
+for nmc in /etc/NetworkManager/system-connections/*.nmconnection; do
+    [ -f "$nmc" ] && sed -i 's/^powersave=3$/powersave=2/' "$nmc"
+done
+
+echo "Saneamiento en vivo completado. Reinicia o recarga servicios para aplicar todos los cambios."

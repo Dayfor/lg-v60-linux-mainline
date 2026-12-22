@@ -263,13 +263,14 @@ def calc_app_ram(info, procs):
     my_pid = str(os.getpid())
     bin_low = (info.get("bin") or "").lower()
     appid = info.get("appid") or ""
+    generic_bins = {"python", "python3", "bash", "sh", "dash", "java", "node", "env", "flatpak", "perl", "ruby"}
     for pid, comm, cmd, mb in procs:
         if pid == my_pid or comm in PROTECTED_PROCS:
             continue
         matched = False
         if appid and f"appid={appid}" in cmd:
             matched = True
-        elif bin_low and len(bin_low) >= 4 and (comm == bin_low or f"/{bin_low}" in cmd or cmd.startswith(bin_low + " ")):
+        elif bin_low and len(bin_low) >= 4 and bin_low not in generic_bins and (comm == bin_low or f"/{bin_low} " in cmd or cmd.endswith(f"/{bin_low}") or cmd.startswith(bin_low + " ")):
             matched = True
         elif any(t in comm or f"/{t}" in cmd for t in tokens):
             matched = True
@@ -909,7 +910,9 @@ class AppDetailView(QWidget):
         if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
             subprocess.run(["flatpak", "permission-reset", self.info["id"]], stderr=subprocess.DEVNULL, timeout=5)
         elif shutil.which("dconf"):
-            subprocess.run(["dconf", "reset", "-f", "/" + self.info["id"].replace(".", "/") + "/"], stderr=subprocess.DEVNULL, timeout=5)
+            parts = [p for p in self.info["id"].split(".") if p]
+            if len(parts) >= 3:
+                subprocess.run(["dconf", "reset", "-f", "/" + "/".join(parts) + "/"], stderr=subprocess.DEVNULL, timeout=5)
         self.update_storage_label()
         self.changed = True
         show_info(self, tr("Restablecida"), tr("{n} ruta(s) limpiadas.", n=n))

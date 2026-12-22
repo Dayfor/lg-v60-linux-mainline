@@ -30,16 +30,12 @@ if [ -b "$PERSIST_DEV" ]; then
     MOUNT_PERSIST=$(mktemp -d /tmp/v60-persist.XXXXXX)
     if mount -o ro,noatime "$PERSIST_DEV" "$MOUNT_PERSIST" 2>/dev/null; then
         if [ -d "$MOUNT_PERSIST/rfs/mdm/mpss" ]; then
-            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/" 2>/dev/null || \
-                cp -r "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/"
-            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/rfs/mdm/mpss/" 2>/dev/null || \
-                cp -r "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/rfs/mdm/mpss/"
+            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/" 2>/dev/null || true
+            cp -rn "$MOUNT_PERSIST/rfs/mdm/mpss/." "$TQFTPSERV_DIR/rfs/mdm/mpss/" 2>/dev/null || true
         fi
         if [ -d "$MOUNT_PERSIST/rfs/shared" ]; then
-            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/shared/" 2>/dev/null || \
-                cp -r "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/shared/"
-            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/rfs/shared/" 2>/dev/null || \
-                cp -r "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/rfs/shared/"
+            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/shared/" 2>/dev/null || true
+            cp -rn "$MOUNT_PERSIST/rfs/shared/." "$TQFTPSERV_DIR/rfs/shared/" 2>/dev/null || true
         fi
         if [ -d "$MOUNT_PERSIST/hlos_rfs/shared" ]; then
             mkdir -p "$TQFTPSERV_DIR/hlos_rfs/shared"

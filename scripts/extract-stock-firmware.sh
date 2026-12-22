@@ -178,9 +178,10 @@ for part in "modem_${STOCK_SLOT}" modem_b modem_a; do
                 cp -an "$MNT_SDX/image/sdx55m/." /lib/firmware/qcom/sdx55m/ 2>/dev/null || true
             fi
             umount "$MNT_SDX" 2>/dev/null || true
+            rmdir "$MNT_SDX" 2>/dev/null || true
+            break
         fi
         rmdir "$MNT_SDX" 2>/dev/null || true
-        break
     fi
 done
 for n in 1 2 3; do

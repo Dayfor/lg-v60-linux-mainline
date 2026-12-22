@@ -40,7 +40,7 @@ DEFAULT_CFG = {
 }
 
 PRESETS = {
-    "universal": ["56:1", "105:1", "105:0", "56:0", "158:1", "158:0"],
+    "universal": ["158:1", "158:0"],
     "esc":       ["1:1", "1:0"],
     "alt+left":  ["56:1", "105:1", "105:0", "56:0"],
     "back":      ["158:1", "158:0"],
@@ -50,6 +50,7 @@ PRESETS = {
     "ctrl+z":    ["29:1", "44:1", "44:0", "29:0"],
     "none":      [],
 }
+ALT_LEFT_HINT = ("chromium", "brave", "firefox", "dolphin", "nautilus", "vivaldi", "epiphany", "falkon", "angelfish")
 
 
 def normalize_panel(panel):
@@ -116,10 +117,11 @@ def trigger_haptic(ms=18):
     except Exception:
         pass
     try:
-        subprocess.Popen(
+        subprocess.run(
             ["busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd", "com.lomiri.hfd.Vibrator", "vibrate", "i", str(ms)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            timeout=1.0,
         )
         return True
     except Exception:
@@ -176,8 +178,13 @@ def get_wayland_active_class():
                 px.call_sync("unloadScript", GLib.Variant("(s)", ("v60_backd_win",)), Gio.DBusCallFlags.NONE, 60, None)
             except Exception:
                 pass
-            px.call_sync("loadScript", GLib.Variant("(ss)", (js_path, "v60_backd_win")), Gio.DBusCallFlags.NONE, 60, None)
-            px.call_sync("start", None, Gio.DBusCallFlags.NONE, 60, None)
+            sid_var = px.call_sync("loadScript", GLib.Variant("(ss)", (js_path, "v60_backd_win")), Gio.DBusCallFlags.NONE, 60, None)
+            sid = sid_var.unpack()[0] if sid_var else -1
+            if sid >= 0:
+                spx = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, "org.kde.KWin", f"/Scripting/Script{sid}", "org.kde.kwin.Script", None)
+                spx.call_sync("run", None, Gio.DBusCallFlags.NONE, 60, None)
+            else:
+                px.call_sync("start", None, Gio.DBusCallFlags.NONE, 60, None)
             GLib.timeout_add(90, lambda: (loop.quit(), False)[1])
             loop.run()
             try:
@@ -300,7 +307,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if cfg.get("haptic", True) and action != "none":
                 trigger_haptic(cfg.get("haptic_ms", 18))
 
-            keys = PRESETS.get(action, PRESETS["universal"])
+            if action == "universal":
+                keys = PRESETS["alt+left"] if any(h in win_part for h in ALT_LEFT_HINT) else PRESETS["back"]
+            else:
+                keys = PRESETS.get(action, PRESETS["back"])
             if keys and os.path.exists(YDOTOOL_SOCK):
                 env = os.environ.copy()
                 env["YDOTOOL_SOCKET"] = YDOTOOL_SOCK
@@ -318,6 +328,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class ReusableThreadingHTTPServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+
+
 if __name__ == "__main__":
     load_config()
-    http.server.ThreadingHTTPServer(("127.0.0.1", 18923), Handler).serve_forever()
+    ReusableThreadingHTTPServer(("127.0.0.1", 18923), Handler).serve_forever()

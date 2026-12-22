@@ -48,6 +48,10 @@ def main():
                 f"--env=ELM_SCALE={COMPACT_APP_SCALE}",
             ]
             cmd = cmd[:2] + env_flags + cmd[2:]
+            app_l = app_id.lower()
+            if any(b in app_l for b in ("brave", "chrome", "chromium", "vivaldi", "edge", "electron", "vscode", "codium")):
+                if not any(a.startswith("--force-device-scale-factor") for a in cmd):
+                    cmd.append(f"--force-device-scale-factor={COMPACT_APP_SCALE}")
 
     os.execvp(cmd[0], cmd)
 

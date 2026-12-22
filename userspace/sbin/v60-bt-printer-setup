@@ -48,7 +48,7 @@ if [ -f /etc/bluetooth/main.conf ]; then
     set_kv_in_section /etc/bluetooth/main.conf General ControllerMode dual
     set_kv_in_section /etc/bluetooth/main.conf General MultiProfile multiple
     set_kv_in_section /etc/bluetooth/main.conf General FastConnectable false
-    set_kv_in_section /etc/bluetooth/main.conf General JustWorksRepairing always
+    set_kv_in_section /etc/bluetooth/main.conf General JustWorksRepairing confirm
     set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectAttempts 7
     set_kv_in_section /etc/bluetooth/main.conf Policy ReconnectIntervals "1,2,4,8,16,32,64"
     set_kv_in_section /etc/bluetooth/main.conf Policy AutoEnable true
@@ -66,7 +66,7 @@ fi
 
 if [ -f /etc/bluetooth/input.conf ]; then
     set_kv_in_section /etc/bluetooth/input.conf General UserspaceHID true
-    set_kv_in_section /etc/bluetooth/input.conf General ClassicBondedOnly false
+    set_kv_in_section /etc/bluetooth/input.conf General ClassicBondedOnly true
 fi
 
 if [ -f /etc/cups/cups-browsed.conf ]; then

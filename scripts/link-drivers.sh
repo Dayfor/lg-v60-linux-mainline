@@ -146,9 +146,11 @@ if [ -d /usr/share/qcom/sensors ]; then
     fi
     ln -sfn registry/config /usr/share/qcom/sensors/config
     mkdir -p /usr/share/qcom/socinfo
-    for f in soc_id revision family machine; do
-        [ -e "/sys/devices/soc0/$f" ] && ln -sfn "/sys/devices/soc0/$f" "/usr/share/qcom/socinfo/$f"
-    done
+    if [ "$IS_LIVE" -eq 1 ]; then
+        for f in soc_id revision family machine; do
+            [ -e "/sys/devices/soc0/$f" ] && ln -sfn "/sys/devices/soc0/$f" "/usr/share/qcom/socinfo/$f"
+        done
+    fi
     printf 'MTP\n' > /usr/share/qcom/socinfo/hw_platform
     printf 'Unknown\n' > /usr/share/qcom/socinfo/platform_subtype
     printf '0\n' > /usr/share/qcom/socinfo/platform_subtype_id

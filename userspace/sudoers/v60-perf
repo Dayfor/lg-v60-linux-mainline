@@ -1,1 +1,1 @@
-mobian ALL=(root) NOPASSWD: /usr/local/bin/v60-perf
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-perf

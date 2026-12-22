@@ -1,9 +1,8 @@
 polkit.addRule(function(action, subject) {
     if ((action.id == "org.freedesktop.udisks2.filesystem-mount" ||
-         action.id == "org.freedesktop.udisks2.filesystem-mount-system" ||
-         action.id == "org.freedesktop.udisks2.filesystem-unmount-others" ||
          action.id == "org.freedesktop.udisks2.eject-media") &&
-        subject.user == "mobian") {
+        subject.local && subject.active &&
+        (subject.isInGroup("plugdev") || subject.isInGroup("sudo"))) {
         return polkit.Result.YES;
     }
 });

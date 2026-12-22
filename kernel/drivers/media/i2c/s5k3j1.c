@@ -991,8 +991,12 @@ static int s5k3j1_set_pad_format(struct v4l2_subdev *sd,
 				 mode->exposure);
 	__v4l2_ctrl_s_ctrl(sensor->exposure, mode->exposure);
 
-	if (sensor->sd.ctrl_handler->error)
-		return sensor->sd.ctrl_handler->error;
+	if (sensor->sd.ctrl_handler->error) {
+		int err = sensor->sd.ctrl_handler->error;
+
+		sensor->sd.ctrl_handler->error = 0;
+		return err;
+	}
 
 	sensor->mode = mode;
 
@@ -1328,6 +1332,7 @@ static int s5k3j1_probe(struct i2c_client *client)
 	}
 
 	pm_runtime_set_autosuspend_delay(sensor->dev, 1000);
+	pm_runtime_mark_last_busy(sensor->dev);
 	pm_runtime_use_autosuspend(sensor->dev);
 	pm_runtime_idle(sensor->dev);
 

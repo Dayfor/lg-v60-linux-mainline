@@ -4,7 +4,8 @@ polkit.addRule(function(action, subject) {
       action.lookup("program") == "/usr/bin/python3" &&
       (cmd == "/usr/bin/python3 /usr/local/sbin/mouse_touch.py" ||
        cmd == "/usr/bin/python3 -u /usr/local/sbin/mouse_touch.py") &&
-      subject.user == "mobian") {
+      subject.local && subject.active &&
+      (subject.isInGroup("input") || subject.isInGroup("sudo"))) {
     return polkit.Result.YES;
   }
 });

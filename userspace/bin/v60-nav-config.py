@@ -846,10 +846,16 @@ class NavConfigApp(QMainWindow):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:18923/vibrate?ms={ms}", timeout=0.5)
         except Exception:
-            subprocess.Popen(["busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd", "com.lomiri.hfd.Vibrator", "vibrate", "i", str(ms)])
+            try:
+                subprocess.run(["busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd", "com.lomiri.hfd.Vibrator", "vibrate", "i", str(ms)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.0)
+            except Exception:
+                pass
 
     def restart_daemon(self):
-        subprocess.run(["systemctl", "--user", "restart", "v60-nav-back.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.run(["systemctl", "--user", "restart", "v60-nav-back.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3.0)
+        except Exception:
+            pass
         QTimer.singleShot(400, self._poll_status)
 
     def schedule_back_test(self):
@@ -883,6 +889,9 @@ class NavConfigApp(QMainWindow):
         if not ok or not pat.strip():
             return
         key = pat.strip().lower()
+        manual = set(self.cfg.get("manual_rules", []))
+        manual.add(key)
+        self.cfg["manual_rules"] = sorted(manual)
         self.open_picker(key, key)
 
     def apply_recommended(self):
@@ -963,11 +972,12 @@ class NavConfigApp(QMainWindow):
             if item.widget():
                 item.widget().deleteLater()
 
-        # Re-escanear dinámicamente las apps realmente instaladas y purgar reglas obsoletas
+        # Re-escanear dinámicamente las apps realmente instaladas (conservando siempre las reglas manuales)
         self.installed = scan_installed_apps()
         self.app_meta = dict(self.installed)
         rules = self.cfg.get("apps", {})
-        stale = [k for k in list(rules.keys()) if k not in self.app_meta]
+        manual = set(self.cfg.get("manual_rules", []))
+        stale = [k for k in list(rules.keys()) if k not in self.app_meta and k not in manual]
         if stale:
             for k in stale:
                 rules.pop(k, None)

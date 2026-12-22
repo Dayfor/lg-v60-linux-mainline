@@ -824,6 +824,23 @@ EN_MAP = {
     "POR APLICACIÓN (ENCENDIDO / APAGADO)": "PER APPLICATION (ON / OFF)",
     "Buscar aplicación...": "Search application...",
     "Ventanas": "Windows",
+
+    # --- Traducciones faltantes (v60-nav-config, v60-telemetry, v60-app-manager, v60-float-hub) ---
+    "Activada (fija)": "Enabled (fixed)",
+    "Barra fija estilo Android (no gira en horizontal)": "Android-style fixed bar (stays on edge in landscape)",
+    "⇅\nRed/Disco": "⇅\nNet/Disk",
+    "◈\nMóvil": "◈\nMobile",
+    "◉\nResumen": "◉\nOverview",
+    "☰\nApps": "☰\nApps",
+    "⚡\nMotor": "⚡\nEngine",
+    "✦\nEditor": "✦\nEditor",
+    "🎮\nMando": "🎮\nGamepad",
+    "📊\nMonitor": "📊\nMonitor",
+    "Error": "Error",
+    "Guardado en:\n{out_tgz}": "Saved to:\n{out_tgz}",
+    "No se encontró ejecutable para esta app.": "No executable found for this app.",
+    "No se encontró paquete APT para desinstalar.": "No APT package found to uninstall.",
+    "No se pudo asociar un paquete APT a esta app.": "Could not match an APT package for this app.",
 }
 
 

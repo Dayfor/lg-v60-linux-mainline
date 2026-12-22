@@ -141,7 +141,7 @@ rm -f /etc/systemd/system/v60-cpu-efficiency.service /etc/systemd/system/v60-fir
 for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-rtc-restore.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
     install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
 done
-for d in accounts-daemon.service.d bootmac-bluetooth.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d tqftpserv.service.d; do
+for d in accounts-daemon.service.d bootmac-bluetooth.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d; do
     install -d -m 0755 "/etc/systemd/system/$d"
     for conf in "$US/systemd/system/$d/"*.conf; do
         [ -f "$conf" ] && install -m 0644 "$conf" "/etc/systemd/system/$d/$(basename "$conf")"
@@ -157,7 +157,7 @@ if [ -f /etc/pam.d/kde-smartcard ] && ! [ -f /usr/lib/aarch64-linux-gnu/security
     sed -i 's|^\(auth[[:space:]]\+required[[:space:]]\+\)pam_sss\.so.*|\1pam_deny.so|' /etc/pam.d/kde-smartcard
 fi
 if [ -f /etc/pam.d/kde-fingerprint ] && ! [ -f /usr/lib/aarch64-linux-gnu/security/pam_fprintd.so ]; then
-    sed -i 's|^\(auth[[:space:]]\+required[[:space:]]\+\)pam_fprintd\.so.*|\1pam_deny.so|' /etc/pam.d/kde-fingerprint
+    sed -i 's|^\(\(auth\|password\)[[:space:]]\+required[[:space:]]\+\)pam_fprintd\.so.*|\1pam_deny.so|' /etc/pam.d/kde-fingerprint
 fi
 
 # Evitar que PowerDevil sondee buses I2C internos con libddcutil (~3.3s de bloqueo al iniciar sesión)
@@ -165,7 +165,7 @@ install -d -m 0755 /etc/environment.d
 printf 'POWERDEVIL_NO_DDCUTIL=1\n' > /etc/environment.d/90-v60-powerdevil.conf
 chmod 0644 /etc/environment.d/90-v60-powerdevil.conf
 
-install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/systemd/user"
+install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config" "$TARGET_HOME/.config/systemd" "$TARGET_HOME/.config/systemd/user"
 for svc in v60-hdmi-dock.service v60-jack-switch.service; do
     install -m 0644 -o "$TARGET_USER" -g "$TARGET_GROUP" "$US/systemd/user/$svc" "$TARGET_HOME/.config/systemd/user/$svc"
 done
@@ -298,9 +298,11 @@ if [ -d /usr/share/qcom/sensors ]; then
     fi
     ln -sfn registry/config /usr/share/qcom/sensors/config
     mkdir -p /usr/share/qcom/socinfo
-    for f in soc_id revision family machine; do
-        [ -e "/sys/devices/soc0/$f" ] && ln -sfn "/sys/devices/soc0/$f" "/usr/share/qcom/socinfo/$f"
-    done
+    if ! is_chroot_like; then
+        for f in soc_id revision family machine; do
+            [ -e "/sys/devices/soc0/$f" ] && ln -sfn "/sys/devices/soc0/$f" "/usr/share/qcom/socinfo/$f"
+        done
+    fi
     printf 'MTP\n' > /usr/share/qcom/socinfo/hw_platform
     printf 'Unknown\n' > /usr/share/qcom/socinfo/platform_subtype
     printf '0\n' > /usr/share/qcom/socinfo/platform_subtype_id
@@ -323,9 +325,9 @@ Exec=/bin/true
 DBUSEOF
 chown "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.local/share/dbus-1/services/org.gnome.Software.service"
 
-# Activar Wi-Fi power_save en conexiones guardadas existentes
+# Desactivar Wi-Fi power_save en conexiones guardadas (evita desconexiones en QCA6390 / ath11k_pci)
 for nmc in /etc/NetworkManager/system-connections/*.nmconnection; do
-    [ -f "$nmc" ] && sed -i 's/^powersave=2$/powersave=3/' "$nmc"
+    [ -f "$nmc" ] && sed -i 's/^powersave=3$/powersave=2/' "$nmc"
 done
 
 # Habilitar rotación automática nativa de KWin/Plasma Mobile (eliminar bloqueo legacy AutoRotate=false)

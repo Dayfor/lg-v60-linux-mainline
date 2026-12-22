@@ -587,7 +587,12 @@ def main():
             pass
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(SOCK_PATH)
-    os.chmod(SOCK_PATH, 0o666)
+    try:
+        import grp
+        os.chown(SOCK_PATH, 0, grp.getgrnam("input").gr_gid)
+    except Exception:
+        pass
+    os.chmod(SOCK_PATH, 0o660)
     srv.listen(8)
     srv.setblocking(False)
 

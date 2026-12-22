@@ -207,7 +207,7 @@ def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
 
 def apply_phone_mode() -> bool:
     restore_oled()
-    run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.none", "output.DSI-1.autoRotatePolicy.always", "output.DSI-1.position.0,0", "output.DSI-1.priority.1"], timeout=8.0)
+    run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.none", "output.DSI-1.position.0,0", "output.DSI-1.priority.1"], timeout=8.0)
     print(f"Phone mode active (oled={read_int(BACKLIGHT_PATH)})")
     return True
 
@@ -226,8 +226,6 @@ def watch_loop():
     last_connected = dp is not None
     if last_connected:
         apply_pc_mode(dp, edid_len, blank=is_auto_blank_enabled())
-    else:
-        apply_phone_mode()
 
     last_rot_check = time.monotonic()
     while running:
