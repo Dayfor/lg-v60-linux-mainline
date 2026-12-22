@@ -45,23 +45,28 @@ rm -f /etc/systemd/system/multi-user.target.wants/v60-firmware-setup.service \
       /usr/local/sbin/v60-usb-net.sh \
       /usr/local/bin/v60_i18n.py \
       /etc/systemd/system/phosh.service.d/override.conf
-# Restaurar el QuickSetting nativo de rotación de plasma-mobile si tiene el parche viejo de v60-autorotate-ctl o falta
-if [ ! -d /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation ] || \
-   grep -q "v60-autorotate-ctl" /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation/contents/ui/main.qml 2>/dev/null; then
-    TMP_PM="$(mktemp -d /tmp/v60-pm-deb.XXXXXX)"
-    if (cd "$TMP_PM" && apt-get download plasma-mobile >/dev/null 2>&1); then
-        DEB_F="$(ls "$TMP_PM"/plasma-mobile_*.deb 2>/dev/null | head -n 1 || true)"
-        if [ -n "$DEB_F" ]; then
-            dpkg-deb -x "$DEB_F" "$TMP_PM/root"
-            if [ -d "$TMP_PM/root/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation" ]; then
-                rm -rf /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation
-                cp -a "$TMP_PM/root/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation" \
-                      /usr/share/plasma/quicksettings/
-                chown -R root:root /usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation
+# Restaurar el QuickSetting nativo de rotación de plasma-mobile solo si tiene el override legacy v60-autorotate-ctl o falta
+QS_ROT_DIR="/usr/share/plasma/quicksettings/org.kde.plasma.quicksetting.screenrotation"
+if [ ! -f "$QS_ROT_DIR/contents/ui/main.qml" ] || \
+   grep -q "v60-autorotate-ctl" "$QS_ROT_DIR/contents/ui/main.qml" 2>/dev/null; then
+    if [ -f "$QS_ROT_DIR/contents/ui/main.qml.orig" ]; then
+        mv -f "$QS_ROT_DIR/contents/ui/main.qml.orig" "$QS_ROT_DIR/contents/ui/main.qml"
+        chown root:root "$QS_ROT_DIR/contents/ui/main.qml"
+    else
+        TMP_PM="$(mktemp -d /tmp/v60-pm-deb.XXXXXX)"
+        if (cd "$TMP_PM" && apt-get download plasma-mobile >/dev/null 2>&1); then
+            DEB_F="$(ls "$TMP_PM"/plasma-mobile_*.deb 2>/dev/null | head -n 1 || true)"
+            if [ -n "$DEB_F" ]; then
+                dpkg-deb -x "$DEB_F" "$TMP_PM/root"
+                if [ -d "$TMP_PM/root$QS_ROT_DIR" ]; then
+                    mkdir -p "$QS_ROT_DIR"
+                    cp -af "$TMP_PM/root$QS_ROT_DIR/." "$QS_ROT_DIR/"
+                    chown -R root:root "$QS_ROT_DIR"
+                fi
             fi
         fi
+        rm -rf "$TMP_PM"
     fi
-    rm -rf "$TMP_PM"
 fi
 
 echo "=== [3/7] Creando grupo pipewire y asignando grupos al usuario $TARGET_USER ==="
