@@ -69,6 +69,7 @@ function _v60FitWindow(w) {{
         var nw = Math.min(g.width, area.width);
         var nh = Math.min(g.height, area.height);
         if (nw >= area.width * 0.82 && nh >= area.height * 0.55) {{
+            w._v60NoBorder = true;
             w.noBorder = true;
             w.setMaximize(true, true);
             return;
@@ -117,6 +118,7 @@ _v60FitAll();
 class PhocFitDaemon:
     def __init__(self):
         self.cfg = phoc.load_cfg()
+        self._stopped = False
         self._loop = GLib.MainLoop()
         self._start_socket()
         self._init_reload_id = GLib.timeout_add(250, self._on_init_reload)
@@ -219,8 +221,58 @@ class PhocFitDaemon:
         self._reload_kwin_script()
         return False
 
+    def _restore_window_borders(self):
+        restore_path = SCRIPT_PATH + ".restore.js"
+        restore_js = (
+            "var wins = workspace.windowList();"
+            "for (var i = 0; i < wins.length; i++) {"
+            "  var w = wins[i];"
+            "  if (w && w.normalWindow && !w.specialWindow && !w.desktopWindow && !w.dock && (w._v60NoBorder || w.noBorder)) {"
+            "    try { w.noBorder = false; w._v60NoBorder = false; } catch (e) {}"
+            "  }"
+            "}\n"
+        )
+        try:
+            with open(restore_path, "w", encoding="utf-8") as f:
+                f.write(restore_js)
+            r = subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/Scripting", "loadScript", restore_path, phoc.SCRIPT_NAME + "_restore"],
+                env=phoc.session_env(),
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+            )
+            sid = (r.stdout or "").strip()
+            if sid.isdigit():
+                subprocess.run(
+                    ["qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "run"],
+                    env=phoc.session_env(),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2.0,
+                )
+            subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/Scripting", "unloadScript", phoc.SCRIPT_NAME + "_restore"],
+                env=phoc.session_env(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2.0,
+            )
+        except Exception:
+            pass
+        finally:
+            try:
+                if os.path.exists(restore_path):
+                    os.unlink(restore_path)
+            except OSError:
+                pass
+
     def _prepare_stop(self):
+        if self._stopped:
+            return
+        self._stopped = True
         self._unload_kwin_script()
+        self._restore_window_borders()
         empty_cfg = {"global": False, "enabled_apps": [], "disabled_apps": []}
         phoc.sync_desktop_overrides(empty_cfg)
         phoc.sync_kwin_rules(empty_cfg)

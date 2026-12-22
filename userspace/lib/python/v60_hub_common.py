@@ -944,7 +944,20 @@ def is_hub_running():
 
 def trigger_haptic(ms=10):
     try:
-        urllib.request.urlopen(f"http://127.0.0.1:18923/vibrate?ms={int(ms)}", timeout=0.15)
+        headers = {}
+        tok_path = os.path.join(
+            os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+            "v60-nav-back.token",
+        )
+        try:
+            with open(tok_path, "r", encoding="utf-8") as tf:
+                tok = tf.read().strip()
+            if tok:
+                headers["X-V60-Token"] = tok
+        except OSError:
+            pass
+        req = urllib.request.Request(f"http://127.0.0.1:18923/vibrate?ms={int(ms)}", headers=headers)
+        urllib.request.urlopen(req, timeout=0.15)
     except Exception:
         pass
 
@@ -1040,7 +1053,18 @@ def read_live_telemetry(prev_cpu=None):
     cpu_mhz = _read_sys_int("/sys/devices/system/cpu/cpu7/cpufreq/scaling_cur_freq", 0) // 1000
     gpu_cur = _read_sys_int("/sys/class/devfreq/3d00000.gpu/cur_freq", 0) // 1000000
     gpu_max = max(1, _read_sys_int("/sys/class/devfreq/3d00000.gpu/max_freq", 587000000) // 1000000)
-    gpu_pct = clamp(int(round(gpu_cur * 100 / gpu_max)), 0, 100)
+    gpu_pct = None
+    gpubusy = _read_sys_str("/sys/class/kgsl/kgsl-3d0/gpubusy", "")
+    if gpubusy:
+        parts = gpubusy.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and int(parts[1]) > 0:
+            gpu_pct = clamp(int(round(int(parts[0]) * 100 / int(parts[1]))), 0, 100)
+    if gpu_pct is None:
+        gpu_busy_pct = _read_sys_str("/sys/class/devfreq/3d00000.gpu/device/gpu_busy_percent", "")
+        if gpu_busy_pct.isdigit():
+            gpu_pct = clamp(int(gpu_busy_pct), 0, 100)
+    if gpu_pct is None:
+        gpu_pct = clamp(int(round(gpu_cur * 100 / gpu_max)), 0, 100)
 
     ram_used_gb = ram_tot_gb = 0.0
     ram_pct = 0

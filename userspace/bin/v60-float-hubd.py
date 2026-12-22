@@ -150,10 +150,14 @@ def hex_to_rgba(hx, alpha=1.0):
         return 0.04, 0.52, 1.0, alpha
 
 
-def get_screen_size():
+def get_screen_size(win=None):
     disp = Gdk.Display.get_default()
     if disp:
-        mon = disp.get_monitor(0)
+        mon = None
+        if win is not None and win.get_window() is not None:
+            mon = disp.get_monitor_at_window(win.get_window())
+        if mon is None:
+            mon = disp.get_primary_monitor() or disp.get_monitor(0)
         if mon:
             g = mon.get_geometry()
             if g.width > 100 and g.height > 100:
@@ -653,9 +657,15 @@ class GamepadOverlayDaemon:
         self.area.connect("button-press-event", self._on_btn_press)
         self.area.connect("motion-notify-event", self._on_motion)
         self.area.connect("button-release-event", self._on_btn_release)
+        self.area.connect("grab-broken-event", self._on_grab_broken)
         self.win.add(self.area)
         self.win.show_all()
         GLib.idle_add(self._update_input_mask)
+
+    def _on_grab_broken(self, _w, _ev):
+        self._release_all_inputs()
+        self.area.queue_draw()
+        return False
 
     def _hook_screen(self):
         scr = Gdk.Screen.get_default()
@@ -745,7 +755,8 @@ class GamepadOverlayDaemon:
             detail = self.cfg.get("hud_detail", "compact")
             self.hud_text = self.last_snap["full"] if detail == "full" else self.last_snap["compact"]
             if need_hud:
-                self.area.queue_draw()
+                tx, ty, tw, th = self.trigger_rect
+                self.area.queue_draw_area(max(0, int(tx) - 6), max(0, int(ty) - 6), int(tw) + 12, int(th) + 12)
             if self.menu_open and need_tab:
                 self.menu_win.refresh_telemetry_labels(self.last_snap)
         return True
@@ -1596,6 +1607,16 @@ class GamepadOverlayDaemon:
 
     def shutdown(self):
         self._release_all_inputs()
+        if getattr(self, "_srv", None):
+            try:
+                self._srv.close()
+            except OSError:
+                pass
+        try:
+            if os.path.exists(hub.SOCK_PATH):
+                os.unlink(hub.SOCK_PATH)
+        except OSError:
+            pass
         self.gamepad.close()
         self.kbd.close()
         self.picker_win.destroy()
@@ -1610,7 +1631,7 @@ def main():
     os.environ.setdefault("WAYLAND_DISPLAY", "wayland-0")
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     d = GamepadOverlayDaemon()
-    signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(d.shutdown))
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, d.shutdown)
     Gtk.main()
 
 

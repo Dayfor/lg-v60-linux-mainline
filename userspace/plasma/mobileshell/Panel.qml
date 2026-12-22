@@ -80,45 +80,35 @@ Item {
         navEdgeTimer.restart();
     }
 
+    property string _navToken: ""
+
+    function _readNavToken() {
+        if (root._navToken.length > 0) {
+            return root._navToken;
+        }
+        try {
+            var r = new XMLHttpRequest();
+            r.open("GET", "file:///run/user/1000/v60-nav-back.token", false);
+            r.send();
+            if (r.responseText) {
+                root._navToken = r.responseText.trim();
+            }
+        } catch (e) {}
+        return root._navToken;
+    }
+
     function fetchAndroidNavConfig() {
         if (!root.isNavPanel) {
             return;
         }
+        var tok = root._readNavToken();
         var xhr = new XMLHttpRequest();
-        xhr.open("GET", "http://127.0.0.1:18923/panel-layout", true);
+        xhr.open("GET", "http://127.0.0.1:18923/panel-layout?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 try {
                     root.applyAndroidNavConfig(JSON.parse(xhr.responseText));
                 } catch (e) {}
-            }
-        };
-        xhr.send();
-    }
-
-    function watchAndroidNavConfig() {
-        if (!root.isNavPanel) {
-            return;
-        }
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
-                if (typeof navWatchRestartTimer === "undefined" || !navWatchRestartTimer) {
-                    return;
-                }
-                if (xhr.status === 200) {
-                    try {
-                        var obj = JSON.parse(xhr.responseText);
-                        if (obj && obj.panel && typeof root !== "undefined" && root) {
-                            root.applyAndroidNavConfig(obj.panel);
-                        }
-                    } catch (e) {}
-                    navWatchRestartTimer.interval = 80;
-                } else {
-                    navWatchRestartTimer.interval = 3000;
-                }
-                navWatchRestartTimer.restart();
             }
         };
         xhr.send();
@@ -156,17 +146,11 @@ Item {
         onTriggered: root.syncAndroidNavEdge()
     }
 
-    Timer {
-        id: navWatchRestartTimer
-        interval: 150
-        repeat: false
-        onTriggered: root.watchAndroidNavConfig()
-    }
-
     Connections {
         target: Screen
         function onOrientationChanged() {
             if (root.isNavPanel) {
+                fetchAndroidNavConfig();
                 navEdgeTimer.restart();
             }
         }
@@ -175,7 +159,6 @@ Item {
     onIsNavPanelChanged: {
         if (root.isNavPanel) {
             fetchAndroidNavConfig();
-            watchAndroidNavConfig();
             navEdgeTimer.restart();
         }
     }
@@ -183,7 +166,6 @@ Item {
     Component.onCompleted: {
         if (root.isNavPanel) {
             fetchAndroidNavConfig();
-            watchAndroidNavConfig();
             navEdgeTimer.restart();
         }
     }
@@ -289,27 +271,14 @@ Item {
             }
         }
         function onLocationChanged() {
-            if (root.isNavPanel) {
-                navRemapTimer.restart();
-                if (root.navAutoHideActive) {
-                    navVisTimer.restart();
-                }
+            if (root.isNavPanel && root.navAutoHideActive) {
+                navVisTimer.restart();
             }
         }
         function onScreenGeometryChanged() {
             if (root.isNavPanel) {
+                fetchAndroidNavConfig();
                 navEdgeTimer.restart();
-                navRemapTimer.restart();
-            }
-        }
-        function onWidthChanged() {
-            if (root.isNavPanel) {
-                navRemapTimer.restart();
-            }
-        }
-        function onHeightChanged() {
-            if (root.isNavPanel) {
-                navRemapTimer.restart();
             }
         }
     }

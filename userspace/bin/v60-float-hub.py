@@ -161,12 +161,20 @@ class GamepadPreviewCanvas(QWidget):
         self.grid_step = float(grid_step or 0.05)
         self.update()
 
+    def _ref_span(self) -> float:
+        scr = self.screen() or QApplication.primaryScreen()
+        if scr is not None:
+            g = scr.geometry()
+            return float(max(400, g.width(), g.height()))
+        return 900.0
+
     def mousePressEvent(self, ev):
         w, h = max(1, self.width()), max(1, self.height())
+        ref = self._ref_span()
         px, py = ev.position().x(), ev.position().y()
         for c in reversed(self.controls):
             cx, cy = c["xp"] * w, c["yp"] * h
-            r = max(12.0, (c["size"] / 928.0) * w * 1.15)
+            r = max(12.0, (c["size"] / ref) * w * 1.15)
             if ((px - cx) ** 2 + (py - cy) ** 2) <= (r * 1.35) ** 2:
                 self._drag_cid = c["id"]
                 self.selected_id = c["id"]
@@ -245,9 +253,10 @@ class GamepadPreviewCanvas(QWidget):
                 p.setPen(QPen(col_y, 1.5, Qt.PenStyle.DashLine))
                 p.drawLine(QPointF(6, sy), QPointF(w - 6, sy))
 
+        ref = self._ref_span()
         for c in self.controls:
             cx, cy = c["xp"] * w, c["yp"] * h
-            r = max(10.0, (c["size"] / 928.0) * w * 0.95)
+            r = max(10.0, (c["size"] / ref) * w * 0.95)
             if self.style_id == "xbox_color":
                 col = QColor(c.get("color", "#0A84FF"))
                 fill = QColor(col.red(), col.green(), col.blue(), 45)
@@ -545,8 +554,13 @@ class FloatHubConfigApp(QMainWindow):
         b_rst_p = QPushButton(tr("Restaurar perfil"))
         b_rst_p.setObjectName("ActionBtn")
         b_rst_p.clicked.connect(self._reset_current_profile)
+        b_del_p = QPushButton(tr("Borrar"))
+        b_del_p.setObjectName("DangerBtn")
+        b_del_p.clicked.connect(self._delete_current_profile)
+        self.btn_del_profile = b_del_p
         pr_act.addWidget(b_new_p, 1)
         pr_act.addWidget(b_rst_p, 1)
+        pr_act.addWidget(b_del_p)
         lc_prof.addLayout(pr_act)
         l0.addWidget(c_prof)
 
@@ -1026,6 +1040,26 @@ class FloatHubConfigApp(QMainWindow):
             self._sync_ui()
             self.lb_fb.setText(tr("Perfil restaurado"))
 
+    def _delete_current_profile(self):
+        ap = self.cfg.get("active_profile", "xbox")
+        if ap in hub.BUILTIN_PROFILES:
+            self.lb_fb.setText(tr("No se puede borrar un perfil integrado"))
+            return
+        if ap in self.cfg.get("profiles", {}):
+            del self.cfg["profiles"][ap]
+            self.cfg["active_profile"] = "xbox"
+            self.selected_cid = None
+            self._save_and_reload()
+            self._sync_ui()
+            self.lb_fb.setText(tr("Perfil eliminado"))
+
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key.Key_Back, Qt.Key.Key_Escape) and hasattr(self, "stack") and self.stack.currentIndex() != 0:
+            self._set_tab(0)
+            ev.accept()
+            return
+        super().keyPressEvent(ev)
+
     def _set_profile_mode(self, mode):
         self._cur_profile()["mode"] = mode
         self._save_and_reload()
@@ -1053,7 +1087,12 @@ class FloatHubConfigApp(QMainWindow):
         self.lb_gop.setText(tr("Opacidad global del mando: {pct}%", pct=gop))
         self.lb_dz.setText(tr("Zona muerta sticks: {pct}%", pct=dz))
         self.lb_cs.setText(tr("Sensibilidad cámara: {val}", val=cs))
-        self._save_and_reload()
+        if not hasattr(self, "_tuning_timer"):
+            self._tuning_timer = QTimer(self)
+            self._tuning_timer.setSingleShot(True)
+            self._tuning_timer.setInterval(120)
+            self._tuning_timer.timeout.connect(self._save_and_reload)
+        self._tuning_timer.start()
 
     def _toggle_haptic(self, checked):
         self.cfg["haptic"] = bool(checked)

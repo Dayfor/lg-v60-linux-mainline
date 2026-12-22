@@ -56,9 +56,27 @@ Item {
         }
     }
 
+    property string _navToken: ""
+
+    function _readNavToken() {
+        if (root._navToken.length > 0) {
+            return root._navToken;
+        }
+        try {
+            var r = new XMLHttpRequest();
+            r.open("GET", "file:///run/user/1000/v60-nav-back.token", false);
+            r.send();
+            if (r.responseText) {
+                root._navToken = r.responseText.trim();
+            }
+        } catch (e) {}
+        return root._navToken;
+    }
+
     function fetchPanelLayout() {
+        var tok = root._readNavToken();
         var xhr = new XMLHttpRequest();
-        xhr.open("GET", "http://127.0.0.1:18923/panel-layout", true);
+        xhr.open("GET", "http://127.0.0.1:18923/panel-layout?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 try {
@@ -70,8 +88,9 @@ Item {
     }
 
     function watchPanelLayout() {
+        var tok = root._readNavToken();
         var xhr = new XMLHttpRequest();
-        xhr.open("GET", "http://127.0.0.1:18923/panel-watch", true);
+        xhr.open("GET", "http://127.0.0.1:18923/panel-watch?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (typeof watchRestartTimer === "undefined" || !watchRestartTimer) {
@@ -230,8 +249,9 @@ Item {
             width: root.effectiveVertical ? icons.width : icons.buttonLength
             height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
+                var tok = root._readNavToken();
                 var xhr = new XMLHttpRequest();
-                xhr.open("GET", "http://127.0.0.1:18923/back", true);
+                xhr.open("GET", "http://127.0.0.1:18923/back?token=" + encodeURIComponent(tok), true);
                 xhr.send();
             }
         }

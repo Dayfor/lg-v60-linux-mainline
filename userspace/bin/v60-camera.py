@@ -917,9 +917,14 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true", help="Run headless hardware self-test")
     args = parser.parse_args()
 
+    app_ref = [None]
+
     def _sig_clean(_signum, _frame):
         set_flash_brightness(0)
-        os._exit(0)
+        if app_ref[0] is not None:
+            GLib.idle_add(app_ref[0].quit)
+        else:
+            raise SystemExit(0)
 
     signal.signal(signal.SIGINT, _sig_clean)
     signal.signal(signal.SIGTERM, _sig_clean)
@@ -937,6 +942,7 @@ def main() -> int:
         return 0
 
     app = V60CameraApp()
+    app_ref[0] = app
     try:
         return app.run([])
     finally:

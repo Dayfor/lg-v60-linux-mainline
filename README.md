@@ -120,7 +120,7 @@ Después de tener Mobian base limpio, puedes instalar o desinstalar cualquier ut
 # Ver módulos disponibles y su estado
 ./scripts/install-v60-apps.sh --list
 
-# Instalar el pack completo de las 6 apps gráficas V60
+# Instalar el pack completo de las 7 apps gráficas V60
 sudo ./scripts/install-v60-apps.sh --pack apps
 
 # Instalar módulos puntuales (ej: mouse + float-hub, gaming, o teclado es_ES)

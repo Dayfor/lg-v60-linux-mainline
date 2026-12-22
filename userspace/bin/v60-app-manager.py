@@ -871,11 +871,19 @@ class AppDetailView(QWidget):
     def force_stop(self):
         if self.info.get("base_kind") == "Flatpak" and shutil.which("flatpak"):
             subprocess.run(["flatpak", "kill", self.info["id"]], stderr=subprocess.DEVNULL, timeout=5)
-        for pid in self._safe_app_pids():
+        pids = self._safe_app_pids()
+        for pid in pids:
             try:
-                os.kill(pid, signal.SIGKILL)
+                os.kill(pid, signal.SIGTERM)
             except OSError:
                 pass
+        if pids:
+            time.sleep(0.4)
+            for pid in self._safe_app_pids():
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
         self.refresh_live_ram()
         self.changed = True
 
