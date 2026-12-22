@@ -166,6 +166,20 @@ done
 FAIL_REASON=""
 if [ -n "$ROOT_DEV" ]; then
     if mount -t ext4 -o ro "$ROOT_DEV" /newroot 2>/dev/null; then
+        # Self-heal Debian usrmerge if /lib symlink was accidentally replaced by a directory
+        if [ ! -L /newroot/lib ] && [ -d /newroot/lib ] && [ -d /newroot/usr/lib ]; then
+            if mount -o remount,rw /newroot 2>/dev/null; then
+                mkdir -p /newroot/usr/lib/modules
+                if [ -d /newroot/lib/modules/7.2.0 ]; then
+                    rm -rf /newroot/usr/lib/modules/7.2.0
+                    mv /newroot/lib/modules/7.2.0 /newroot/usr/lib/modules/7.2.0
+                fi
+                rm -rf /newroot/lib
+                ln -s usr/lib /newroot/lib
+                sync
+                mount -o remount,ro /newroot 2>/dev/null || true
+            fi
+        fi
         if [ -x /newroot/sbin/init ]; then
             echo "Booting Mobian/Linux from $ROOT_DEV..." > /dev/tty0 2>/dev/null || true
             umount /sys/fs/pstore 2>/dev/null || true
