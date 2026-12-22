@@ -82,7 +82,7 @@ if [ -x /usr/local/sbin/v60-bt-printer-setup ]; then
     /usr/local/sbin/v60-bt-printer-setup || true
 fi
 if [ -f /etc/pam.d/kde-fingerprint ] && ! [ -f /usr/lib/aarch64-linux-gnu/security/pam_fprintd.so ]; then
-    sed -i 's|^\(\(auth\|password\)[[:space:]]\+required[[:space:]]\+\)pam_fprintd\.so.*|\1pam_deny.so|' /etc/pam.d/kde-fingerprint
+    sed -i 's|pam_fprintd\.so.*|pam_deny.so|' /etc/pam.d/kde-fingerprint
 fi
 install -d -m 0755 /etc/systemd/journald.conf.d /etc/systemd/coredump.conf.d /etc/sysctl.d /etc/security/limits.d /etc/systemd/resolved.conf.d /etc/ssh/sshd_config.d
 cat > /etc/systemd/journald.conf.d/99-v60-size-limit.conf <<'EOF'
@@ -116,7 +116,9 @@ if [ -f /etc/default/regdomain ] && grep -qE '^REGDOMAIN=$' /etc/default/regdoma
     sed -i 's/^REGDOMAIN=$/REGDOMAIN=00/' /etc/default/regdomain
 fi
 sysctl --system >/dev/null 2>&1 || true
-systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+if ! systemctl is-active --quiet ssh.socket 2>/dev/null; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+fi
 
 echo "=== [5/7] Desactivando servicios innecesarios o conflictivos (saned, power-profiles-daemon, baloo) ==="
 for unit in saned.socket saned.service power-profiles-daemon.service; do
