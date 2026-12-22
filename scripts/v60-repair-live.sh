@@ -79,11 +79,19 @@ fi
 if [ -f /etc/pam.d/kde-fingerprint ] && ! [ -f /usr/lib/aarch64-linux-gnu/security/pam_fprintd.so ]; then
     sed -i 's|^\(\(auth\|password\)[[:space:]]\+required[[:space:]]\+\)pam_fprintd\.so.*|\1pam_deny.so|' /etc/pam.d/kde-fingerprint
 fi
-install -d -m 0755 /etc/systemd/journald.conf.d /etc/sysctl.d /etc/security/limits.d /etc/systemd/resolved.conf.d
+install -d -m 0755 /etc/systemd/journald.conf.d /etc/systemd/coredump.conf.d /etc/sysctl.d /etc/security/limits.d /etc/systemd/resolved.conf.d /etc/ssh/sshd_config.d
 cat > /etc/systemd/journald.conf.d/99-v60-size-limit.conf <<'EOF'
 [Journal]
 SystemMaxUse=200M
 RuntimeMaxUse=64M
+EOF
+cat > /etc/systemd/coredump.conf.d/99-v60-coredump.conf <<'EOF'
+[Coredump]
+Storage=none
+ProcessSizeMax=0
+EOF
+cat > /etc/ssh/sshd_config.d/99-v60-hardening.conf <<'EOF'
+X11Forwarding no
 EOF
 cat > /etc/sysctl.d/99-v60-hardening.conf <<'EOF'
 kernel.kptr_restrict = 1
@@ -99,7 +107,11 @@ cat > /etc/systemd/resolved.conf.d/99-v60-no-llmnr.conf <<'EOF'
 [Resolve]
 LLMNR=no
 EOF
+if [ -f /etc/default/regdomain ] && grep -qE '^REGDOMAIN=$' /etc/default/regdomain; then
+    sed -i 's/^REGDOMAIN=$/REGDOMAIN=00/' /etc/default/regdomain
+fi
 sysctl --system >/dev/null 2>&1 || true
+systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
 
 echo "=== [5/7] Desactivando servicios innecesarios o conflictivos (saned, power-profiles-daemon, baloo) ==="
 for unit in saned.socket saned.service power-profiles-daemon.service; do
@@ -139,6 +151,20 @@ echo "=== [8/8] Saneando Armada Gaming, Steam symlinks, apt-daily, keyboard y ha
 if [ -f /opt/armada-gaming/armada-lib/armada_perf.py ]; then
     sed -i 's|/usr/libexec/armada/device-env|/opt/armada-gaming/armada-libexec/device-env|g' /opt/armada-gaming/armada-lib/armada_perf.py
 fi
+if [ -f /opt/armada-gaming/armada-lib/armada_os.py ]; then
+    sed -i 's|/usr/libexec/armada/armada-update|/bin/true|g; s|/usr/libexec/armada/armada-select-branch|/bin/true|g' /opt/armada-gaming/armada-lib/armada_os.py
+fi
+# Sincronizar udev power-profile filtrado y profile.d limpios si se ejecuta desde el repositorio
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -f "$REPO_ROOT/userspace/udev/80-v60-power-profile.rules" ]; then
+    install -m 0644 "$REPO_ROOT/userspace/udev/80-v60-power-profile.rules" /etc/udev/rules.d/80-v60-power-profile.rules
+    udevadm control --reload-rules 2>/dev/null || true
+fi
+for pf in turnip-gaming.sh xbox-sdl2.sh; do
+    if [ -f "$REPO_ROOT/userspace/profile.d/$pf" ]; then
+        install -m 0644 "$REPO_ROOT/userspace/profile.d/$pf" "/etc/profile.d/$pf"
+    fi
+done
 # [LIVE-15] & [LIVE-23] Limpiar enlaces corruptos con contrabarras de Windows y permisos en Steam
 if [ -d "$TARGET_HOME/.local/share/Steam" ]; then
     find "$TARGET_HOME/.local/share/Steam" -maxdepth 1 -name '*\\*' -delete 2>/dev/null || true

@@ -34,8 +34,16 @@ KeyboardLayoutLoader {
         }
         onClicked: {
             var k = key
+            var tok = ""
+            try {
+                var rt = new XMLHttpRequest()
+                rt.open("GET", "file:///run/user/1000/v60-nav-back.token", false)
+                rt.send()
+                if (rt.responseText)
+                    tok = rt.responseText.trim()
+            } catch (e) {}
             var xhr = new XMLHttpRequest()
-            xhr.open("GET", "http://127.0.0.1:18765/key?k=" + k + "&m=0", true)
+            xhr.open("GET", "http://127.0.0.1:18923/key?k=" + k + "&m=0&token=" + encodeURIComponent(tok), true)
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === XMLHttpRequest.DONE && xhr.status !== 200)
                     InputContext.sendKeyClick(k, "", 0)

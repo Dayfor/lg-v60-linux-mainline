@@ -4,7 +4,7 @@ After=graphical-session.target plasma-kwin_wayland.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /home/mobian/.local/bin/v60-phoc-fitd.py
+ExecStart=/usr/bin/python3 %h/.local/bin/v60-phoc-fitd.py
 Restart=on-failure
 RestartSec=2
 

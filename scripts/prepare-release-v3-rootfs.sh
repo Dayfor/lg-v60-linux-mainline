@@ -60,7 +60,7 @@ cp -L /etc/resolv.conf "$MNT/etc/resolv.conf" 2>/dev/null || true
 
 echo "=== [2/7] Copiando repositorio temporal y módulos #81 dentro del rootfs ==="
 rm -rf "$MNT/lib/modules/7.2.0" "$MNT/usr/lib/modules/7.2.0"
-tar --zstd -xf "$MOD_TAR" -C "$MNT/"
+tar --no-same-owner --zstd -xf "$MOD_TAR" -C "$MNT/"
 chown -R 0:0 "$MNT/lib/modules/7.2.0" 2>/dev/null || chown -R 0:0 "$MNT/usr/lib/modules/7.2.0"
 
 mkdir -p "$MNT/tmp/lg-v60-repo"

@@ -331,13 +331,30 @@ class NavConfigApp(QMainWindow):
                 pass
         return default_cfg
 
+    @staticmethod
+    def _nav_req(path):
+        url = f"http://127.0.0.1:18923{path}"
+        headers = {}
+        try:
+            tok_path = os.path.join(
+                os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+                "v60-nav-back.token",
+            )
+            with open(tok_path, "r", encoding="utf-8") as tf:
+                tok = tf.read().strip()
+            if tok:
+                headers["X-V60-Token"] = tok
+        except OSError:
+            pass
+        return urllib.request.Request(url, headers=headers)
+
     def save_cfg(self, reload_panel=False):
         os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             json.dump(self.cfg, f, indent=2)
         if reload_panel:
             try:
-                urllib.request.urlopen("http://127.0.0.1:18923/panel-reload", timeout=0.35)
+                urllib.request.urlopen(self._nav_req("/panel-reload"), timeout=0.35)
             except Exception:
                 pass
 
@@ -757,7 +774,7 @@ class NavConfigApp(QMainWindow):
 
     def _poll_status(self):
         try:
-            with urllib.request.urlopen("http://127.0.0.1:18923/status", timeout=0.45) as resp:
+            with urllib.request.urlopen(self._nav_req("/status"), timeout=0.45) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             ok = bool(data.get("ok"))
             ydo = bool(data.get("ydotool"))
@@ -844,7 +861,7 @@ class NavConfigApp(QMainWindow):
     def test_vibrate(self):
         ms = int(self.cfg.get("haptic_ms", 18))
         try:
-            urllib.request.urlopen(f"http://127.0.0.1:18923/vibrate?ms={ms}", timeout=0.5)
+            urllib.request.urlopen(self._nav_req(f"/vibrate?ms={ms}"), timeout=0.5)
         except Exception:
             try:
                 subprocess.run(["busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd", "com.lomiri.hfd.Vibrator", "vibrate", "i", str(ms)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.0)
@@ -863,7 +880,7 @@ class NavConfigApp(QMainWindow):
         self.btn_test_delay.setText(tr("Cambia de app (3s)..."))
         def fire():
             try:
-                urllib.request.urlopen("http://127.0.0.1:18923/back", timeout=0.5)
+                urllib.request.urlopen(self._nav_req("/back"), timeout=0.5)
             except Exception:
                 pass
             self.btn_test_delay.setEnabled(True)

@@ -50,6 +50,11 @@ for req in boot.img dtbo.img vbmeta.img; do
 done
 
 ROOTFS_IMG=""
+ROOTFS_TMP=""
+cleanup_tmp() {
+    [ -n "$ROOTFS_TMP" ] && rm -f "$ROOTFS_TMP" || true
+}
+trap cleanup_tmp EXIT
 if [ "$FLASH_USERDATA" -eq 1 ]; then
     for cand in "$RELEASE_DIR/rootfs.img" "$RELEASE_DIR/mobian-v60-timelm-rootfs.img"; do
         if [ -f "$cand" ]; then
@@ -57,8 +62,14 @@ if [ "$FLASH_USERDATA" -eq 1 ]; then
             break
         fi
     done
+    if [ -z "$ROOTFS_IMG" ] && ls "$RELEASE_DIR"/rootfs.img.part* >/dev/null 2>&1; then
+        echo "=== Recomponiendo rootfs.img desde partes rootfs.img.part* ==="
+        ROOTFS_TMP="$(mktemp --tmpdir="${TMPDIR:-/tmp}" v60-rootfs-rebuilt.XXXXXX.img)"
+        cat "$RELEASE_DIR"/rootfs.img.part* > "$ROOTFS_TMP"
+        ROOTFS_IMG="$ROOTFS_TMP"
+    fi
     if [ -z "$ROOTFS_IMG" ]; then
-        echo "ERROR: Se pidió --flash-userdata pero no existe rootfs.img ni mobian-v60-timelm-rootfs.img en $RELEASE_DIR"
+        echo "ERROR: Se pidió --flash-userdata pero no existe rootfs.img, rootfs.img.part* ni mobian-v60-timelm-rootfs.img en $RELEASE_DIR"
         echo "Si tienes mobian-v60-timelm-rootfs.zip o .img.zst, descomprímelo primero."
         exit 1
     fi

@@ -169,13 +169,27 @@ KeyboardLayout {
         saveShortcuts()
     }
 
+    function _readNavToken() {
+        if (typeof _navToken === "string" && _navToken.length > 0)
+            return _navToken
+        try {
+            var r = new XMLHttpRequest()
+            r.open("GET", "file:///run/user/1000/v60-nav-back.token", false)
+            r.send()
+            if (r.responseText)
+                _navToken = r.responseText.trim()
+        } catch (e) {}
+        return _navToken || ""
+    }
+
     function sendCombo(keyCode, mods) {
         if (!keyCode)
             return
         var m = mods || 0
+        var tok = _readNavToken()
         var xhr = new XMLHttpRequest()
         _activeXhrs.push(xhr)
-        xhr.open("GET", "http://127.0.0.1:18765/key?k=" + keyCode + "&m=" + m, true)
+        xhr.open("GET", "http://127.0.0.1:18923/key?k=" + keyCode + "&m=" + m + "&token=" + encodeURIComponent(tok), true)
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 var idx = _activeXhrs.indexOf(xhr)

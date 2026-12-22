@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Uso:
-  build-rom-release.sh --kernel <Image.gz> --dtb <sm8250-lge-timelm.dtb> --initramfs <initramfs.cpio.gz> [--recovery <recovery.img>] [--raw-rootfs <rootfs.ext4.img>] [--out-dir <dir>] [--shrink-rootfs]
+  build-rom-release.sh --kernel <Image.gz> --dtb <sm8250-lge-timelm.dtb> --initramfs <initramfs.cpio.gz> [--recovery <recovery.img>] [--raw-rootfs <rootfs.ext4.img>] [--out-dir <dir>] [--shrink-rootfs] [--split-rootfs]
 
 Genera una carpeta lista para subir como Release a GitHub con:
   - boot.img        (Header v2 + AVB 96 MB)
@@ -25,6 +25,7 @@ RECOVERY_IMG=""
 RAW_ROOTFS=""
 OUT_DIR="./release-out"
 SHRINK_ROOTFS=0
+SPLIT_ROOTFS=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -35,6 +36,7 @@ while [ "$#" -gt 0 ]; do
         --raw-rootfs) RAW_ROOTFS="$2"; shift 2 ;;
         --out-dir) OUT_DIR="$2"; shift 2 ;;
         --shrink-rootfs) SHRINK_ROOTFS=1; shift ;;
+        --split-rootfs) SPLIT_ROOTFS=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Opción desconocida: $1"; usage; exit 1 ;;
     esac
@@ -77,8 +79,14 @@ if [ -n "$RAW_ROOTFS" ]; then
         resize2fs -M "$WORK_RAW"
     fi
     echo "=== Convirtiendo rootfs.img a formato Android sparse (img2simg) ==="
+    rm -f "$OUT_DIR/rootfs.img" "$OUT_DIR"/rootfs.img.part*
     img2simg "$WORK_RAW" "$OUT_DIR/rootfs.img"
     rm -f "$WORK_RAW"
+    if [ "$SPLIT_ROOTFS" -eq 1 ] || [ "$(stat -c%s "$OUT_DIR/rootfs.img")" -gt 2044723200 ]; then
+        echo "=== Dividiendo rootfs.img en partes < 2 GB (rootfs.img.part*) ==="
+        split -b 1900M "$OUT_DIR/rootfs.img" "$OUT_DIR/rootfs.img.part"
+        rm -f "$OUT_DIR/rootfs.img"
+    fi
 fi
 
 cat > "$OUT_DIR/README-FLASH.txt" <<'EOF'
@@ -107,6 +115,9 @@ echo "=== Generando SHA256SUMS.txt ==="
     FILES=(boot.img dtbo.img vbmeta.img README-FLASH.txt)
     [ -f recovery.img ] && FILES+=(recovery.img)
     [ -f rootfs.img ] && FILES+=(rootfs.img)
+    for part in rootfs.img.part*; do
+        [ -f "$part" ] && FILES+=("$part")
+    done
     sha256sum "${FILES[@]}" > SHA256SUMS.txt
 )
 

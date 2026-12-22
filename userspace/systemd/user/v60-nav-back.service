@@ -3,7 +3,7 @@ Description=V60 Navigation Back HTTP helper
 After=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/python3 /home/mobian/.local/bin/v60-nav-backd.py
+ExecStart=/usr/bin/python3 %h/.local/bin/v60-nav-backd.py
 Restart=always
 
 [Install]

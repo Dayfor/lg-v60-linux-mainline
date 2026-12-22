@@ -1,16 +1,52 @@
 #!/usr/bin/env python3
 """Daemon HTTP para el botón Atrás contextual, háptico y layout en vivo de la barra en LG V60."""
 
+import hmac
 import http.server
 import json
 import os
+import secrets
+import socket
 import subprocess
 import threading
 import urllib.parse
 
 CONFIG_PATH = os.path.expanduser("~/.config/v60-nav-back.json")
 YDOTOOL_SOCK = "/run/ydotool.socket"
+MOUSE_SOCK = "/run/v60-mouse.sock"
+TOKEN_PATH = os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+    "v60-nav-back.token",
+)
+AUTH_TOKEN = ""
 PANEL_EVENT = threading.Event()
+
+
+def init_auth_token() -> str:
+    global AUTH_TOKEN
+    AUTH_TOKEN = secrets.token_hex(24)
+    try:
+        os.makedirs(os.path.dirname(TOKEN_PATH), exist_ok=True)
+        fd = os.open(TOKEN_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(AUTH_TOKEN + "\n")
+        os.chmod(TOKEN_PATH, 0o600)
+    except OSError:
+        pass
+    return AUTH_TOKEN
+
+
+def send_mouse_key(k: int, m: int) -> bool:
+    if not os.path.exists(MOUSE_SOCK):
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.4)
+            s.connect(MOUSE_SOCK)
+            s.sendall(f"key {k} {m}\n".encode("ascii"))
+            return s.recv(32).decode("ascii", errors="ignore").strip() == "ok"
+    except OSError:
+        return False
 
 DEFAULT_PANEL = {
     "order": ["tasks", "home", "back", "close"],
@@ -234,12 +270,18 @@ def resolve_action(cfg, win_part, wl):
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    def _is_local_non_browser(self):
+    def _is_local_non_browser(self, parsed):
         host = (self.headers.get("Host") or "").strip().lower()
         if host and host not in ("127.0.0.1:18923", "localhost:18923"):
             return False
         for h in ("Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"):
             if self.headers.get(h) is not None:
+                return False
+        if AUTH_TOKEN:
+            hdr_tok = (self.headers.get("X-V60-Token") or "").strip()
+            qs_tok = (urllib.parse.parse_qs(parsed.query).get("token", [""])[0] or "").strip()
+            supplied = hdr_tok or qs_tok
+            if not supplied or not hmac.compare_digest(supplied, AUTH_TOKEN):
                 return False
         return True
 
@@ -250,11 +292,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(obj).encode("utf-8"))
 
     def do_GET(self):
-        if not self._is_local_non_browser():
+        parsed = urllib.parse.urlparse(self.path)
+        if not self._is_local_non_browser(parsed):
             self.send_response(403)
             self.end_headers()
             return
-        parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/status":
             cfg = load_config()
             win_part, wl = get_active_context()
@@ -285,6 +327,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             changed = PANEL_EVENT.wait(timeout=25.0)
             cfg = load_config()
             self._send_json(200, {"changed": changed, "panel": cfg["panel"]})
+            return
+
+        if parsed.path == "/key":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                k = int(qs.get("k", ["0"])[0])
+                m = int(qs.get("m", ["0"])[0])
+            except (ValueError, TypeError):
+                self._send_json(400, {"ok": False})
+                return
+            ok = send_mouse_key(k, m)
+            self.send_response(200 if ok else 404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
 
         if parsed.path == "/vibrate":
@@ -333,5 +389,6 @@ class ReusableThreadingHTTPServer(http.server.ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    init_auth_token()
     load_config()
     ReusableThreadingHTTPServer(("127.0.0.1", 18923), Handler).serve_forever()

@@ -600,46 +600,6 @@ def main():
     pending_activate_at = None
     mouse = None
     nav_keys = VirtualNavKeys()
-
-    class KeyHandler(BaseHTTPRequestHandler):
-        def _is_local_non_browser(self):
-            host = (self.headers.get("Host") or "").strip().lower()
-            if host and host not in ("127.0.0.1:18765", "localhost:18765"):
-                return False
-            for h in ("Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"):
-                if self.headers.get(h) is not None:
-                    return False
-            return True
-
-        def do_GET(self):
-            if not self._is_local_non_browser():
-                self.send_response(403)
-                self.end_headers()
-                return
-            parsed = urlparse(self.path)
-            if parsed.path != "/key":
-                self.send_response(404)
-                self.end_headers()
-                return
-            qs = parse_qs(parsed.query)
-            try:
-                k = int(qs.get("k", ["0"])[0])
-                m = int(qs.get("m", ["0"])[0])
-            except ValueError:
-                self.send_response(400)
-                self.end_headers()
-                return
-            ok = nav_keys.tap_combo(k, m)
-            self.send_response(200 if ok else 404)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
-        def log_message(self, format, *args):
-            pass
-
-    ThreadingHTTPServer.allow_reuse_address = True
-    http_srv = ThreadingHTTPServer(("127.0.0.1", 18765), KeyHandler)
-    threading.Thread(target=http_srv.serve_forever, daemon=True).start()
     slots = {}
     cur_slot = 0
     start_t = 0.0
@@ -987,6 +947,16 @@ def main():
                             elif cmd == "reload":
                                 reload_config(force=True)
                                 conn.sendall(b"ok\n")
+                            elif cmd.startswith("key "):
+                                parts = cmd.split()
+                                if len(parts) == 3:
+                                    try:
+                                        ok = nav_keys.tap_combo(int(parts[1]), int(parts[2]))
+                                        conn.sendall(b"ok\n" if ok else b"err\n")
+                                    except ValueError:
+                                        conn.sendall(b"err\n")
+                                else:
+                                    conn.sendall(b"err\n")
                             elif cmd == "info":
                                 refresh_rotation_async()
                                 with cfg_lock:

@@ -81,12 +81,33 @@ sudo ln -sfn "$PREFIX/lib64/fex-emu" /usr/lib64/fex-emu
 sudo ln -sfn "$PREFIX/fex" /usr/share/fex-emu
 sudo ln -sfn "$PREFIX/fex/fex-mesa" /usr/share/guestos/fex-mesa
 
+# Parchear armada_os.py para evitar errores con comandos OSTree/bootc ausentes en Mobian
+if [ -f "$PREFIX/armada-lib/armada_os.py" ]; then
+    sudo sed -i 's|/usr/libexec/armada/armada-update|/bin/true|g; s|/usr/libexec/armada/armada-select-branch|/bin/true|g' \
+        "$PREFIX/armada-lib/armada_os.py"
+fi
+
 sudo tee /usr/local/bin/armada-boost >/dev/null <<'BOOST'
 #!/usr/bin/env bash
+set -euo pipefail
+LOCK_FILE="/run/lock/armada-boost.lock"
+COUNT_FILE="/run/lock/armada-boost.count"
+mkdir -p /run/lock
+exec 9>"$LOCK_FILE"
+flock -x 9
+cnt=0
+[ -f "$COUNT_FILE" ] && cnt="$(cat "$COUNT_FILE" 2>/dev/null || echo 0)"
+case "$cnt" in ''|*[!0-9]*) cnt=0 ;; esac
 if [ "${1:-on}" = "off" ]; then
-    /usr/local/bin/v60-perf balanced 2>/dev/null || true
+    [ "$cnt" -gt 0 ] && cnt=$((cnt - 1))
+    echo "$cnt" > "$COUNT_FILE"
+    if [ "$cnt" -eq 0 ]; then
+        /usr/local/bin/v60-perf balanced 2>/dev/null || true
+    fi
     exit 0
 fi
+cnt=$((cnt + 1))
+echo "$cnt" > "$COUNT_FILE"
 /usr/local/bin/v60-perf performance 2>/dev/null || true
 BOOST
 sudo chmod +x /usr/local/bin/armada-boost
@@ -149,16 +170,16 @@ sudo sed -i 's/"Multiblock": *"0"/"Multiblock": "1"/' "$TARGET_HOME/.fex-emu/Con
 sudo cp -f "$PREFIX/fex/ThunksDB.json" "$TARGET_HOME/.fex-emu/ThunksDB.json"
 sudo python3 "$PREFIX/armada-lib/armada_fex_thunks.py" "$TARGET_HOME/.fex-emu/ThunksDB.json"
 
-# Solo descargar Ubuntu_24_04.sqsh si no existe RootFS extraído (ni ArchLinux ni Ubuntu)
+# Extraer RootFS FEX adicional solo si el usuario suministra un archivo local verificado (sin scraping HTML)
 if [ ! -d "$PREFIX/fex/fex-mesa/usr" ] && [ ! -d "$TARGET_HOME/.fex-emu/RootFS/Ubuntu_24_04" ]; then
-    SQSH_URL=$(curl -sL "https://fex-emu.gg" | grep -oE 'https://[^"]+Ubuntu_24_04[^"]+\.sqsh' | head -n 1 || true)
-    if [ -n "$SQSH_URL" ] && command -v unsquashfs >/dev/null 2>&1; then
-        SQSH_TMP="$(mktemp /tmp/v60-fex-rootfs.XXXXXX.sqsh)"
-        trap 'rm -f "$SQSH_TMP"' EXIT
-        curl -fL "$SQSH_URL" -o "$SQSH_TMP"
-        sudo unsquashfs -d "$TARGET_HOME/.fex-emu/RootFS/Ubuntu_24_04" "$SQSH_TMP"
-        rm -f "$SQSH_TMP"
+    if [ -n "${FEX_ROOTFS_SQSH:-}" ] && [ -f "${FEX_ROOTFS_SQSH}" ] && command -v unsquashfs >/dev/null 2>&1; then
+        if [ -n "${FEX_ROOTFS_SHA256:-}" ]; then
+            echo "${FEX_ROOTFS_SHA256}  ${FEX_ROOTFS_SQSH}" | sha256sum -c -
+        fi
+        sudo unsquashfs -d "$TARGET_HOME/.fex-emu/RootFS/Ubuntu_24_04" "$FEX_ROOTFS_SQSH"
         sudo sed -i 's|"RootFS":.*|"RootFS": "Ubuntu_24_04",|' "$TARGET_HOME/.fex-emu/Config.json"
+    else
+        echo "AVISO: No se encontró RootFS FEX local. Proporciona ArchLinux.sqsh en el bundle o exporta FEX_ROOTFS_SQSH=<ruta> [FEX_ROOTFS_SHA256=<sha256>]." >&2
     fi
 fi
 
