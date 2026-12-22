@@ -67,3 +67,9 @@ Resumen de hallazgos críticos durante la puesta a punto para evitar regresiones
 - **Perfil automático AC/Qi vs Batería (`v60-power-profile` + `80-v60-power-profile.rules`)**: Ajusta los techos de CPU/GPU manteniendo el gobernador `msm-adreno-tz` según haya alimentación AC/Qi o batería.
 - **Puente Giroscopio/Acelerómetro SLPI (`v60-gyro-uinput`)**: Demonio Python con `gi.repository.SSC` (`libssc2`) que crea el dispositivo virtual `/dev/uinput` `LG V60 Motion Sensor` (`INPUT_PROP_ACCELEROMETER`, `ABS_X/Y/Z` en `mg` y `ABS_RX/RY/RZ` en `mdeg/s`) al habilitar `v60-gyro-uinput.service`.
 - **Módem 5G SDX55M (`v60-sdx55-rfsd` + `v60-sdx55-efssave`)**: Nodo `rmtfs_mem` en `sm8250-lge-timelm.dts` con servicio RFS y guardado EFS por `udev`.
+
+## Decisiones Técnicas de Estabilidad (Kernel #86+)
+
+- **`msm.disable_acd=1` en cmdline:** Necesario en SM8250 Adreno 650 sobre mainline para evitar cuelgues de GPU al no disponer de tablas ACD calibradas por bin.
+- **Reset UFS (`0x0f5b8000`) en `ufs-qcom.c`:** `UFS_RESET` en SM8250 es un pin especial de TLMM fuera del rango GPIO estándar (0..179), por lo que se mantiene el acceso directo hasta validar un pinctrl dedicado seguro en reinicios y suspensión.
+- **`AutoSuspendIdleTimeoutSec=0` en `powerdevilrc`:** La suspensión automática permanece desactivada intencionalmente mientras se afina `s2idle`; el apagado de pantalla OLED sí queda habilitado (60 s atenuación / 120 s apagado).

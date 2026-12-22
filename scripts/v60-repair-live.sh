@@ -158,6 +158,50 @@ if [ -f /opt/armada-gaming/armada-lib/armada_perf.py ]; then
 fi
 if [ -f /opt/armada-gaming/armada-lib/armada_os.py ]; then
     sed -i 's|/usr/libexec/armada/armada-update|/bin/true|g; s|/usr/libexec/armada/armada-select-branch|/bin/true|g' /opt/armada-gaming/armada-lib/armada_os.py
+    python3 - /opt/armada-gaming/armada-lib/armada_os.py <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+src = p.read_text(encoding="utf-8")
+if "shutil.which" not in src:
+    src = "import shutil\n" + src
+    src = src.replace(
+        "def snapshot():\n",
+        'def snapshot():\n    if not shutil.which("/usr/bin/bootc"):\n'
+        '        return {\n'
+        '            "booted": {"version": "Mobian / Debian (APT)", "image": "mobian-apt", "checksum": "apt", "serial": 0, "stateroot": "mobian", "incompatible": False},\n'
+        '            "rollback": None, "staged": None, "rollback_queued": False,\n'
+        '            "channel": "", "repository": "", "channels": [],\n'
+        '        }\n',
+        1,
+    )
+    p.write_text(src, encoding="utf-8")
+PYEOF
+fi
+if [ -f /usr/local/bin/armada-boost ] || [ -d /opt/armada-gaming ]; then
+    cat > /usr/local/bin/armada-boost <<'BOOST'
+#!/usr/bin/env bash
+set -euo pipefail
+LOCK_FILE="/run/lock/armada-boost.lock"
+COUNT_FILE="/run/lock/armada-boost.count"
+mkdir -p /run/lock
+exec 9>"$LOCK_FILE"
+flock -x 9
+cnt=0
+[ -f "$COUNT_FILE" ] && cnt="$(cat "$COUNT_FILE" 2>/dev/null || echo 0)"
+case "$cnt" in ''|*[!0-9]*) cnt=0 ;; esac
+if [ "${1:-on}" = "off" ]; then
+    [ "$cnt" -gt 0 ] && cnt=$((cnt - 1))
+    echo "$cnt" > "$COUNT_FILE"
+    if [ "$cnt" -eq 0 ]; then
+        /usr/local/bin/v60-perf balanced 2>/dev/null || true
+    fi
+    exit 0
+fi
+cnt=$((cnt + 1))
+echo "$cnt" > "$COUNT_FILE"
+/usr/local/bin/v60-perf performance 2>/dev/null || true
+BOOST
+    chmod 0755 /usr/local/bin/armada-boost
 fi
 # Sincronizar udev power-profile filtrado y profile.d limpios si se ejecuta desde el repositorio
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

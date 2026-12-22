@@ -10,7 +10,7 @@ Flashea el LG V60 ThinQ (timelm) por fastboot como una ROM estándar:
   1. Verifica SHA256SUMS.txt si existe en --release-dir
   2. Flashea vbmeta_<slot>, dtbo_<slot> y boot_<slot>
   3. Flashea recovery_<slot> automáticamente si existe recovery.img (omitir con --no-recovery)
-  4. Opcionalmente flashea rootfs.img en 'userdata' (/dev/sda28) con --flash-userdata
+  4. Opcionalmente flashea rootfs.img (o partes --split-rootfs rootfs.img.part*) en 'userdata' (/dev/sda28) con --flash-userdata
   5. Activa la ranura seleccionada y reinicia
 EOF
 }

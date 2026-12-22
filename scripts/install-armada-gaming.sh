@@ -81,10 +81,28 @@ sudo ln -sfn "$PREFIX/lib64/fex-emu" /usr/lib64/fex-emu
 sudo ln -sfn "$PREFIX/fex" /usr/share/fex-emu
 sudo ln -sfn "$PREFIX/fex/fex-mesa" /usr/share/guestos/fex-mesa
 
-# Parchear armada_os.py para evitar errores con comandos OSTree/bootc ausentes en Mobian
+# Parchear armada_os.py para evitar errores con bootc/OSTree ausentes en Mobian
 if [ -f "$PREFIX/armada-lib/armada_os.py" ]; then
     sudo sed -i 's|/usr/libexec/armada/armada-update|/bin/true|g; s|/usr/libexec/armada/armada-select-branch|/bin/true|g' \
         "$PREFIX/armada-lib/armada_os.py"
+    sudo python3 - "$PREFIX/armada-lib/armada_os.py" <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+src = p.read_text(encoding="utf-8")
+if "shutil.which" not in src:
+    src = "import shutil\n" + src
+    src = src.replace(
+        "def snapshot():\n",
+        'def snapshot():\n    if not shutil.which("/usr/bin/bootc"):\n'
+        '        return {\n'
+        '            "booted": {"version": "Mobian / Debian (APT)", "image": "mobian-apt", "checksum": "apt", "serial": 0, "stateroot": "mobian", "incompatible": False},\n'
+        '            "rollback": None, "staged": None, "rollback_queued": False,\n'
+        '            "channel": "", "repository": "", "channels": [],\n'
+        '        }\n',
+        1,
+    )
+    p.write_text(src, encoding="utf-8")
+PYEOF
 fi
 
 sudo tee /usr/local/bin/armada-boost >/dev/null <<'BOOST'
