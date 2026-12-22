@@ -15,6 +15,7 @@ QS.QuickSetting {
     text: isSpanish ? "Hub Flotante" : "Floating Hub"
     icon: "input-gaming"
     status: activeState ? (isSpanish ? "Activo" : "Active") : (isSpanish ? "Inactivo" : "Inactive")
+    settingsCommand: "v60-float-hub.py"
     enabled: activeState
     available: true
 

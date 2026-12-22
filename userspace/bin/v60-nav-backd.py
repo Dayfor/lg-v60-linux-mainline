@@ -24,6 +24,18 @@ PANEL_EVENT = threading.Event()
 
 def init_auth_token() -> str:
     global AUTH_TOKEN
+    try:
+        if os.path.isfile(TOKEN_PATH):
+            st = os.stat(TOKEN_PATH)
+            if st.st_uid == os.getuid():
+                with open(TOKEN_PATH, "r", encoding="utf-8") as f:
+                    existing = f.read().strip()
+                if len(existing) >= 32:
+                    os.chmod(TOKEN_PATH, 0o600)
+                    AUTH_TOKEN = existing
+                    return AUTH_TOKEN
+    except OSError:
+        pass
     AUTH_TOKEN = secrets.token_hex(24)
     try:
         os.makedirs(os.path.dirname(TOKEN_PATH), exist_ok=True)

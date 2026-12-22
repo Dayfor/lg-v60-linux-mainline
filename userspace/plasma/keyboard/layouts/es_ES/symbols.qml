@@ -9,9 +9,41 @@ import QtQuick.VirtualKeyboard.Components
 import org.kde.plasma.keyboard.lib as PlasmaKeyboard
 
 KeyboardLayoutLoader {
+    id: symLoader
     property bool secondPage
+    property string _navToken: ""
     onVisibleChanged: if (!visible) secondPage = false
     sourceComponent: secondPage ? page2 : page1
+
+    function readNavToken(forceReload) {
+        if (!forceReload && _navToken.length > 0)
+            return _navToken
+        try {
+            var rt = new XMLHttpRequest()
+            rt.open("GET", "file:///run/user/1000/v60-nav-back.token", false)
+            rt.send()
+            if (rt.responseText)
+                _navToken = rt.responseText.trim()
+        } catch (e) {}
+        return _navToken
+    }
+
+    function sendSymKey(k, retried) {
+        var tok = readNavToken(!!retried)
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:18923/key?k=" + k + "&m=0&token=" + encodeURIComponent(tok), true)
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (xhr.status === 403 && !retried) {
+                    _navToken = ""
+                    sendSymKey(k, true)
+                } else if (xhr.status !== 200) {
+                    InputContext.sendKeyClick(k, "", 0)
+                }
+            }
+        }
+        xhr.send()
+    }
 
     component SymFnKey : BaseKey {
         functionKey: true
@@ -32,24 +64,7 @@ KeyboardLayoutLoader {
                 font.pixelSize: 38 * PlasmaKeyboard.BreezeConstants.scaleHint
             }
         }
-        onClicked: {
-            var k = key
-            var tok = ""
-            try {
-                var rt = new XMLHttpRequest()
-                rt.open("GET", "file:///run/user/1000/v60-nav-back.token", false)
-                rt.send()
-                if (rt.responseText)
-                    tok = rt.responseText.trim()
-            } catch (e) {}
-            var xhr = new XMLHttpRequest()
-            xhr.open("GET", "http://127.0.0.1:18923/key?k=" + k + "&m=0&token=" + encodeURIComponent(tok), true)
-            xhr.onreadystatechange = function() {
-                if (xhr.readyState === XMLHttpRequest.DONE && xhr.status !== 200)
-                    InputContext.sendKeyClick(k, "", 0)
-            }
-            xhr.send()
-        }
+        onClicked: symLoader.sendSymKey(key, false)
     }
 
     Component {

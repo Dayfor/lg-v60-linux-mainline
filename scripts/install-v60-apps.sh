@@ -328,24 +328,17 @@ install_nav() {
         fi
     fi
 
-    if [ -d "$PLASMA_SHELL_QML" ] && [ -f "$US/plasma/mobileshell/NavigationPanel.qml" ]; then
-        if [ "$DRY_RUN" -eq 0 ]; then
-            cp -n "$PLASMA_SHELL_QML/NavigationPanel.qml" "$PLASMA_SHELL_QML/NavigationPanel.qml.orig" 2>/dev/null || true
-            cp -n "$PLASMA_SHELL_QML/qmldir" "$PLASMA_SHELL_QML/qmldir.orig" 2>/dev/null || true
-            install -m 0644 "$US/plasma/mobileshell/NavigationPanel.qml" "$PLASMA_SHELL_QML/NavigationPanel.qml"
-            sed -i 's|^prefer :/org/kde/plasma/private/mobileshell/|#prefer :/org/kde/plasma/private/mobileshell/|' "$PLASMA_SHELL_QML/qmldir"
-            patch_constants_qml
-            if [ -f "$US/plasma/mobileshell/Panel.qml" ] && [ -f "$PLASMA_PANEL_QML" ]; then
-                cp -n "$PLASMA_PANEL_QML" "${PLASMA_PANEL_QML}.orig" 2>/dev/null || true
-                install -m 0644 "$US/plasma/mobileshell/Panel.qml" "$PLASMA_PANEL_QML"
-            fi
-            if [ -f "$US/plasma/mobileshell/AppLaunch.qml" ] && [ -f "$PLASMA_SHELL_QML/AppLaunch.qml" ]; then
-                cp -n "$PLASMA_SHELL_QML/AppLaunch.qml" "$PLASMA_SHELL_QML/AppLaunch.qml.orig" 2>/dev/null || true
-                install -m 0644 "$US/plasma/mobileshell/AppLaunch.qml" "$PLASMA_SHELL_QML/AppLaunch.qml"
-            fi
-        else
-            echo "[dry-run] Instalar NavigationPanel.qml, Constants.qml, Panel.qml, AppLaunch.qml y ajustar qmldir"
-        fi
+    # No pisar QML internos del paquete Debian plasma-mobile (qmldir/NavigationPanel/AppLaunch/Panel)
+    # para preservar `prefer :/org/kde/plasma/private/mobileshell/` y evitar TypeError en ActionDrawer/QuickSettings.
+    if [ "$DRY_RUN" -eq 0 ]; then
+        for orig in \
+            "$PLASMA_SHELL_QML/NavigationPanel.qml" \
+            "$PLASMA_SHELL_QML/Constants.qml" \
+            "$PLASMA_SHELL_QML/qmldir" \
+            "$PLASMA_SHELL_QML/AppLaunch.qml" \
+            "$PLASMA_PANEL_QML"; do
+            [ -f "${orig}.orig" ] && mv -f "${orig}.orig" "$orig"
+        done
     fi
 
     as_user "systemctl --user daemon-reload && systemctl --user enable --now v60-nav-back.service" || true

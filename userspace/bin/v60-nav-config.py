@@ -831,7 +831,7 @@ class NavConfigApp(QMainWindow):
     def _set_nav_mode(self, idx):
         use_buttons = idx == 0
         kwrite_mobile("General", "navigationPanelEnabled", "true" if use_buttons else "false")
-        kwrite_mobile("General", "gesturePanelEnabled", "true")
+        kwrite_mobile("General", "gesturePanelEnabled", "false" if use_buttons else "true")
 
     def _toggle_autohide(self):
         cur = kread_mobile("General", "autoHidePanelsEnabled", "true") == "true"

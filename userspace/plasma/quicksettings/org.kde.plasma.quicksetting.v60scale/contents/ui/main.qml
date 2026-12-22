@@ -15,6 +15,7 @@ QS.QuickSetting {
     text: isSpanish ? "Ajustar Pantalla" : "Display Scale"
     icon: "zoom-fit-best"
     status: compactMode ? (isSpanish ? "Compacto (1.5x)" : "Compact (1.5x)") : (isSpanish ? "Móvil (2.65x)" : "Mobile (2.65x)")
+    settingsCommand: "v60-display-ctl.py"
     enabled: compactMode
     available: true
 

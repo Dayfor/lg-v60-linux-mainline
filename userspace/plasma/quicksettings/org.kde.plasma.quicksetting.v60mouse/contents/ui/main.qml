@@ -15,6 +15,7 @@ QS.QuickSetting {
     text: isSpanish ? "Modo Ratón" : "Mouse Mode"
     icon: "input-mouse"
     status: activeState ? (isSpanish ? "Activo" : "Active") : (isSpanish ? "Inactivo" : "Inactive")
+    settingsCommand: "v60-mouse-config.py"
     enabled: activeState
     available: true
 

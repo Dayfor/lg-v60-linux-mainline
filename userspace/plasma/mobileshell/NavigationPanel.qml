@@ -58,8 +58,8 @@ Item {
 
     property string _navToken: ""
 
-    function _readNavToken() {
-        if (root._navToken.length > 0) {
+    function _readNavToken(forceReload) {
+        if (!forceReload && root._navToken.length > 0) {
             return root._navToken;
         }
         try {
@@ -73,22 +73,29 @@ Item {
         return root._navToken;
     }
 
-    function fetchPanelLayout() {
-        var tok = root._readNavToken();
+    function fetchPanelLayout(retried) {
+        var tok = root._readNavToken(!!retried);
         var xhr = new XMLHttpRequest();
         xhr.open("GET", "http://127.0.0.1:18923/panel-layout?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
-                try {
-                    root.applyPanelLayout(JSON.parse(xhr.responseText));
-                } catch (e) {}
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (xhr.status === 403 && !retried) {
+                    root._navToken = "";
+                    root.fetchPanelLayout(true);
+                    return;
+                }
+                if (xhr.status === 200) {
+                    try {
+                        root.applyPanelLayout(JSON.parse(xhr.responseText));
+                    } catch (e) {}
+                }
             }
         };
         xhr.send();
     }
 
     function watchPanelLayout() {
-        var tok = root._readNavToken();
+        var tok = root._readNavToken(false);
         var xhr = new XMLHttpRequest();
         xhr.open("GET", "http://127.0.0.1:18923/panel-watch?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
@@ -96,7 +103,10 @@ Item {
                 if (typeof watchRestartTimer === "undefined" || !watchRestartTimer) {
                     return;
                 }
-                if (xhr.status === 200) {
+                if (xhr.status === 403) {
+                    root._navToken = "";
+                    watchRestartTimer.interval = 200;
+                } else if (xhr.status === 200) {
                     try {
                         var obj = JSON.parse(xhr.responseText);
                         if (obj && obj.panel && typeof root !== "undefined" && root) {
@@ -249,10 +259,19 @@ Item {
             width: root.effectiveVertical ? icons.width : icons.buttonLength
             height: root.effectiveVertical ? icons.buttonLength : icons.height
             onClicked: {
-                var tok = root._readNavToken();
-                var xhr = new XMLHttpRequest();
-                xhr.open("GET", "http://127.0.0.1:18923/back?token=" + encodeURIComponent(tok), true);
-                xhr.send();
+                function sendBack(retried) {
+                    var tok = root._readNavToken(!!retried);
+                    var xhr = new XMLHttpRequest();
+                    xhr.open("GET", "http://127.0.0.1:18923/back?token=" + encodeURIComponent(tok), true);
+                    xhr.onreadystatechange = function() {
+                        if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 403 && !retried) {
+                            root._navToken = "";
+                            sendBack(true);
+                        }
+                    };
+                    xhr.send();
+                }
+                sendBack(false);
             }
         }
 

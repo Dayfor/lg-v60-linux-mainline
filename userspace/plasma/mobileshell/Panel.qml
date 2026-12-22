@@ -82,8 +82,8 @@ Item {
 
     property string _navToken: ""
 
-    function _readNavToken() {
-        if (root._navToken.length > 0) {
+    function _readNavToken(forceReload) {
+        if (!forceReload && root._navToken.length > 0) {
             return root._navToken;
         }
         try {
@@ -97,18 +97,25 @@ Item {
         return root._navToken;
     }
 
-    function fetchAndroidNavConfig() {
+    function fetchAndroidNavConfig(retried) {
         if (!root.isNavPanel) {
             return;
         }
-        var tok = root._readNavToken();
+        var tok = root._readNavToken(!!retried);
         var xhr = new XMLHttpRequest();
         xhr.open("GET", "http://127.0.0.1:18923/panel-layout?token=" + encodeURIComponent(tok), true);
         xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
-                try {
-                    root.applyAndroidNavConfig(JSON.parse(xhr.responseText));
-                } catch (e) {}
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (xhr.status === 403 && !retried) {
+                    root._navToken = "";
+                    root.fetchAndroidNavConfig(true);
+                    return;
+                }
+                if (xhr.status === 200) {
+                    try {
+                        root.applyAndroidNavConfig(JSON.parse(xhr.responseText));
+                    } catch (e) {}
+                }
             }
         };
         xhr.send();

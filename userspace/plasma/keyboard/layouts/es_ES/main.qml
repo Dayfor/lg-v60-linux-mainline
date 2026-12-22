@@ -169,8 +169,10 @@ KeyboardLayout {
         saveShortcuts()
     }
 
-    function _readNavToken() {
-        if (typeof _navToken === "string" && _navToken.length > 0)
+    property string _navToken: ""
+
+    function _readNavToken(forceReload) {
+        if (!forceReload && _navToken.length > 0)
             return _navToken
         try {
             var r = new XMLHttpRequest()
@@ -179,14 +181,14 @@ KeyboardLayout {
             if (r.responseText)
                 _navToken = r.responseText.trim()
         } catch (e) {}
-        return _navToken || ""
+        return _navToken
     }
 
-    function sendCombo(keyCode, mods) {
+    function sendCombo(keyCode, mods, retried) {
         if (!keyCode)
             return
         var m = mods || 0
-        var tok = _readNavToken()
+        var tok = _readNavToken(!!retried)
         var xhr = new XMLHttpRequest()
         _activeXhrs.push(xhr)
         xhr.open("GET", "http://127.0.0.1:18923/key?k=" + keyCode + "&m=" + m + "&token=" + encodeURIComponent(tok), true)
@@ -195,6 +197,11 @@ KeyboardLayout {
                 var idx = _activeXhrs.indexOf(xhr)
                 if (idx >= 0)
                     _activeXhrs.splice(idx, 1)
+                if (xhr.status === 403 && !retried) {
+                    _navToken = ""
+                    sendCombo(keyCode, m, true)
+                    return
+                }
                 if (xhr.status !== 200) {
                     console.warn("sendCombo fallback:", keyCode, m, "status:", xhr.status)
                     InputContext.sendKeyClick(keyCode, "", m)
