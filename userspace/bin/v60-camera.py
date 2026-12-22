@@ -308,15 +308,15 @@ def capture_still_jpeg(
         pipe.set_state(Gst.State.NULL)
 
 
-def build_video_record_pipeline(node: str, out_path: str, headless: bool = False, video_dir: str = "90r"):
+def build_video_record_pipeline(camera_id: str, out_path: str, headless: bool = False, video_dir: str = "90r"):
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     if headless:
         preview_branch = "fakesink sync=false"
     else:
         preview_branch = "videoconvert ! gtk4paintablesink name=sink"
     desc = (
-        f'pipewiresrc target-object="{node}" do-timestamp=true ! '
-        f"video/x-raw,width=1280,height=720 ! videoflip video-direction={video_dir} ! tee name=t "
+        f'libcamerasrc camera-name="{camera_id}" ! '
+        f"video/x-raw,width=1280,height=720 ! videoconvert ! videoflip video-direction={video_dir} ! tee name=t "
         f"t. ! queue leaky=downstream max-size-buffers=2 ! {preview_branch} "
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
         f"video/x-raw,format=NV12,framerate=30/1 ! "
@@ -559,7 +559,11 @@ class V60CameraApp(Gtk.Application):
         if self.preview_pipe is not None:
             pipe = self.preview_pipe
             self.preview_pipe = None
-            threading.Thread(target=lambda p=pipe: p.set_state(Gst.State.NULL), daemon=True).start()
+            try:
+                pipe.set_state(Gst.State.NULL)
+                pipe.get_state(1 * Gst.SECOND)
+            except Exception:
+                pass
 
     def _start_preview(self):
         if self.recording or self._busy:
@@ -568,8 +572,8 @@ class V60CameraApp(Gtk.Application):
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
         desc = (
-            f'pipewiresrc target-object="{cam["node"]}" do-timestamp=true ! '
-            f"video/x-raw,width=640,height=480 ! videoconvert ! "
+            f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
+            f"video/x-raw,width=1280,height=720 ! videoconvert ! "
             f"videoflip video-direction={video_dir} ! videoconvert ! "
             f"gtk4paintablesink name=sink"
         )
@@ -754,7 +758,7 @@ class V60CameraApp(Gtk.Application):
         time.sleep(0.15)
         try:
             pipe = build_video_record_pipeline(
-                cam["node"], self.rec_path, headless=False, video_dir=ROTATIONS[self.rot_idx][0]
+                cam["camera_id"], self.rec_path, headless=False, video_dir=ROTATIONS[self.rot_idx][0]
             )
             sink = pipe.get_by_name("sink")
             if sink is not None:
@@ -886,7 +890,7 @@ def run_self_test() -> int:
             return 1
 
         mp4_path = os.path.join(tmp, "test.mp4")
-        pipe = build_video_record_pipeline(CAMERAS[0]["node"], mp4_path, headless=True, video_dir="90r")
+        pipe = build_video_record_pipeline(CAMERAS[0]["camera_id"], mp4_path, headless=True, video_dir="90r")
         ret = pipe.set_state(Gst.State.PLAYING)
         if ret == Gst.StateChangeReturn.FAILURE:
             pipe.set_state(Gst.State.NULL)
@@ -931,15 +935,6 @@ def main() -> int:
 
     if args.self_test:
         return run_self_test()
-
-    rt_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    os.makedirs(rt_dir, exist_ok=True)
-    lock_fp = open(os.path.join(rt_dir, "v60-camera.lock"), "w", encoding="utf-8")
-    try:
-        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        print("v60-camera.py is already running", file=sys.stderr)
-        return 0
 
     app = V60CameraApp()
     app_ref[0] = app
