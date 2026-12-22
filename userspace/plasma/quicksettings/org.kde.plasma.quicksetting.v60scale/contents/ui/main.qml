@@ -8,12 +8,13 @@ QS.QuickSetting {
     id: root
 
     property bool compactMode: false
+    readonly property bool isSpanish: Qt.locale().name.toLowerCase().startsWith("es")
     readonly property string toggleCmd: "/usr/local/bin/v60-scale toggle"
     readonly property string statusCmd: "/usr/local/bin/v60-scale status"
 
-    text: "Ajustar Pantalla"
+    text: isSpanish ? "Ajustar Pantalla" : "Display Scale"
     icon: "zoom-fit-best"
-    status: compactMode ? "Compacto (1.5x)" : "Móvil (2.65x)"
+    status: compactMode ? (isSpanish ? "Compacto (1.5x)" : "Compact (1.5x)") : (isSpanish ? "Móvil (2.65x)" : "Mobile (2.65x)")
     enabled: compactMode
     available: true
 

@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import subprocess
+import threading
 import time
 
 POLL_INTERVAL_S = 20.0
@@ -96,11 +97,10 @@ def provision_if_needed(node: str, needs_prov: bool):
 
 
 def main():
-    running = True
+    stop_evt = threading.Event()
 
     def stop_handler(signum, frame):
-        nonlocal running
-        running = False
+        stop_evt.set()
 
     signal.signal(signal.SIGTERM, stop_handler)
     signal.signal(signal.SIGINT, stop_handler)
@@ -111,56 +111,56 @@ def main():
     scan_sent_for_gap = False
     cooldown_until = 0.0
 
-    while running:
+    while not stop_evt.is_set():
         mm_state, _ = get_mm_modem_state()
         now = time.monotonic()
 
         if mm_state == "healthy":
             no_modem_since = None
             scan_sent_for_gap = False
-        else:
-            node = find_uim_node()
-            if node:
-                lock_sdx55_pcie_pm()
+
+        node = find_uim_node()
+        if node:
+            lock_sdx55_pcie_pm()
+            if mm_state != "healthy":
                 ensure_dms_online(node)
-                present, sig, needs_prov = query_uim_state(node)
-                transition_insert = (last_present is False and present)
-                sig_changed = (present and last_sig is not None and sig != last_sig)
+            present, sig, needs_prov = query_uim_state(node)
+            transition_insert = (last_present is False and present)
+            sig_changed = (present and last_sig is not None and sig != last_sig)
 
-                if transition_insert or sig_changed:
-                    print(f"SIM hot-plug detected on qrtr://{node} ({sig}); reprobing modem")
+            if transition_insert or sig_changed:
+                print(f"SIM hot-plug detected on qrtr://{node} ({sig}); reprobing modem")
+                provision_if_needed(node, needs_prov)
+                cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+            elif present and mm_state == "sim-missing" and now >= cooldown_until:
+                print(f"SIM present on qrtr://{node} while MM reports sim-missing; refreshing once")
+                provision_if_needed(node, needs_prov)
+                if stop_evt.wait(5.0):
+                    break
+                mm_after, _ = get_mm_modem_state()
+                if mm_after == "sim-missing":
+                    print("Restarting ModemManager once to clear sim-missing state")
+                    run_cmd(["systemctl", "restart", "ModemManager.service"], timeout=20.0)
+                cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+            elif mm_state == "none":
+                if no_modem_since is None:
+                    no_modem_since = now
+                elif (now - no_modem_since) >= NO_MODEM_GRACE_S and not scan_sent_for_gap:
+                    print(f"QRTR UIM active on qrtr://{node} with no MM modem after {NO_MODEM_GRACE_S:.0f}s; triggering mmcli -S")
                     provision_if_needed(node, needs_prov)
-                    cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
-                elif present and mm_state == "sim-missing" and now >= cooldown_until:
-                    print(f"SIM present on qrtr://{node} while MM reports sim-missing; refreshing once")
-                    provision_if_needed(node, needs_prov)
-                    time.sleep(5.0)
+                    scan_sent_for_gap = True
+                    if stop_evt.wait(5.0):
+                        break
                     mm_after, _ = get_mm_modem_state()
-                    if mm_after == "sim-missing":
-                        print("Restarting ModemManager once to clear sim-missing state")
+                    if mm_after == "none" and now >= cooldown_until:
+                        print("Restarting ModemManager once after post-UIM gap")
                         run_cmd(["systemctl", "restart", "ModemManager.service"], timeout=20.0)
-                    cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
-                elif mm_state == "none":
-                    if no_modem_since is None:
-                        no_modem_since = now
-                    elif (now - no_modem_since) >= NO_MODEM_GRACE_S and not scan_sent_for_gap:
-                        print(f"QRTR UIM active on qrtr://{node} with no MM modem after {NO_MODEM_GRACE_S:.0f}s; triggering mmcli -S")
-                        provision_if_needed(node, needs_prov)
-                        scan_sent_for_gap = True
-                        time.sleep(5.0)
-                        mm_after, _ = get_mm_modem_state()
-                        if mm_after == "none" and now >= cooldown_until:
-                            print("Restarting ModemManager once after post-UIM gap")
-                            run_cmd(["systemctl", "restart", "ModemManager.service"], timeout=20.0)
-                            cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
+                        cooldown_until = time.monotonic() + RESTART_COOLDOWN_S
 
-                last_present = present
-                last_sig = sig
+            last_present = present
+            last_sig = sig
 
-        for _ in range(int(POLL_INTERVAL_S * 2)):
-            if not running:
-                break
-            time.sleep(0.5)
+        stop_evt.wait(POLL_INTERVAL_S)
 
 
 if __name__ == "__main__":

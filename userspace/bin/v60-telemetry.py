@@ -396,7 +396,10 @@ class SlowProbeWorker(QThread):
 
                 amx = self._run(["sh", "-c", "amixer -c 0 contents 2>/dev/null | grep -A2 -i Headphone"])
                 info["jack"] = tr("Conectado") if "values=on" in amx else tr("Desconectado")
-                info["waydroid"] = subprocess.call(["pgrep", "-f", "lxc-start.*waydroid"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+                try:
+                    info["waydroid"] = subprocess.run(["pgrep", "-f", "lxc-start.*waydroid"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0).returncode == 0
+                except Exception:
+                    info["waydroid"] = False
                 if self._running:
                     self.data_ready.emit(info)
 
@@ -1194,10 +1197,12 @@ class V60Telemetry(QMainWindow):
             gov_cpu = rsys("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "--")
             gov_gpu = rsys("/sys/class/devfreq/3d00000.gpu/governor", "--")
             self.p_gov.setText(f"CPU {gov_cpu} · GPU {gov_gpu}")
-            if tc >= 85:
-                self._set_pill(self.p_tr, "PillNo", tr("Caliente ({tc}°C)", tc=tc))
-            elif tc >= 75:
-                self._set_pill(self.p_tr, "PillWarn", tr("Templado ({tc}°C)", tc=tc))
+            skin_t = th.get("skin-thermal", 0)
+            pmic_t = th.get("pm8150l-thermal", 0)
+            if tc >= 85 or bt >= 46.0 or skin_t >= 54 or pmic_t >= 60:
+                self._set_pill(self.p_tr, "PillNo", tr("Caliente ({tc}°C)", tc=max(tc, int(bt), skin_t)))
+            elif tc >= 75 or bt >= 43.0 or skin_t >= 50 or pmic_t >= 55:
+                self._set_pill(self.p_tr, "PillWarn", tr("Templado ({tc}°C)", tc=max(tc, int(bt), skin_t)))
             else:
                 self._set_pill(self.p_tr, "PillOk", tr("Fresco ({tc}°C)", tc=tc))
 

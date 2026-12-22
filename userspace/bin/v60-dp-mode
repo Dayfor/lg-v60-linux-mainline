@@ -106,11 +106,24 @@ def main():
         print(f"Modo {tw}x{th}@{thz} no disponible en el EDID de {dp_name}.", file=sys.stderr)
         raise SystemExit(1)
 
+    dsi_w = 1640
+    try:
+        jr = run_kscreen(["-j"])
+        if jr.returncode == 0:
+            jdata = json.loads(jr.stdout)
+            for out in jdata.get("outputs", []):
+                if out.get("name") == "DSI-1":
+                    sc = float(out.get("scale") or 1.5)
+                    dsi_w = max(400, int(round(2460.0 / max(0.5, sc))))
+                    break
+    except Exception:
+        pass
+
     res = run_kscreen([
         f"output.{dp_name}.enable",
         f"output.{dp_name}.mode.{best_id}",
         f"output.{dp_name}.scale.{scale}",
-        f"output.{dp_name}.position.1640,0",
+        f"output.{dp_name}.position.{dsi_w},0",
         "output.DSI-1.rotation.right",
         "output.DSI-1.position.0,0",
         f"output.{dp_name}.priority.1",

@@ -43,6 +43,9 @@ RO_BASES = (
 )
 
 MAX_RETRIES = 5
+MAX_WRQ_BYTES = 16 * 1024 * 1024
+WORKER_SEM = threading.BoundedSemaphore(8)
+WRITE_LOCK = threading.Lock()
 
 
 def _load_libc():
@@ -360,9 +363,13 @@ def handle_wrq(peer, name, opts):
             return
 
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        blksize = max(8, min(16384, int(opts.get("blksize", 512))))
-        wsize = max(1, min(4, int(opts.get("wsize", 1))))
-        seek_off = max(0, int(opts.get("seek", 0))) if "seek" in opts else None
+        try:
+            blksize = max(8, min(16384, int(opts.get("blksize", 512))))
+            wsize = max(1, min(4, int(opts.get("wsize", 1))))
+            seek_off = max(0, int(opts.get("seek", 0))) if "seek" in opts else None
+        except ValueError:
+            send_error(sock, peer, ERR_ILLEGAL, "Invalid TFTP option")
+            return
         tmo = timeout_seconds(opts)
 
         reply_opts = {}
@@ -413,6 +420,10 @@ def handle_wrq(peer, name, opts):
             got_first = True
 
             if blk == expected_blk:
+                if len(buf) + len(payload) > MAX_WRQ_BYTES:
+                    log(f"WRQ {name} exceeded {MAX_WRQ_BYTES}B limit")
+                    send_error(sock, peer, ERR_ILLEGAL, "File too large")
+                    return
                 buf.extend(payload)
                 expected_blk = (expected_blk + 1) & 0xFFFF
                 since_ack += 1
@@ -425,17 +436,22 @@ def handle_wrq(peer, name, opts):
                 sock.sendto(struct.pack(">HH", OP_ACK, (expected_blk - 1) & 0xFFFF), peer[0], peer[1])
                 since_ack = 0
 
-        if seek_off is not None and os.path.exists(path):
-            with open(path, "r+b") as f:
-                f.seek(seek_off)
-                f.write(buf)
-        else:
-            tmp_path = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
-            with open(tmp_path, "wb") as f:
-                if seek_off:
+        with WRITE_LOCK:
+            if seek_off is not None and os.path.exists(path):
+                with open(path, "r+b") as f:
                     f.seek(seek_off)
-                f.write(buf)
-            os.replace(tmp_path, path)
+                    f.write(buf)
+                    f.flush()
+                    os.fsync(f.fileno())
+            else:
+                tmp_path = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
+                with open(tmp_path, "wb") as f:
+                    if seek_off:
+                        f.seek(seek_off)
+                    f.write(buf)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_path, path)
         log(f"WRQ {name} done ({len(buf)} B)")
     except Exception as exc:
         log(f"WRQ {name} error: {exc}")
@@ -502,7 +518,15 @@ def main():
 
         op, name, _mode, opts = req
         target = handle_rrq if op == OP_RRQ else handle_wrq
-        threading.Thread(target=target, args=(peer, name, opts), daemon=True).start()
+        def _bounded(fn, p, n, o):
+            try:
+                fn(p, n, o)
+            finally:
+                WORKER_SEM.release()
+        if WORKER_SEM.acquire(blocking=False):
+            threading.Thread(target=_bounded, args=(target, peer, name, opts), daemon=True).start()
+        else:
+            log(f"busy: dropping request {name} from {peer[0]}:{peer[1]}")
 
     return 0
 

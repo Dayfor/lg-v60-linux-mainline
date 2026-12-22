@@ -454,7 +454,7 @@ class DisplayPortWin(QMainWindow):
             run_cmd([
                 "kscreen-doctor",
                 "output.DSI-1.enable",
-                "output.DSI-1.rotation.left",
+                "output.DSI-1.rotation.right",
                 "output.DSI-1.scale.1.5",
                 "output.DSI-1.position.0,0",
                 f"output.{self.ext_name}.enable",
@@ -576,7 +576,7 @@ class DisplayPortWin(QMainWindow):
 if __name__ == "__main__":
     if "--cli-landscape" in sys.argv:
         outs = parse_outputs()
-        args = ["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.left", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0"]
+        args = ["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.right", "output.DSI-1.scale.1.5", "output.DSI-1.position.0,0"]
         for n, i in outs.items():
             if n != "DSI-1" and i["connected"]:
                 args += [f"output.{n}.enable", f"output.{n}.position.1640,0"]

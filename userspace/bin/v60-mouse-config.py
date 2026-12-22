@@ -928,10 +928,19 @@ class MouseConfigApp(QMainWindow):
         self.test_open_btn.setText(tr("Ocultar probador" if vis else "Abrir probador"))
         # Pause kinetic scroller only while test pad is open so dragging works inside the pad
         sc = self.control_scroll
+        vp = sc.viewport()
         if vis:
-            QScroller.ungrabGesture(sc.viewport())
+            QScroller.ungrabGesture(vp)
         else:
-            QScroller.grabGesture(sc.viewport(), QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+            QScroller.grabGesture(vp, QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+            props = QScroller.scroller(vp).scrollerProperties()
+            props.setScrollMetric(QScrollerProperties.ScrollMetric.DragStartDistance, 0.004)
+            props.setScrollMetric(QScrollerProperties.ScrollMetric.DecelerationFactor, 0.88)
+            props.setScrollMetric(
+                QScrollerProperties.ScrollMetric.HorizontalOvershootPolicy,
+                QScrollerProperties.OvershootPolicy.OvershootAlwaysOff,
+            )
+            QScroller.scroller(vp).setScrollerProperties(props)
 
     def _toggle_mouse_mode(self):
         target = "off" if self.daemon_active else "on"
@@ -946,10 +955,13 @@ class MouseConfigApp(QMainWindow):
 
     def _restart_service(self):
         self.sub_lbl.setText(tr("Reiniciando v60-mouse.service..."))
-        try:
-            subprocess.Popen(["pkexec", "systemctl", "restart", "v60-mouse.service"])
-        except OSError:
-            pass
+        import threading
+        def _do():
+            try:
+                subprocess.run(["pkexec", "systemctl", "restart", "v60-mouse.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15.0)
+            except Exception:
+                pass
+        threading.Thread(target=_do, daemon=True).start()
         QTimer.singleShot(1400, self.refresh_status)
 
     def refresh_status(self):

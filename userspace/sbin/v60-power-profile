@@ -3,6 +3,10 @@ set -euo pipefail
 
 GPU_GOV="/sys/class/devfreq/3d00000.gpu/governor"
 
-# Mantener siempre el gobernador stock de Qualcomm (msm-adreno-tz, 8 OPPs 150-800 MHz)
-echo "msm-adreno-tz" > "$GPU_GOV" 2>/dev/null || true
-logger -t v60-power "GPU governor -> msm-adreno-tz (stock Qualcomm 8 OPPs)"
+# Mantener siempre el gobernador stock de Qualcomm (msm-adreno-tz) sin repetir escrituras/logs en cada uevent
+[ -r "$GPU_GOV" ] || exit 0
+CUR="$(cat "$GPU_GOV" 2>/dev/null || true)"
+if [ "$CUR" != "msm-adreno-tz" ]; then
+    echo "msm-adreno-tz" > "$GPU_GOV" 2>/dev/null || true
+    logger -t v60-power "GPU governor -> msm-adreno-tz (stock Qualcomm 8 OPPs)"
+fi

@@ -1066,8 +1066,15 @@ def read_live_telemetry(prev_cpu=None):
     bat_ma = i_ua / 1000.0
     bat_temp = _read_sys_int("/sys/class/power_supply/qcom-battery/temp", 300) / 10.0
     ce = _read_sys_str("/sys/class/power_supply/pm8150b-charger/charging_enabled", "1")
+    on = _read_sys_str("/sys/class/power_supply/pm8150b-charger/online", "0")
+    qi_on = _read_sys_str("/sys/class/power_supply/wireless/online", "0")
     st = _read_sys_str("/sys/class/power_supply/qcom-battery/status", "--")
-    bat_mode = "BYP" if ce == "0" else ("CHG" if st == "Charging" else "BAT")
+    if ce == "0":
+        bat_mode = "BYP"
+    elif (st == "Charging" or on == "1" or qi_on == "1") and i_ua >= -50000:
+        bat_mode = "QI" if (qi_on == "1" and on != "1") else "CHG"
+    else:
+        bat_mode = "BAT"
 
     cpu_temp = gpu_temp = 0
     for p in glob.glob("/sys/class/thermal/thermal_zone*/type"):

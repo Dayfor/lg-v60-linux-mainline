@@ -53,6 +53,7 @@ function _v60IsDisabled(w) {{
 
 function _v60IsManaged(w) {{
     if (!w || !w.normalWindow || w.specialWindow || w.desktopWindow || w.dock) return false;
+    if (w.output && String(w.output.name || "").indexOf("DP-") === 0) return false;
     var r = _v60Norm(w.resourceClass);
     if (r.indexOf("v60-float-hubd") >= 0 || r.indexOf("v60-nav-back") >= 0 || r === "plasmashell" || r === "kwin_wayland") return false;
     return true;
@@ -90,6 +91,7 @@ function _v60HookWindow(w) {{
     if (key) _v60_hooked[key] = true;
     try {{
         w.frameGeometryChanged.connect(function() {{ _v60FitWindow(w); }});
+        w.closed.connect(function() {{ if (key) delete _v60_hooked[key]; }});
     }} catch (e) {{}}
     _v60FitWindow(w);
 }}
@@ -125,13 +127,16 @@ class PhocFitDaemon:
         return False
 
     def _unload_kwin_script(self):
-        subprocess.run(
-            ["qdbus6", "org.kde.KWin", "/Scripting", "unloadScript", phoc.SCRIPT_NAME],
-            env=phoc.session_env(),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=2.0,
-        )
+        try:
+            subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/Scripting", "unloadScript", phoc.SCRIPT_NAME],
+                env=phoc.session_env(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2.0,
+            )
+        except Exception:
+            pass
 
     def _reload_kwin_script(self):
         phoc.sync_desktop_overrides(self.cfg)
@@ -142,22 +147,25 @@ class PhocFitDaemon:
         js = build_kwin_js(self.cfg)
         with open(SCRIPT_PATH, "w", encoding="utf-8") as f:
             f.write(js)
-        r = subprocess.run(
-            ["qdbus6", "org.kde.KWin", "/Scripting", "loadScript", SCRIPT_PATH, phoc.SCRIPT_NAME],
-            env=phoc.session_env(),
-            capture_output=True,
-            text=True,
-            timeout=2.5,
-        )
-        sid = (r.stdout or "").strip()
-        if sid.isdigit():
-            subprocess.run(
-                ["qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "run"],
+        try:
+            r = subprocess.run(
+                ["qdbus6", "org.kde.KWin", "/Scripting", "loadScript", SCRIPT_PATH, phoc.SCRIPT_NAME],
                 env=phoc.session_env(),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
                 timeout=2.5,
             )
+            sid = (r.stdout or "").strip()
+            if sid.isdigit():
+                subprocess.run(
+                    ["qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "run"],
+                    env=phoc.session_env(),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2.5,
+                )
+        except Exception:
+            pass
 
     def _start_socket(self):
         try:

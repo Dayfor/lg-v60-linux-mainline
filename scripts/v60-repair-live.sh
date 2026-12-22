@@ -112,9 +112,38 @@ PY
     chown "$TARGET_USER:$TARGET_GROUP" "$PDRC"
 fi
 
-echo "=== [7/7] Corrigiendo perfiles Wi-Fi guardados a powersave=2 ==="
+echo "=== [7/8] Corrigiendo perfiles Wi-Fi guardados a powersave=2 ==="
 for nmc in /etc/NetworkManager/system-connections/*.nmconnection; do
     [ -f "$nmc" ] && sed -i 's/^powersave=3$/powersave=2/' "$nmc"
 done
+
+echo "=== [8/8] Saneando Armada Gaming, Steam symlinks, apt-daily, keyboard y hals.conf ==="
+# [LIVE-28] Corregir rutas rotas de Armada OS en Mobian
+if [ -f /opt/armada-gaming/armada-lib/armada_perf.py ]; then
+    sed -i 's|/usr/libexec/armada/device-env|/opt/armada-gaming/armada-libexec/device-env|g' /opt/armada-gaming/armada-lib/armada_perf.py
+fi
+# [LIVE-15] & [LIVE-23] Limpiar enlaces corruptos con contrabarras de Windows y permisos en Steam
+if [ -d "$TARGET_HOME/.local/share/Steam" ]; then
+    find "$TARGET_HOME/.local/share/Steam" -maxdepth 1 -name '*\\*' -delete 2>/dev/null || true
+fi
+if [ -d "$TARGET_HOME/.steam" ]; then
+    rm -f "$TARGET_HOME/.steam/steam.pid" "$TARGET_HOME/.steam/steam.pipe"
+    chmod 0644 "$TARGET_HOME/.steam/registry.vdf" "$TARGET_HOME/.steam/exportedsettings.json" 2>/dev/null || true
+fi
+# [LIVE-25] Desactivar actualizaciones desatendidas en Debian rolling forky/sid
+for unit in apt-daily.timer apt-daily-upgrade.timer; do
+    systemctl disable --now "$unit" 2>/dev/null || true
+done
+# [LIVE-26] Teclado consola en español
+if [ -f /etc/default/keyboard ]; then
+    sed -i 's/^XKBLAYOUT="us"/XKBLAYOUT="es"/' /etc/default/keyboard
+fi
+# [LIVE-22] Retirar sensors.sar.so no soportado y asegurar salto de línea final en hals.conf
+if [ -f /usr/share/qcom/hals.conf ]; then
+    sed -i '/sensors\.sar\.so/d' /usr/share/qcom/hals.conf
+    sed -i -e '$a\' /usr/share/qcom/hals.conf
+fi
+# [LIVE-05] Habilitar guardado periódico del reloj RTC cada 15 min
+systemctl enable --now v60-rtc-save.timer 2>/dev/null || true
 
 echo "Saneamiento en vivo completado. Reinicia o recarga servicios para aplicar todos los cambios."

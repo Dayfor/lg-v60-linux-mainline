@@ -1,0 +1,6 @@
+[Unit]
+Description=LG V60 Periodic RTC Epoch Save
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/v60-rtc-restore save

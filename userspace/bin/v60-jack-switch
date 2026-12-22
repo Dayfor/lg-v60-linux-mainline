@@ -281,8 +281,13 @@ class AudioHotplugRouter:
         mac_us = m.group(1)
         if mac_us in self.avrcp_boosted_macs:
             return
-        dev_path = f"/org/bluez/hci0/dev_{mac_us}"
         try:
+            tree = subprocess.run(
+                ["busctl", "--system", "tree", "--list", "org.bluez"],
+                capture_output=True, text=True, timeout=3.0
+            )
+            dev_m = re.search(rf"(/org/bluez/hci\d+/dev_{re.escape(mac_us)})(?:\s|$)", tree.stdout)
+            dev_path = dev_m.group(1) if dev_m else f"/org/bluez/hci0/dev_{mac_us}"
             ctrl = subprocess.run(
                 ["busctl", "--system", "get-property", "org.bluez", dev_path,
                  "org.bluez.MediaControl1", "Connected"],
@@ -290,10 +295,6 @@ class AudioHotplugRouter:
             )
             if ctrl.returncode != 0 or "true" not in ctrl.stdout.lower():
                 return
-            tree = subprocess.run(
-                ["busctl", "--system", "tree", "--list", "org.bluez"],
-                capture_output=True, text=True, timeout=3.0
-            )
             fd_paths = re.findall(rf"(/org/bluez/hci\d+/dev_{re.escape(mac_us)}/sep\d+/fd\d+)", tree.stdout)
             for fd_path in fd_paths:
                 vol_prop = subprocess.run(
@@ -347,6 +348,8 @@ class AudioHotplugRouter:
                 active_bt_macs.add(m.group(1))
         self.avrcp_boosted_macs &= active_bt_macs
 
+        if not self.numids:
+            self.numids = find_jack_numids()
         hp_plugged = read_jack_plugged(self.numids.get("Headphone Jack"))
         mic_plugged = read_jack_plugged(self.numids.get("Mic Jack"))
         dp_plugged = read_jack_plugged(self.numids.get("DP0 Jack"))
@@ -398,14 +401,20 @@ class AudioHotplugRouter:
             print(f"[{reason}] source -> {src_id} ({src_name}) [mic={mic_plugged}]")
 
     def evdev_worker(self):
-        devs = find_jack_event_devs()
         fds = {}
-        for path in devs:
-            try:
-                fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
-                print(f"Watching {path} for EV_SW jack events")
-            except OSError:
-                pass
+        for _ in range(15):
+            if not self.running:
+                return
+            for path in find_jack_event_devs():
+                if path not in fds.values():
+                    try:
+                        fds[os.open(path, os.O_RDONLY | os.O_NONBLOCK)] = path
+                        print(f"Watching {path} for EV_SW jack events")
+                    except OSError:
+                        pass
+            if fds:
+                break
+            time.sleep(2.0)
         if not fds:
             return
         while self.running:
@@ -457,8 +466,8 @@ class AudioHotplugRouter:
                         break
                     low = line.lower()
                     if (
-                        ("event 'new'" in low or "event 'remove'" in low or "event 'change'" in low)
-                        and ("on sink #" in low or "on source #" in low or "on card #" in low)
+                        (("event 'new'" in low or "event 'remove'" in low) and ("on sink #" in low or "on source #" in low or "on card #" in low))
+                        or ("event 'change'" in low and "on card #" in low)
                     ):
                         self.trigger("pactl-event")
             except Exception:

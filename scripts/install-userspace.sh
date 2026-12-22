@@ -138,7 +138,7 @@ done
 echo "=== 3. Instalando unidades systemd hardware y drop-ins ==="
 install -d -m 0755 /etc/systemd/system
 rm -f /etc/systemd/system/v60-cpu-efficiency.service /etc/systemd/system/v60-firmware-setup.service /etc/systemd/system/v60-usb-net.service
-for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-rtc-restore.service v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
+for svc in hexagonrpcd.service v60-automount@.service v60-display-wake.service v60-modem-rfs-sync.service v60-power-tune.service v60-rtc-restore.service v60-rtc-save.service v60-rtc-save.timer v60-sdx55-rfsd.service v60-sensor-kick.service v60-sim-hotplug.service v60-thermal-manager.service; do
     install -m 0644 "$US/systemd/system/$svc" "/etc/systemd/system/$svc"
 done
 for d in accounts-daemon.service.d bootmac-bluetooth.service.d hexagonrpcd.service.d iio-sensor-proxy.service.d ModemManager.service.d qcom-modem-setup.service.d sddm.service.d; do
@@ -213,7 +213,7 @@ install -d -m 0755 /usr/share/alsa/ucm2/LG/timelm /usr/share/alsa/ucm2/conf.d/sm
 install -m 0644 "$US/alsa-ucm2/LG/timelm/"*.conf /usr/share/alsa/ucm2/LG/timelm/
 /usr/local/sbin/v60-ucm2-sync
 cat << 'APTEOF' > /etc/apt/apt.conf.d/99-v60-ucm2
-DPkg::Post-Invoke { "if [ -x /usr/local/sbin/v60-ucm2-sync ]; then /usr/local/sbin/v60-ucm2-sync; fi"; };
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/v60-ucm2-sync ]; then /usr/local/sbin/v60-ucm2-sync; fi; if [ -x /usr/local/sbin/v60-fix-plasma-wifi ]; then /usr/local/sbin/v60-fix-plasma-wifi || true; fi; if [ -x /usr/local/sbin/v60-bt-printer-setup ]; then /usr/local/sbin/v60-bt-printer-setup || true; fi"; };
 APTEOF
 chmod 0644 /etc/apt/apt.conf.d/99-v60-ucm2
 if [ -d "$US/pipewire/pipewire.conf.d" ]; then
@@ -343,7 +343,7 @@ if ! is_chroot_like; then
     sysctl --system >/dev/null 2>&1 || true
     systemctl unmask bootmac-bluetooth.service 2>/dev/null || true
     systemctl enable bootmac-bluetooth.service 2>/dev/null || true
-    systemctl enable --now v60-rtc-restore.service v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service || true
+    systemctl enable --now v60-rtc-restore.service v60-rtc-save.timer v60-power-tune.service v60-sensor-kick.service v60-thermal-manager.service v60-sim-hotplug.service v60-modem-rfs-sync.service v60-sdx55-rfsd.service hexagonrpcd.service || true
     systemctl enable v60-display-wake.service || true
     TARGET_UID="$(id -u "$TARGET_USER")"
     if [ -S "/run/user/$TARGET_UID/bus" ]; then
