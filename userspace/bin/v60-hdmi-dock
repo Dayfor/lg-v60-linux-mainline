@@ -2,6 +2,7 @@
 """PC Mode & OLED-blank helper for LG V60 on Plasma Mobile 6."""
 
 import glob
+import json
 import os
 import re
 import signal
@@ -151,6 +152,22 @@ def pick_safe_mode(modes):
     return (modes[0][0], "1", "default") if modes else (None, "1", "auto")
 
 
+def dsi_logical_width(default_w: int = 1640) -> int:
+    try:
+        jr = run_cmd(["kscreen-doctor", "-j"], timeout=6.0)
+        if jr.returncode == 0:
+            jdata = json.loads(jr.stdout)
+            for out in jdata.get("outputs", []):
+                if out.get("name") == "DSI-1":
+                    sc = float(out.get("scale") or 1.5)
+                    sz = out.get("size") or {}
+                    phys = max(int(sz.get("width") or 2460), int(sz.get("height") or 2460))
+                    return max(400, int(round(phys / max(0.5, sc))))
+    except Exception:
+        pass
+    return default_w
+
+
 def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
     run_cmd(["kscreen-doctor", "output.DSI-1.autoRotatePolicy.never"], timeout=6.0)
     run_cmd(["kscreen-doctor", f"output.{dp_name}.enable"], timeout=8.0)
@@ -162,13 +179,14 @@ def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
         print(f"{dp_name} not available in kscreen-doctor", file=sys.stderr)
         return False
 
+    dsi_w = dsi_logical_width()
     mid, scale, label = pick_safe_mode(info["modes"])
     args = ["kscreen-doctor", f"output.{dp_name}.enable"]
     if mid:
         args.append(f"output.{dp_name}.mode.{mid}")
     args.extend([
         f"output.{dp_name}.scale.{scale}",
-        f"output.{dp_name}.position.1640,0",
+        f"output.{dp_name}.position.{dsi_w},0",
         "output.DSI-1.rotation.right",
         "output.DSI-1.position.0,0",
         f"output.{dp_name}.priority.1",
@@ -191,11 +209,12 @@ def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
         return False
 
     time.sleep(0.5)
+    dsi_w = dsi_logical_width()
     run_cmd([
         "kscreen-doctor",
         "output.DSI-1.rotation.right",
         "output.DSI-1.position.0,0",
-        f"output.{dp_name}.position.1640,0",
+        f"output.{dp_name}.position.{dsi_w},0",
     ], timeout=8.0)
     if blank:
         blank_oled()

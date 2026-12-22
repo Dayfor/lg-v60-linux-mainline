@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Safe resolution & refresh-rate switcher for DP-1 on LG V60."""
 
+import json
 import os
 import re
 import subprocess
