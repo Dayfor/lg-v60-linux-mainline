@@ -74,6 +74,8 @@ struct idtp9222_chg {
 	struct gpio_desc *detached_gpio;
 	struct gpio_desc *fault_gpio;
 	struct gpio_desc *disable_gpio;
+	int detached_irq;
+	int fault_irq;
 
 	struct mutex lock;
 	struct delayed_work state_work;
@@ -293,11 +295,20 @@ static irqreturn_t idtp9222_fault_irq(int irq, void *data)
 
 	mutex_lock(&wlc->lock);
 	if (wlc->onpad) {
-		idtp9222_read_reg(wlc, REG_ADDR_INT, &intr);
-		dev_warn(wlc->dev, "IDT P9222 fault interrupt (INT=0x%02x)\n", intr);
+		if (!idtp9222_read_reg(wlc, REG_ADDR_INT, &intr)) {
+			dev_warn(wlc->dev, "IDT P9222 fault interrupt (INT=0x%02x)\n", intr);
+			/* Bit 6/7 indicate over-temperature or over-voltage/current fault */
+			if (intr & (BIT(6) | BIT(7))) {
+				dev_err(wlc->dev, "IDT P9222 critical fault/overtemp (0x%02x), signaling EPT\n", intr);
+				idtp9222_write_reg(wlc, REG_ADDR_EPT, EPT_BY_NORESPONSE);
+				idtp9222_write_reg(wlc, REG_ADDR_COMMAND, SEND_EPT);
+			}
+			idtp9222_write_reg(wlc, REG_ADDR_INT, intr);
+		}
 	}
 	mutex_unlock(&wlc->lock);
 
+	power_supply_changed(wlc->psy);
 	mod_delayed_work(system_dfl_wq, &wlc->state_work, msecs_to_jiffies(50));
 	return IRQ_HANDLED;
 }
@@ -534,6 +545,7 @@ static int idtp9222_probe(struct i2c_client *client)
 	if (wlc->detached_gpio) {
 		irq = gpiod_to_irq(wlc->detached_gpio);
 		if (irq >= 0) {
+			wlc->detached_irq = irq;
 			ret = devm_request_threaded_irq(wlc->dev, irq, NULL,
 							idtp9222_detached_irq,
 							IRQF_TRIGGER_RISING |
@@ -549,6 +561,7 @@ static int idtp9222_probe(struct i2c_client *client)
 	if (wlc->fault_gpio) {
 		irq = gpiod_to_irq(wlc->fault_gpio);
 		if (irq >= 0) {
+			wlc->fault_irq = irq;
 			ret = devm_request_threaded_irq(wlc->dev, irq, NULL,
 							idtp9222_fault_irq,
 							IRQF_TRIGGER_FALLING |
@@ -560,9 +573,39 @@ static int idtp9222_probe(struct i2c_client *client)
 		}
 	}
 
+	device_init_wakeup(wlc->dev, true);
 	idtp9222_update_state(wlc);
 	return 0;
 }
+
+static int __maybe_unused idtp9222_suspend(struct device *dev)
+{
+	struct idtp9222_chg *wlc = dev_get_drvdata(dev);
+
+	if (device_may_wakeup(dev)) {
+		if (wlc->detached_irq > 0)
+			enable_irq_wake(wlc->detached_irq);
+		if (wlc->fault_irq > 0)
+			enable_irq_wake(wlc->fault_irq);
+	}
+	return 0;
+}
+
+static int __maybe_unused idtp9222_resume(struct device *dev)
+{
+	struct idtp9222_chg *wlc = dev_get_drvdata(dev);
+
+	if (device_may_wakeup(dev)) {
+		if (wlc->detached_irq > 0)
+			disable_irq_wake(wlc->detached_irq);
+		if (wlc->fault_irq > 0)
+			disable_irq_wake(wlc->fault_irq);
+	}
+	mod_delayed_work(system_dfl_wq, &wlc->state_work, msecs_to_jiffies(100));
+	return 0;
+}
+
+static SIMPLE_DEV_PM_OPS(idtp9222_pm_ops, idtp9222_suspend, idtp9222_resume);
 
 static const struct of_device_id idtp9222_of_match[] = {
 	{ .compatible = "idt,p9222-charger" },
@@ -580,6 +623,7 @@ static struct i2c_driver idtp9222_driver = {
 	.driver = {
 		.name = IDTP9222_DRV_NAME,
 		.of_match_table = idtp9222_of_match,
+		.pm = &idtp9222_pm_ops,
 	},
 	.probe = idtp9222_probe,
 	.id_table = idtp9222_id_table,

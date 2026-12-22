@@ -599,7 +599,8 @@ static ssize_t set_fade_term_param(struct kobject *obj,
 
 	int value;
 	unsigned val = count;
-	sscanf(buf, "%d", &value);
+	if (kstrtoint(buf, 10, &value) < 0)
+        return -EINVAL;
 	fade_term_debug_param = value;
 
 	pr_info("%s() : new mute term = %d", __func__, get_fade_term_define());
@@ -626,7 +627,8 @@ static ssize_t set_fade_mute_param(struct kobject *obj,
 
 	int value;
 	unsigned val = count;
-	sscanf(buf, "%d", &value);
+	if (kstrtoint(buf, 10, &value) < 0)
+        return -EINVAL;
 	fade_count_debug_param = value;
 
 	pr_info("%s() : new mute count = %d", __func__, get_fade_count_define());
@@ -834,7 +836,7 @@ static void es9218_reset_gpio_H(void)
     pr_info("%s(): pa_gpio_level = %d\n", __func__, gpiod_get_value_cansleep(g_es9218_priv->es9218_data->reset_gpio));
 
     if(g_es9218_priv->es9218_data->headset_state) {
-        mdelay(1);
+        usleep_range(1000, 1500);
         es9218_hsdet_l_switch_gpio_H();
     } else {
         pr_info("%s: Headset removal status. So, don't set to high switch pin.[%d]\n", __func__, g_es9218_priv->es9218_data->headset_state);
@@ -848,7 +850,7 @@ static void es9218_reset_gpio_L(void)
 #endif
 
     es9218_hsdet_l_switch_gpio_L();
-    mdelay(1);
+    usleep_range(1000, 1500);
 
     gpiod_set_value_cansleep(g_es9218_priv->es9218_data->reset_gpio, 0);
 
@@ -1017,7 +1019,7 @@ static int es9219c_sabre_clk_source_set(unsigned int clk_source, unsigned int pl
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_199, 0xC4);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_201, 0x01);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_193, 0xCC);
-		   mdelay(1);
+		   usleep_range(1000, 1500);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_201, 0x11);
 
 		}
@@ -1036,7 +1038,7 @@ static int es9219c_sabre_clk_source_set(unsigned int clk_source, unsigned int pl
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_199, 0xC4);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_201, 0x02);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_193, 0xCC);
-		   mdelay(1);
+		   usleep_range(1000, 1500);
 		   ret = es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_201, 0x12);
 
 		   g_es9218_priv->i2c_client->addr = ES9219C_SLAVE_ADDR_1;
@@ -1369,7 +1371,8 @@ static ssize_t set_forced_left_volume(struct kobject *obj,
                    struct kobj_attribute *attr,
                    const char *buf, size_t count) {
     int input_val; // value representing dB decrease for left channel
-    sscanf(buf, "%d", &input_val);
+    if (kstrtoint(buf, 10, &input_val) < 0)
+        return -EINVAL;
 
 	/* NOTE: This value is halved internally, so there's no need to use float */
 	g_left_volume = input_val;
@@ -1390,7 +1393,8 @@ static ssize_t set_forced_right_volume(struct kobject *obj,
                    struct kobj_attribute *attr,
                    const char *buf, size_t count) {
     int input_val; // value representing dB decrease for left channel
-    sscanf(buf, "%d", &input_val);
+    if (kstrtoint(buf, 10, &input_val) < 0)
+        return -EINVAL;
 
 	/* NOTE: This value is halved internally, so there's no need to use float */
 	g_right_volume = input_val;
@@ -1413,7 +1417,8 @@ static ssize_t set_forced_headset_type(struct kobject *obj,
                    const char *buf, size_t count)
 {
     int input_val; //0, 1, 2
-    sscanf(buf, "%d", &input_val);
+    if (kstrtoint(buf, 10, &input_val) < 0)
+        return -EINVAL;
     
     es9218p_sabre_hifi2lpb();
     g_volume = 0;
@@ -1444,7 +1449,8 @@ static ssize_t set_forced_avc_volume(struct kobject *obj,
                    const char *buf, size_t count)
 {
     int input_vol;
-    sscanf(buf, "%d", &input_vol);
+    if (kstrtoint(buf, 10, &input_vol) < 0)
+        return -EINVAL;
 
     if ( es9218_power_state < ESS_PS_HIFI ) {
         pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
@@ -1477,7 +1483,8 @@ static ssize_t set_forced_ess_filter(struct kobject *obj,
                    const char *buf, size_t count)
 {
     int input_filter;
-    sscanf(buf, "%d", &input_filter);
+    if (kstrtoint(buf, 10, &input_filter) < 0)
+        return -EINVAL;
 
     if ( es9218_power_state < ESS_PS_HIFI ) {
         pr_debug("%s() : invalid state = %s\n", __func__, power_state[es9218_power_state]);
@@ -1803,7 +1810,7 @@ static int  es9218p_sabre_lpb2hifione(void)
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R48 = %X \n", __func__, register_48_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     if( g_es9218_priv->es9218_data->use_internal_ldo ) {
@@ -1816,7 +1823,7 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C // updated_ESS_1122
@@ -1835,7 +1842,7 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R32 = %X \n", __func__, 0x02);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
@@ -1851,13 +1858,13 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R03 = %X \n", __func__, 0x18);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x08); // CPL_WEAK = 1 preset low voltage chargepump for weak mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
@@ -1873,59 +1880,59 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x68
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x60); // ENCP_OE = 1, ENAUX_OE = 1 enable override control of AUX switch
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C //updated_ESS_1121
-	mdelay(5);
+	msleep(5);
 #endif
 
     //0x1c
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x14); // APDB = 1, CPH_strong = 1 set high voltage chargepump for strong mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x78
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x10); // CPL_strong = 1 set low voltage chargepump for strong mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
-    mdelay(5); // required to allow Vref (APDB) voltage to settle before enabling AVDD_DAC regulator (AREG_PDB)
+    msleep(5); // required to allow Vref (APDB) voltage to settle before enabling AVDD_DAC regulator (AREG_PDB)
 
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
 		// 0x7a
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x02); // Enable ENSM PS
-    	mdelay(1); // updated_ESS_1121
+    	usleep_range(1000, 1500); // updated_ESS_1121
 	}
 #endif
 
     //0x7c
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x60); // ENHPA = 1, AREG_PDB = 1 enable internal AVCC_DAC regulator
 #ifdef ES9219C // updated_ESS_1121
-	mdelay(1);
+	usleep_range(1000, 1500);
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
 		//0x83
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x03); // SHTINB = 1 SHTOUTB =1 disengage amplifier input shunt
-		mdelay(1); //updated_ESS_1121
+		usleep_range(1000, 1500); //updated_ESS_1121
     }
     else{
         //0x81
@@ -1938,14 +1945,14 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
 		//0x47
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, register_48_value |= 0x40); // ENHPA_OUT = 1 enable amplifier output stage
-        mdelay(20); // updated_ESS_1121 5m -> 20m
+        msleep(20); // updated_ESS_1121 5m -> 20m
     }
     else{
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, register_48_value |= 0x40); // ENHPA_OUT = 1 enable amplifier output stage
@@ -1957,7 +1964,7 @@ static int  es9218p_sabre_lpb2hifione(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R48 = %X \n", __func__, register_48_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     value = avc_vol_tbl[g_avc_volume];
@@ -1968,7 +1975,7 @@ static int  es9218p_sabre_lpb2hifione(void)
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_03, value); // set ATC to original level
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R03 = %X \n", __func__, value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 
@@ -1983,11 +1990,11 @@ static int  es9218p_sabre_lpb2hifione(void)
         if (g_es9218_priv->es9218_data->is_es9219c) {
 #if 0	//ESS_0103
             es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x01); // SHTINB = 1
-            mdelay(5);
+            msleep(5);
             es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x02); // SHTOUTB = 1
-            mdelay(5);
+            msleep(5);
             es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value &= ~0x80); // Disable overrides
-            mdelay(5);
+            msleep(5);
 #endif //ESS_0103
         } else {
             es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value = 0x03); // SHTOUTB = 1, disable overrides.  Register 32 will take over control and hold sabre in HiFi1
@@ -1999,7 +2006,7 @@ static int  es9218p_sabre_lpb2hifione(void)
     }
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //////////////////////////////
@@ -2038,7 +2045,7 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R48 = %X \n", __func__, register_48_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     if( g_es9218_priv->es9218_data->use_internal_ldo ) {
@@ -2051,7 +2058,7 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //
@@ -2059,7 +2066,7 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x03); // AMP_PDB_SS = 0, AMP_MODE - HiFi2
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R32 = %X \n", __func__, 0x03);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
     // This block is different for HiFi2
     //
@@ -2072,13 +2079,13 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R03 = %X \n", __func__, 0x18);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x08); // CPL_WEAK = 1 preset low voltage chargepump for weak mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
@@ -2092,41 +2099,41 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x68
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x60); // ENCP_OE = 1, ENAUX_OE = 1 enable override control of AUX switch
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c)
-        mdelay(5);
+        msleep(5);
 #endif
 
     //0x1c
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x14); // APDB = 1, CPH_strong = 1 set high voltage chargepump for strong mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x78
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x10); // CPL_strong = 1 set low voltage chargepump for strong mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R47 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
-    mdelay(5); // required to allow Vref (APDB) voltage to settle before enabling AVDD_DAC regulator (AREG_PDB)
+    msleep(5); // required to allow Vref (APDB) voltage to settle before enabling AVDD_DAC regulator (AREG_PDB)
 
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x02); // Enable ENSM PS
-        mdelay(1);
+        usleep_range(1000, 1500);
     }
 #endif
 
@@ -2134,18 +2141,18 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_45, register_45_value |= 0x60); // ENHPA = 1, AREG_PDB = 1 enable internal AVCC_DAC regulator
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c)
-        mdelay(1);
+        usleep_range(1000, 1500);
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R45 = %X \n", __func__, register_45_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x81 / 0x83 for ES9219C
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x03); // SHTINB = 1, SHTOUTB = 1
-        mdelay(1);
+        usleep_range(1000, 1500);
     } else {
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x01); // SHTINB = 1 disengage amplifier input shunt
     }
@@ -2154,18 +2161,18 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //0x4F
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, register_48_value |= 0x40); // ENHPA_OUT = 1 enable amplifier output stage
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c)
-        mdelay(20);
+        msleep(20);
 #endif
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R48 = %X \n", __func__, register_48_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     //
@@ -2173,25 +2180,25 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value &= ~0x01); // SHTINB = 0 engage input shunt
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x05); // SEL3V3 = 1, SEL3V3_PS = 1 set the amplifier power switch for HiFi2 mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, register_46_value |= 0x01); // SHTINB = 1 disengage input shunt
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_47, register_47_value |= 0x02); // ENSMPS = 1 change the power switch to strong mode
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_47_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
     // This block is extra for HiFi2
     //
@@ -2203,7 +2210,7 @@ static int  es9218p_sabre_lpb2hifitwo(void)
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_03, value); // set ATC to original level
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R03 = %X \n", __func__, value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
 
 #ifdef ES9219C
@@ -2225,7 +2232,7 @@ static int  es9218p_sabre_lpb2hifitwo(void)
 
 #ifdef ES9218P_DEBUG
     pr_info("%s(): R46 = %X \n", __func__, register_46_value);
-    mdelay(g_debug_delay);
+    msleep(g_debug_delay);
 #endif
     //////////////////////////////
     // Sabre is now in HiFi2 mode.
@@ -2251,7 +2258,7 @@ static int  es9218p_standby2lpb(void)
 static int  es9218p_lpb2standby(void)
 {
     es9218_hph_switch_gpio_L(); //GPIO2 low to move into standby mode
-    mdelay(10); // lots of extra time for chargepumps to completely discharge before power off, may not be necessary.  Tune lower as needed.
+    msleep(10); // lots of extra time for chargepumps to completely discharge before power off, may not be necessary.  Tune lower as needed.
     return  0;
 }
 
@@ -2270,45 +2277,45 @@ static int  es9218p_sabre_hifione2lpb(void)
     if (g_es9218_priv->es9218_data->is_es9219c) {
 #if 1 //ESS_0103
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14, 0x25); // soft start disable (ramp down)
-        //  mdelay(50);
-        //	mdelay(20);
-        mdelay(40);
+        //  msleep(50);
+        //	msleep(20);
+        msleep(40);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_02, 0x34);
         es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_135, 0x10);  // disable ATR
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  //engage output shunt
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, 0x07);  //disable enhpa out
-        mdelay(3);
+        msleep(3);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);  // switch to CoreOn
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  //engage output shunt
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x80);  //engage input shunt
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x01);  // switch to LowFi
-        mdelay(5);
+        msleep(5);
 
 #else // ESS_0103
 //ESS_1213_2
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_15, 0xff);      // Digital volume down
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_16, 0xff);      // Digital volume down
-        mdelay(5);
+        msleep(5);
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14, 0x00);      // soft start = 0
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_03, 0x18);      // Set AVC to min
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, 0x40);      // ENHPA_OUT = 0 disable amplifier output stage
-        mdelay(5);
+        msleep(5);
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);      // AMP_PDB_SS = 0, AMP_MODE - Core On
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x00);      // Disable overries
-        mdelay(10);
+        msleep(10);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_21, 0x0D);      // ABG Tune
         es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_135, 0x10);     // FB
@@ -2367,25 +2374,25 @@ static int  es9218p_sabre_hifitwo2lpb(void)
 #ifdef ES9219C
     if (g_es9218_priv->es9218_data->is_es9219c) {
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_14, 0x25); // soft start disable (ramp down)
-        mdelay(40);
+        msleep(40);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_02, 0x34);
         es9218_write_reg(g_es9218_priv->i2c_client, ES9219C_REG_135, 0x10);  // disable ATR
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  // engage output shunt
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_48, 0x07);  // disable enhpa out
-        mdelay(3);
+        msleep(3);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);  // switch to CoreOn
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x81);  // engage output shunt
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_46, 0x80);  // engage input shunt
-        mdelay(2);
+        msleep(2);
 
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x01);  // switch to LowFi
-        mdelay(5);
+        msleep(5);
     } else {
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_32, 0x00);      // amp mode core on, amp mode gpio set to trigger Core On
     }
@@ -2441,7 +2448,7 @@ static int es9218p_sabre_bypass2hifi(void)
 
 #ifdef WORKAROUND_FOR_CORNER_SAMPLES
     es9218_reset_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
 
     /*
      * workaround 1 : set RESETB high twice
@@ -2449,9 +2456,9 @@ static int es9218p_sabre_bypass2hifi(void)
      * it's expected to prevent i2c failure
      */
     es9218_reset_gpio_L();
-    mdelay(1);
+    usleep_range(1000, 1500);
     es9218_reset_gpio_H();
-    mdelay(2);
+    msleep(2);
 
     /*
      * workaround 2 : send a I2C cmd of soft_reset
@@ -2467,28 +2474,28 @@ static int es9218p_sabre_bypass2hifi(void)
             es9219c_sabre_clk_source_set(clk_source, pll_setting);
 
             i2c_smbus_write_byte_data(g_es9218_priv->i2c_client, ES9218P_REG_00, 0x01);
-            mdelay(1);
+            usleep_range(1000, 1500);
 
         }
         else{
             i2c_smbus_write_byte_data(g_es9218_priv->i2c_client, ES9218P_REG_00, 0x01);
-            mdelay(1);
+            usleep_range(1000, 1500);
 
             es9219c_sabre_clk_source_set(clk_source, pll_setting);
         }
     }
     else{
         i2c_smbus_write_byte_data(g_es9218_priv->i2c_client, ES9218P_REG_00, 0x01);
-        mdelay(1);
+        usleep_range(1000, 1500);
     }
 #else /* ES9218P */
     i2c_smbus_write_byte_data(g_es9218_priv->i2c_client, ES9218P_REG_00, 0x01);
-    mdelay(1);
+    usleep_range(1000, 1500);
 #endif /* ES9219C */
 
 #else /* Original code. Finally, we MUST use code below if ESS confirms that chips have no problems */
     es9218_reset_gpio_H();
-    mdelay(2);
+    msleep(2);
 #endif /* WORKAROUND_FOR_CORNER_SAMPLES */
 
     ///////////////////////////////////////////////////////
@@ -2519,7 +2526,7 @@ static int es9218p_sabre_bypass2hifi(void)
         reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
         reg = reg|0x01;
         es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
-        mdelay(2);
+        msleep(2);
 #endif /* ENABLE_DOP_SOFT_MUTE */
 
         // re-init. DoP reg.
@@ -2954,7 +2961,7 @@ static void es9218_sabre_hifi_in_standby_work(struct work_struct *work)
 
     // delay a period on first idle run for warm up
     if(is_first_idle == 0) {
-        mdelay(30);
+        msleep(30);
         is_first_idle++;
     }
     // check and reset matched avc volume for correct headset type
@@ -3589,12 +3596,12 @@ static int es9218_filter_enum_put(struct snd_kcontrol *kcontrol,
     reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
     reg = reg|0x01;
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
-    mdelay(2);
+    msleep(2);
     es9218_sabre_cfg_custom_filter(&es9218_sabre_custom_ft[g_sabre_cf_num]);
     reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
     reg &= ~0x01;
     es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
-    mdelay(2);
+    msleep(2);
     return ret;
 }
 
@@ -3669,9 +3676,9 @@ static void es9218_chip_revision_get(void)
 
     mutex_lock(&g_es9218_priv->power_lock);
     es9218_power_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
     es9218_reset_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
 
     if(!g_ess_rev_check) // ESS Revision check is one time during the booting.
     {
@@ -3758,9 +3765,9 @@ static int es9218_chip_state_get(struct snd_kcontrol *kcontrol,
 
     mutex_lock(&g_es9218_priv->power_lock);
     es9218_power_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
     es9218_reset_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
 
     if(!g_ess_rev_check) // ESS Revision check is one time during the booting.
     {
@@ -3848,9 +3855,9 @@ static int chargerlogo_chipstate_get(void)
 
     mutex_lock(&g_es9218_priv->power_lock);
     es9218_power_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
     es9218_reset_gpio_H();
-    mdelay(1);
+    usleep_range(1000, 1500);
 
     if(!g_ess_rev_check) // ESS Revision check is one time during the booting.
     {
@@ -4316,13 +4323,13 @@ static int es9218_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
 	} else {
 		if(g_dop_flag){
 			pr_info("%s(): dop add delay\n", __func__);
-			mdelay(10);
+			msleep(10);
 		}
 		reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
 		reg &= ~0x01;
 		es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
 	}
-	mdelay(5);
+	msleep(5);
 #endif /* ENABLE_DOP_SOFT_MUTE */
     return 0;
 
@@ -4385,7 +4392,7 @@ static int es9218_startup(struct snd_pcm_substream *substream,
                 reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
                 reg = reg|0x01;
                 es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
-                mdelay(2);
+                msleep(2);
 #endif /* ENABLE_DOP_SOFT_MUTE */
                 // re-init. DoP reg.
                 es9218p_initialize_registers(ESS_MODE_DoP);
@@ -4403,7 +4410,7 @@ static int es9218_startup(struct snd_pcm_substream *substream,
                 reg = es9218_read_reg(g_es9218_priv->i2c_client, ES9218P_REG_07);
                 reg = reg|0x01;
                 es9218_write_reg(g_es9218_priv->i2c_client, ES9218P_REG_07, reg);
-                mdelay(2);
+                msleep(2);
 #endif /* ENABLE_DOP_SOFT_MUTE */
                 // re-init. DoP reg.
                 es9218p_initialize_registers(ESS_MODE_DoP);

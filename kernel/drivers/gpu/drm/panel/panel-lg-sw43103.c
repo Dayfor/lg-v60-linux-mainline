@@ -43,16 +43,25 @@ static inline struct sw43103_panel *to_panel_info(struct drm_panel *panel)
 	return container_of(panel, struct sw43103_panel, base);
 }
 
+static int sw43103_disable(struct drm_panel *panel)
+{
+	struct sw43103_panel *sw43103 = to_panel_info(panel);
+	struct mipi_dsi_multi_context ctx = { .dsi = sw43103->link };
+
+	mipi_dsi_dcs_write_seq_multi(&ctx, MIPI_DCS_EXIT_IDLE_MODE);
+	mipi_dsi_dcs_write_seq_multi(&ctx, MIPI_DCS_EXIT_INVERT_MODE);
+	mipi_dsi_msleep(&ctx, 70);
+	mipi_dsi_dcs_set_display_off_multi(&ctx);
+
+	return ctx.accum_err;
+}
+
 static int sw43103_unprepare(struct drm_panel *panel)
 {
 	struct sw43103_panel *sw43103 = to_panel_info(panel);
 	struct mipi_dsi_multi_context ctx = { .dsi = sw43103->link };
 	int ret;
 
-	mipi_dsi_dcs_write_seq_multi(&ctx, MIPI_DCS_EXIT_IDLE_MODE);
-	mipi_dsi_dcs_write_seq_multi(&ctx, MIPI_DCS_EXIT_INVERT_MODE);
-	mipi_dsi_msleep(&ctx, 70);
-	mipi_dsi_dcs_set_display_off_multi(&ctx);
 	mipi_dsi_dcs_enter_sleep_mode_multi(&ctx);
 	mipi_dsi_msleep(&ctx, 70);
 
@@ -109,9 +118,6 @@ static int sw43103_program(struct drm_panel *panel)
 	mipi_dsi_dcs_write_seq_multi(&ctx, 0xb0, 0xa2);
 	mipi_dsi_dcs_write_seq_multi(&ctx, 0xb7, 0x30, 0x0f, 0x0f, 0x00, 0x10);
 
-	mipi_dsi_dcs_set_display_on_multi(&ctx);
-	mipi_dsi_msleep(&ctx, 20);
-
 	sw43103->link->mode_flags &= ~MIPI_DSI_MODE_LPM;
 
 	drm_dsc_pps_payload_pack(&pps, sw43103->link->dsc);
@@ -119,13 +125,20 @@ static int sw43103_program(struct drm_panel *panel)
 
 	sw43103->link->mode_flags |= MIPI_DSI_MODE_LPM;
 
-	{
-		u16 br = sw43103->base.backlight ?
-			 sw43103->base.backlight->props.brightness : 1200;
-		u8 br_cmd[3] = { MIPI_DCS_SET_DISPLAY_BRIGHTNESS, br >> 8, br & 0xff };
+	return ctx.accum_err;
+}
 
-		mipi_dsi_dcs_write_buffer_multi(&ctx, br_cmd, sizeof(br_cmd));
-	}
+static int sw43103_enable(struct drm_panel *panel)
+{
+	struct sw43103_panel *sw43103 = to_panel_info(panel);
+	struct mipi_dsi_multi_context ctx = { .dsi = sw43103->link };
+	u16 br = sw43103->base.backlight ?
+		 sw43103->base.backlight->props.brightness : 1200;
+	u8 br_cmd[3] = { MIPI_DCS_SET_DISPLAY_BRIGHTNESS, br >> 8, br & 0xff };
+
+	mipi_dsi_dcs_set_display_on_multi(&ctx);
+	mipi_dsi_msleep(&ctx, 20);
+	mipi_dsi_dcs_write_buffer_multi(&ctx, br_cmd, sizeof(br_cmd));
 
 	return ctx.accum_err;
 }
@@ -241,8 +254,10 @@ static int sw43103_backlight_init(struct sw43103_panel *ctx)
 }
 
 static const struct drm_panel_funcs sw43103_funcs = {
+	.disable = sw43103_disable,
 	.unprepare = sw43103_unprepare,
 	.prepare = sw43103_prepare,
+	.enable = sw43103_enable,
 	.get_modes = sw43103_get_modes,
 };
 

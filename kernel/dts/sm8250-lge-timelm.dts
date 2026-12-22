@@ -86,6 +86,7 @@
 		ramoops: ramoops@b0000000 {
 			compatible = "ramoops";
 			reg = <0x0 0xb0000000 0x0 0x280000>;
+			no-map;
 			record-size = <0x1000>;
 			console-size = <0x40000>;
 			ftrace-size = <0x40000>;
@@ -159,7 +160,6 @@
 		startup-delay-us = <1000>;
 		enable-active-high;
 		vin-supply = <&vreg_bob>;
-		regulator-always-on;
 	};
 
 	vreg_cam_rear_w_avdd: regulator-cam-rear-w-avdd {
@@ -1686,6 +1686,7 @@
 	vcm_front: actuator@c {
 		compatible = "dongwoon,dw9807-vcm";
 		reg = <0x0c>;
+		vdd-supply = <&vdd_hap_boost>;
 	};
 
 	camera@2d {
