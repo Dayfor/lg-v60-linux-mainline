@@ -224,8 +224,28 @@ def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
     return True
 
 
+def force_kwin_autorotate_always():
+    cfg = os.path.expanduser("~/.config/kwinoutputconfig.json")
+    try:
+        with open(cfg, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        changed = False
+        for blk in data:
+            if blk.get("name") == "outputs":
+                for out in blk.get("data", []):
+                    if out.get("connectorName") == "DSI-1" and out.get("autoRotation") != "Always":
+                        out["autoRotation"] = "Always"
+                        changed = True
+        if changed:
+            with open(cfg, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
+    except Exception:
+        pass
+
+
 def apply_phone_mode() -> bool:
     restore_oled()
+    force_kwin_autorotate_always()
     run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.autoRotatePolicy.always", "output.DSI-1.rotation.none", "output.DSI-1.position.0,0", "output.DSI-1.priority.1"], timeout=8.0)
     print(f"Phone mode active (oled={read_int(BACKLIGHT_PATH)})")
     return True
