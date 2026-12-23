@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 1. Exportar variables globales de DXVK-Sarek y Turnip Adreno 650 en armada-steam
+# 1. Exportar variables globales de DXVK-Sarek, DX11 y Turnip Adreno 650 en armada-steam
 if [ -f /usr/local/bin/armada-steam ]; then
     sudo python3 - << 'PY'
 p = "/usr/local/bin/armada-steam"
@@ -9,15 +9,20 @@ txt = open(p).read()
 vars_to_add = [
     "export PROTON_DXVK_SAREK=1",
     "export PROTON_NO_D3D12=1",
-    "export DXVK_ASYNC=1",
-    "export MESA_VK_WSI_PRESENT_MODE=immediate",
+    "export MESA_SHADER_CACHE_DIR=\"$HOME/.cache/mesa_shader_cache\"",
 ]
 for line in vars_to_add:
     if line not in txt:
         txt = txt.replace("export PROTON_ENABLE_WAYLAND=0", "export PROTON_ENABLE_WAYLAND=0\n" + line, 1)
+txt = txt.replace(
+    "export DXVK_CONFIG=\"dxvk.numCompilerThreads=2\"",
+    "export DXVK_CONFIG=\"dxvk.numCompilerThreads=1\""
+)
 open(p, "w").write(txt)
 PY
 fi
+
+mkdir -p "$HOME/.cache/mesa_shader_cache"
 
 # 2. Asignar proton-cachyos-11.0-arm64 como herramienta global y para todos los juegos instalados
 python3 - << 'PY'
