@@ -5067,17 +5067,48 @@ index d3be3a0ac..8e1f5643f 100644
  obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
  obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
 diff --git a/drivers/power/supply/qcom_fg.c b/drivers/power/supply/qcom_fg.c
-index 73278ca5a..97083ae91 100644
+index 73278ca5a..9bc35f7f0 100644
 --- a/drivers/power/supply/qcom_fg.c
 +++ b/drivers/power/supply/qcom_fg.c
-@@ -487,21 +487,42 @@ static int qcom_fg_sram_write(struct qcom_fg_chip *chip,
+@@ -4,7 +4,9 @@
+ #include <linux/device.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
++#include <linux/ktime.h>
+ #include <linux/math64.h>
++#include <linux/mutex.h>
+ #include <linux/module.h>
+ #include <linux/of_address.h>
+ #include <linux/of_device.h>
+@@ -101,6 +103,13 @@ struct qcom_fg_chip {
+ 	spinlock_t sram_request_lock;
+ 	spinlock_t sram_rw_lock;
+ 	int sram_requests;
++
++	/* Software SoC estimator state (OCV based, rate limited) */
++	struct mutex soc_lock;
++	bool soc_valid;
++	int soc_ema_x10;	/* smoothed OCV estimate in 0.1 % */
++	int soc_filt;		/* value reported to userspace in % */
++	time64_t soc_last_s;
+ };
+ 
+ /************************
+@@ -487,19 +496,76 @@ static int qcom_fg_sram_write(struct qcom_fg_chip *chip,
  static int qcom_fg_get_capacity(struct qcom_fg_chip *chip, int *val)
  {
  	u8 cap[2];
 -	int ret;
-+	int ret, v_uv = 0, i_ua = 0, temp = 250, raw_ocv;
++	int ret, v_uv = 0, i_ua = 0, temp = 250, raw_ocv, r_uohm;
++	int hw_soc = -1, ocv_soc = -1;
++	time64_t now;
  
-+	/* Prefer persistent hardware PM8150B Fuel Gauge SOC (no jumps on reboot) */
++	/*
++	 * Hardware SoC (BATT_MONOTONIC_SOC). On this device without the stock
++	 * Android battery profile the register is stuck at 0xff (=100%) forever,
++	 * so treat saturated/zero readings as invalid and only trust the value
++	 * when it agrees with the voltage based estimate below.
++	 */
  	ret = qcom_fg_read(chip, cap, BATT_MONOTONIC_SOC, 2);
 -	if (ret) {
 -		dev_err(chip->dev, "Failed to read capacity: %d", ret);
@@ -5085,44 +5116,69 @@ index 73278ca5a..97083ae91 100644
 +	if (!ret) {
 +		u8 raw = (cap[0] != cap[1]) ? min(cap[0], cap[1]) : cap[0];
 +
-+		if (raw >= 247)
-+			*val = 100;
-+		else if (raw <= 2)
-+			*val = 0;
-+		else
-+			*val = clamp_val(DIV_ROUND_CLOSEST((raw - 2) * 100, 245), 0, 100);
-+		return 0;
++		if (raw > 2 && raw < 247)
++			hw_soc = clamp_val(DIV_ROUND_CLOSEST((raw - 2) * 100, 245), 0, 100);
  	}
  
 -	if (cap[0] != cap[1]) {
 -		cap[0] = cap[0] < cap[1] ? cap[0] : cap[1];
-+	/* Fallback to OCV lookup only if hardware FG register read fails */
 +	if (chip->batt_info && chip->batt_info->ocv_table[0] &&
-+	    chip->ops && chip->ops->get_voltage && chip->ops->get_current) {
-+		if (!chip->ops->get_voltage(chip, &v_uv) &&
-+		    !chip->ops->get_current(chip, &i_ua)) {
-+			if (chip->ops->get_temperature)
-+				chip->ops->get_temperature(chip, &temp);
-+			int r_uohm = (chip->batt_info && chip->batt_info->factory_internal_resistance_uohm > 0) ?
-+				     chip->batt_info->factory_internal_resistance_uohm : 95000;
-+			raw_ocv = v_uv - (int)div_s64((s64)i_ua * r_uohm, 1000000);
-+			raw_ocv = clamp_val(raw_ocv, 3300000, 4450000);
-+			*val = clamp_val(power_supply_batinfo_ocv2cap(chip->batt_info,
-+								      raw_ocv, temp / 10),
-+					 0, 100);
-+			return 0;
-+		}
++	    chip->ops && chip->ops->get_voltage && chip->ops->get_current &&
++	    !chip->ops->get_voltage(chip, &v_uv) &&
++	    !chip->ops->get_current(chip, &i_ua)) {
++		if (chip->ops->get_temperature)
++			chip->ops->get_temperature(chip, &temp);
++		r_uohm = (chip->batt_info->factory_internal_resistance_uohm > 0) ?
++			 chip->batt_info->factory_internal_resistance_uohm : 95000;
++		/* i_ua < 0 while discharging: OCV is above the terminal voltage */
++		raw_ocv = v_uv - (int)div_s64((s64)i_ua * r_uohm, 1000000);
++		raw_ocv = clamp_val(raw_ocv, 3300000, 4450000);
++		ocv_soc = clamp_val(power_supply_batinfo_ocv2cap(chip->batt_info,
++								 raw_ocv, temp / 10),
++				    0, 100);
  	}
  
 -	*val = DIV_ROUND_CLOSEST((cap[0] - 1) * 98, 0xff - 2) + 1;
--
--	return 0;
-+	dev_err(chip->dev, "Failed to read capacity: %d", ret);
-+	return ret;
- }
++	if (ocv_soc < 0) {
++		if (hw_soc >= 0) {
++			*val = hw_soc;
++			return 0;
++		}
++		dev_err(chip->dev, "Failed to read capacity: %d", ret);
++		return ret ? ret : -EIO;
++	}
++
++	if (hw_soc >= 0 && abs(hw_soc - ocv_soc) <= 15)
++		ocv_soc = hw_soc;
++
++	/* Smooth the estimate and keep it monotonic w.r.t. the current direction */
++	now = ktime_get_boottime_seconds();
++	mutex_lock(&chip->soc_lock);
++	if (!chip->soc_valid) {
++		chip->soc_ema_x10 = ocv_soc * 10;
++		chip->soc_filt = ocv_soc;
++		chip->soc_valid = true;
++	} else {
++		time64_t dt = clamp_val(now - chip->soc_last_s, 0, 120);
++		int ema_tgt = ocv_soc * 10;
++
++		/* time constant ~120 s: alpha = dt/120 */
++		chip->soc_ema_x10 += (int)div_s64((s64)(ema_tgt - chip->soc_ema_x10) * dt, 120);
++
++		if (i_ua < -20000)
++			chip->soc_filt = min(chip->soc_filt, DIV_ROUND_CLOSEST(chip->soc_ema_x10, 10));
++		else if (i_ua > 20000)
++			chip->soc_filt = max(chip->soc_filt, DIV_ROUND_CLOSEST(chip->soc_ema_x10, 10));
++		else
++			chip->soc_filt = DIV_ROUND_CLOSEST(chip->soc_ema_x10, 10);
++	}
++	chip->soc_last_s = now;
++	*val = clamp_val(chip->soc_filt, 0, 100);
++	mutex_unlock(&chip->soc_lock);
  
- /**
-@@ -524,7 +545,13 @@ static int qcom_fg_get_temperature(struct qcom_fg_chip *chip, int *val)
+ 	return 0;
+ }
+@@ -524,7 +590,13 @@ static int qcom_fg_get_temperature(struct qcom_fg_chip *chip, int *val)
  	}
  
  	temp = readval[1] << 8 | readval[0];
@@ -5137,7 +5193,7 @@ index 73278ca5a..97083ae91 100644
  	return 0;
  }
  
-@@ -790,6 +817,26 @@ static int qcom_fg_gen3_get_temp_threshold(struct qcom_fg_chip *chip,
+@@ -790,6 +862,26 @@ static int qcom_fg_gen3_get_temp_threshold(struct qcom_fg_chip *chip,
  		return ret;
  	}
  
@@ -5164,7 +5220,7 @@ index 73278ca5a..97083ae91 100644
  	/* Resolution is 0.5C. Base is -30C. */
  	*val = (((5 * temp) / 10) - 30) * 10;
  	return 0;
-@@ -866,7 +913,10 @@ static enum power_supply_property qcom_fg_props[] = {
+@@ -866,7 +958,10 @@ static enum power_supply_property qcom_fg_props[] = {
  	POWER_SUPPLY_PROP_VOLTAGE_NOW,
  	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
  	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
@@ -5175,7 +5231,7 @@ index 73278ca5a..97083ae91 100644
  	POWER_SUPPLY_PROP_PRESENT,
  	POWER_SUPPLY_PROP_TEMP,
  	POWER_SUPPLY_PROP_TEMP_MIN,
-@@ -880,6 +930,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -880,6 +975,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
  		union power_supply_propval *val)
  {
  	struct qcom_fg_chip *chip = power_supply_get_drvdata(psy);
@@ -5183,7 +5239,7 @@ index 73278ca5a..97083ae91 100644
  	int temp, ret = 0;
  
  	dev_dbg(chip->dev, "Getting property: %d", psp);
-@@ -887,37 +938,55 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -887,37 +983,55 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	switch (psp) {
  	case POWER_SUPPLY_PROP_STATUS:
  		/* Get status from charger if available */
@@ -5264,7 +5320,7 @@ index 73278ca5a..97083ae91 100644
  
  		break;
  	case POWER_SUPPLY_PROP_TECHNOLOGY:
-@@ -938,9 +1007,20 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -938,9 +1052,20 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	case POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN:
  		val->intval = chip->batt_info->voltage_max_design_uv;
  		break;
@@ -5285,7 +5341,7 @@ index 73278ca5a..97083ae91 100644
  	case POWER_SUPPLY_PROP_PRESENT:
  		val->intval = 1;
  		break;
-@@ -1116,8 +1196,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
+@@ -1116,8 +1241,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
  				POWER_SUPPLY_PROP_STATUS, &propval);
  		if (ret)
  			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
@@ -5296,7 +5352,16 @@ index 73278ca5a..97083ae91 100644
  
  		power_supply_changed(chip->batt_psy);
  
-@@ -1206,6 +1286,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1151,6 +1276,8 @@ static int qcom_fg_probe(struct platform_device *pdev)
+ 	int ret;
+ 
+ 	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
++	if (chip)
++		mutex_init(&chip->soc_lock);
+ 	if (!chip)
+ 		return -ENOMEM;
+ 
+@@ -1206,6 +1333,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -5315,7 +5380,7 @@ index 73278ca5a..97083ae91 100644
  	supply_config.drv_data = chip;
  	supply_config.fwnode = pdev->dev.fwnode;
  
-@@ -1309,15 +1401,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1309,15 +1448,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -5340,7 +5405,7 @@ index 73278ca5a..97083ae91 100644
  		INIT_DELAYED_WORK(&chip->status_changed_work,
  			qcom_fg_status_changed_worker);
  
-@@ -1337,9 +1430,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
+@@ -1337,9 +1477,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
  {
  	struct qcom_fg_chip *chip = platform_get_drvdata(pdev);
  
