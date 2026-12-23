@@ -169,7 +169,6 @@ def dsi_logical_width(default_w: int = 1640) -> int:
 
 
 def apply_pc_mode(dp_name: str, edid_len: int, blank: bool = True) -> bool:
-    run_cmd(["kscreen-doctor", "output.DSI-1.autoRotatePolicy.never"], timeout=6.0)
     run_cmd(["kscreen-doctor", f"output.{dp_name}.enable"], timeout=8.0)
     time.sleep(1.0)
 
@@ -246,7 +245,7 @@ def force_kwin_autorotate_always():
 def apply_phone_mode() -> bool:
     restore_oled()
     force_kwin_autorotate_always()
-    run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.autoRotatePolicy.always", "output.DSI-1.rotation.none", "output.DSI-1.position.0,0", "output.DSI-1.priority.1"], timeout=8.0)
+    run_cmd(["kscreen-doctor", "output.DSI-1.enable", "output.DSI-1.rotation.none", "output.DSI-1.position.0,0", "output.DSI-1.priority.1"], timeout=8.0)
     print(f"Phone mode active (oled={read_int(BACKLIGHT_PATH)})")
     return True
 
