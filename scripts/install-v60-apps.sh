@@ -241,6 +241,7 @@ install_apt_deps() {
 }
 
 ensure_i18n() {
+    usermod -aG input,video,render,plugdev "$TARGET_USER" 2>/dev/null || true
     log "Instalando módulo multiidioma compartido (v60_i18n.py)..."
     run install -d -m 0755 "$PY_DIST"
     run install -m 0644 "$US/lib/python/v60_i18n.py" "$PY_DIST/v60_i18n.py"
@@ -328,17 +329,28 @@ install_nav() {
         fi
     fi
 
-    # No pisar QML internos del paquete Debian plasma-mobile (qmldir/NavigationPanel/AppLaunch/Panel)
-    # para preservar `prefer :/org/kde/plasma/private/mobileshell/` y evitar TypeError en ActionDrawer/QuickSettings.
-    if [ "$DRY_RUN" -eq 0 ]; then
-        for orig in \
-            "$PLASMA_SHELL_QML/NavigationPanel.qml" \
-            "$PLASMA_SHELL_QML/Constants.qml" \
-            "$PLASMA_SHELL_QML/qmldir" \
-            "$PLASMA_SHELL_QML/AppLaunch.qml" \
-            "$PLASMA_PANEL_QML"; do
-            [ -f "${orig}.orig" ] && mv -f "${orig}.orig" "$orig"
-        done
+    if [ -d "$PLASMA_SHELL_QML" ] && [ -f "$US/plasma/mobileshell/NavigationPanel.qml" ]; then
+        if [ "$DRY_RUN" -eq 0 ]; then
+            cp -n "$PLASMA_SHELL_QML/NavigationPanel.qml" "$PLASMA_SHELL_QML/NavigationPanel.qml.orig" 2>/dev/null || true
+            cp -n "$PLASMA_SHELL_QML/qmldir" "$PLASMA_SHELL_QML/qmldir.orig" 2>/dev/null || true
+            install -m 0644 "$US/plasma/mobileshell/NavigationPanel.qml" "$PLASMA_SHELL_QML/NavigationPanel.qml"
+            sed -i 's|^prefer :/org/kde/plasma/private/mobileshell/|# prefer :/org/kde/plasma/private/mobileshell/|' "$PLASMA_SHELL_QML/qmldir"
+            patch_constants_qml
+            if [ -f "$US/plasma/mobileshell/Panel.qml" ] && [ -f "$PLASMA_PANEL_QML" ]; then
+                cp -n "$PLASMA_PANEL_QML" "${PLASMA_PANEL_QML}.orig" 2>/dev/null || true
+                install -m 0644 "$US/plasma/mobileshell/Panel.qml" "$PLASMA_PANEL_QML"
+            fi
+            if [ -f "$US/plasma/mobileshell/AppLaunch.qml" ] && [ -f "$PLASMA_SHELL_QML/AppLaunch.qml" ]; then
+                cp -n "$PLASMA_SHELL_QML/AppLaunch.qml" "$PLASMA_SHELL_QML/AppLaunch.qml.orig" 2>/dev/null || true
+                install -m 0644 "$US/plasma/mobileshell/AppLaunch.qml" "$PLASMA_SHELL_QML/AppLaunch.qml"
+            fi
+            install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_GROUP" "$TARGET_HOME/.config/environment.d"
+            printf 'QML_XHR_ALLOW_FILE_READ=1\n' > "$TARGET_HOME/.config/environment.d/90-v60-qml-xhr.conf"
+            chown "$TARGET_USER:$TARGET_GROUP" "$TARGET_HOME/.config/environment.d/90-v60-qml-xhr.conf"
+            as_user "systemctl --user set-environment QML_XHR_ALLOW_FILE_READ=1" || true
+        else
+            echo "[dry-run] Instalar NavigationPanel.qml, Panel.qml, AppLaunch.qml, qmldir y QML_XHR_ALLOW_FILE_READ=1"
+        fi
     fi
 
     as_user "systemctl --user daemon-reload && systemctl --user enable --now v60-nav-back.service" || true
