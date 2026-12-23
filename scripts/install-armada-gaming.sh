@@ -260,3 +260,9 @@ DESK
 sudo update-desktop-database /usr/share/applications 2>/dev/null || true
 kbuildsycoca6 --noincremental 2>/dev/null || true
 echo "Instalación completada. Ejecuta: armada-steam"
+
+# Aplicar DXVK-Sarek, DX11 por defecto y Proton CachyOS ARM64 para Adreno 650
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -x "$SCRIPT_DIR/setup-adreno-dxvk-sarek.sh" ]; then
+    "$SCRIPT_DIR/setup-adreno-dxvk-sarek.sh"
+fi
