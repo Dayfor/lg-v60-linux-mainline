@@ -5,18 +5,15 @@ has_accel() {
     [ "$val" = "b true" ]
 }
 
-# Start iio-sensor-proxy non-blocking so systemd transactions never deadlock
 systemctl --no-block start iio-sensor-proxy.service 2>/dev/null || true
 
-# Fast-poll every 0.5s for up to 25s
 n=0
-while [ "$n" -lt 50 ]; do
+while [ "$n" -lt 80 ]; do
     if has_accel; then
         exit 0
     fi
     n=$((n + 1))
-    # Trigger one non-blocking restart after ~10s if still not ready
-    if [ "$n" -eq 20 ]; then
+    if [ "$n" -eq 16 ] || [ "$n" -eq 36 ] || [ "$n" -eq 56 ]; then
         systemctl reset-failed iio-sensor-proxy.service 2>/dev/null || true
         systemctl --no-block restart iio-sensor-proxy.service 2>/dev/null || true
     fi

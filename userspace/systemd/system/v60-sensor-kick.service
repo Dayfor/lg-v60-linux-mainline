@@ -6,7 +6,7 @@ Before=sddm.service display-manager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-TimeoutStartSec=15
+TimeoutStartSec=45
 ExecStart=/usr/local/sbin/v60-sensor-kick
 
 [Install]
