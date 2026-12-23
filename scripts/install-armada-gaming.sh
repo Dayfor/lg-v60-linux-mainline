@@ -143,8 +143,10 @@ for t in "$PREFIX/compat/proton-cachyos-11.0-arm64/proton" "$PREFIX/compat/lepto
         sudo mv "$t" "${t}.real"
         sudo tee "$t" >/dev/null <<WRAP
 #!/usr/bin/env bash
-sudo /usr/local/bin/armada-boost on 2>/dev/null || true
-trap 'sudo /usr/local/bin/armada-boost off 2>/dev/null || true' EXIT
+if [ -z "\${PRESSURE_VESSEL_RUNTIME:-}" ] && command -v sudo >/dev/null 2>&1; then
+    sudo -n /usr/local/bin/armada-boost on 2>/dev/null || true
+    trap 'sudo -n /usr/local/bin/armada-boost off 2>/dev/null || true' EXIT
+fi
 exec /opt/armada-gaming/armada-libexec/armada-game-launch ${t}.real "\$@"
 WRAP
         sudo chmod +x "$t"
@@ -222,6 +224,7 @@ export FEX_THUNKHOSTLIBS="/opt/armada-gaming/lib64/fex-emu/HostThunks"
 export PYTHONPATH="/opt/armada-gaming/armada-lib${PYTHONPATH:+:$PYTHONPATH}"
 export TU_DEBUG=noconform
 export MESA_SHADER_CACHE_MAX_SIZE=2G
+export PRESSURE_VESSEL_FILESYSTEMS_RO="/opt/armada-gaming:/opt/turnip-v60-819${PRESSURE_VESSEL_FILESYSTEMS_RO:+:$PRESSURE_VESSEL_FILESYSTEMS_RO}"
 for icd in \
     /etc/vulkan/icd.d/00-turnip-v60-819.json \
     /opt/turnip-v60-819/share/vulkan/icd.d/freedreno_icd.cortex-a77.json \
