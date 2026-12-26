@@ -39,7 +39,7 @@ Quick subsystem lookup table. Each entry maps files **inside this repository** t
 ## 6. Wi-Fi (`ath11k`), Bluetooth (`QCA6390`), NFC (`NXP NCI`), FM Radio & SDX55M 5G Modem
 - **NetworkManager & udev:** `10-v60-usb.conf`, `80-v60-wifi-powersave.conf`, `60-v60-pcie-pm.rules`, `60-v60-bt-stability.rules`, `99-qca6390-bt-nosuspend.rules`
 - **NFC & FM:** `nfc@28` (`nxp,nxp-nci-i2c` → `/sys/class/nfc/nfc0`), `kernel/drivers/media/radio/rtc6226/`
-- **SDX55M 5G Modem:** `v60-modem-setup`, `v60-modem-rfs-sync`, `v60-sdx55-rfsd`, `v60-sdx55-efssave`, `v60-sim-hotplug`, `78-v60-sdx55m-mm.rules`, `79-v60-sdx55-efssave.rules`, `sdx55m.conf`
+- **SDX55M 5G Modem:** `docs/MODEM_SDX55M.md`, `v60-modem-setup`, `v60-modem-rfs-sync`, `v60-sdx55-rfsd`, `v60-sdx55-efssave`, `v60-sim-hotplug`, `78-v60-sdx55m-mm.rules`, `79-v60-sdx55-efssave.rules`, `sdx55m.conf`
 - **Haptics:** `kernel/drivers/input/misc/{dw7800-haptics.c,qcom-spmi-haptics.c}`, `haptics.conf`, `72-v60-haptics.rules`
 
 ## 7. Cameras, VCMs, OIS & `camss` (`S5KGW1` / `S5K3M5` / `S5K3J1`)
@@ -60,4 +60,4 @@ Quick subsystem lookup table. Each entry maps files **inside this repository** t
 - **Shared libs:** `userspace/lib/python/{v60_i18n.py,v60_hub_common.py,v60_phoc_common.py}`
 - **Apps:** `v60-telemetry.py`, `v60-camera.py`, `v60-nav-config.py`, `v60-nav-backd.py`, `v60-app-manager.py`, `v60-mouse-config.py`, `mouse_touch.py`, `v60-float-hub.py`, `v60-float-hubd.py`, `v60-mouse-close-pill`
 - **Gaming:** `userspace/steamdeck/*`, `userspace/turnip-v819/*`, `userspace/gaming/*`, `userspace/profile.d/{turnip-gaming.sh,xbox-sdl2.sh}`
-- **Documentation:** `README.md`, `CREDITS.md`, `docs/{INSTALL_GUIDE.md,HARDWARE_NOTES.md,OPTIONAL_APPS.md,FIRMWARE_MANIFEST.txt}`
+- **Documentation:** `README.md`, `CREDITS.md`, `docs/{INSTALL_GUIDE.md,HARDWARE_NOTES.md,MODEM_SDX55M.md,OPTIONAL_APPS.md,FIRMWARE_MANIFEST.txt}`
