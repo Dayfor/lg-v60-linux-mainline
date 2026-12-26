@@ -7,6 +7,7 @@
 #include <linux/i2c.h>
 #include <linux/input.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/workqueue.h>
 
@@ -23,6 +24,7 @@ struct dw7800_haptics {
 	struct i2c_client *client;
 	struct input_dev *input;
 	struct work_struct work;
+	struct mutex lock;
 	bool active;
 	u8 magnitude;
 	u16 duration_ms;
@@ -61,12 +63,14 @@ static void dw7800_work(struct work_struct *work)
 	ret = i2c_smbus_write_byte_data(hap->client, DW7800_REG_LDO, 0x03);
 	if (ret < 0)
 		return;
+	mutex_lock(&hap->lock);
 	for (i = 0; i < loops && READ_ONCE(hap->active); i++) {
 		if (i2c_master_send(hap->client, wave, sizeof(wave)) < 0)
 			break;
 		usleep_range(4000, 4500);
 	}
 	i2c_smbus_write_byte_data(hap->client, DW7800_REG_LDO, 0x00);
+	mutex_unlock(&hap->lock);
 }
 
 static int dw7800_play_effect(struct input_dev *dev, void *data,
@@ -110,6 +114,7 @@ static int dw7800_probe(struct i2c_client *client)
 		return -ENOMEM;
 
 	hap->client = client;
+	mutex_init(&hap->lock);
 	i2c_set_clientdata(client, hap);
 	INIT_WORK(&hap->work, dw7800_work);
 

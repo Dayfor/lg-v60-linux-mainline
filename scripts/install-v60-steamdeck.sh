@@ -1124,8 +1124,13 @@ rm -rf "${USER_HOME}/.fex-emu" \
        "${STEAM_DIR}/package/beta" 2>/dev/null || true
 
 echo "=== 9. Enable persistent NTSYNC + gaming sysctl + block I/O tuning ==="
-echo "ntsync" > /etc/modules-load.d/ntsync.conf
-chmod 0644 /etc/modules-load.d/ntsync.conf
+# CONFIG_NTSYNC=y is built into kernel #88+; only write modules-load if ntsync module exists
+if modinfo ntsync >/dev/null 2>&1; then
+    echo "ntsync" > /etc/modules-load.d/ntsync.conf
+    chmod 0644 /etc/modules-load.d/ntsync.conf
+else
+    rm -f /etc/modules-load.d/ntsync.conf
+fi
 cat > /etc/udev/rules.d/99-ntsync.rules <<'EOF'
 KERNEL=="ntsync", MODE="0666", TAG+="uaccess"
 EOF

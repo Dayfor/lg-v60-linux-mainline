@@ -540,6 +540,18 @@ static const struct of_device_id sw42902_of_match[] = {
 };
 MODULE_DEVICE_TABLE(of, sw42902_of_match);
 
+static void sw42902_remove(struct i2c_client *client)
+{
+	struct sw42902_ts *ts = i2c_get_clientdata(client);
+
+	if (ts) {
+		if (ts->vdd_gpio)
+			gpiod_set_value_cansleep(ts->vdd_gpio, 0);
+		if (ts->vcl_gpio)
+			gpiod_set_value_cansleep(ts->vcl_gpio, 0);
+	}
+}
+
 static struct i2c_driver sw42902_driver = {
 	.driver = {
 		.name = "lg-sw42902",
@@ -547,6 +559,7 @@ static struct i2c_driver sw42902_driver = {
 		.pm = pm_sleep_ptr(&sw42902_pm_ops),
 	},
 	.probe = sw42902_probe,
+	.remove = sw42902_remove,
 };
 module_i2c_driver(sw42902_driver);
 

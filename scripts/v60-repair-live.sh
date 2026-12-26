@@ -115,6 +115,13 @@ EOF
 if [ -f /etc/default/regdomain ] && grep -qE '^REGDOMAIN=$' /etc/default/regdomain; then
     sed -i 's/^REGDOMAIN=$/REGDOMAIN=00/' /etc/default/regdomain
 fi
+if [ -f /etc/apt/sources.list ] && [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+    sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list
+fi
+if [ -f /etc/fstab ] && ! awk '$2=="/"{print $4}' /etc/fstab | grep -q noatime; then
+    cp -n /etc/fstab /etc/fstab.v60.bak 2>/dev/null || true
+    sed -i 's|defaults,x-systemd.growfs|defaults,noatime,x-systemd.growfs|' /etc/fstab
+fi
 sysctl --system >/dev/null 2>&1 || true
 if ! systemctl is-active --quiet ssh.socket 2>/dev/null; then
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true

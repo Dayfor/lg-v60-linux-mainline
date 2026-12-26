@@ -5517,7 +5517,7 @@ index 73278ca5a..85b2bac4d 100644
  
  	return;
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index a923abd6f..dbf13db37 100644
+index a923abd6f..f53635d7e 100644
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -145,6 +145,8 @@
@@ -6079,10 +6079,10 @@ index a923abd6f..dbf13db37 100644
  	  .mask = CHARGING_ENABLE_CMD_BIT,
  	  .val = CHARGING_ENABLE_CMD_BIT },
 -	/* Enable BC1P2 Src detect */
-+	/* Enable BC1P2 Src detect and continuous 5V-12V USB-PD input allowance */
++	/* Enable BC1P2 Src detect and safe 5V-9V USB-PD input allowance (prevents 12V OVLO) */
 +	{ .addr = USBIN_ADAPTER_ALLOW_CFG,
 +	  .mask = USBIN_ADAPTER_ALLOW_MASK,
-+	  .val = USBIN_ADAPTER_ALLOW_5V_TO_12V },
++	  .val = USBIN_ADAPTER_ALLOW_5V_TO_9V },
  	{ .addr = USBIN_OPTIONS_1_CFG,
  	  .mask = BC1P2_SRC_DETECT_BIT,
  	  .val = BC1P2_SRC_DETECT_BIT },
