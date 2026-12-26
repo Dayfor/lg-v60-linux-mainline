@@ -60,4 +60,4 @@ Quick subsystem lookup table. Each entry maps files **inside this repository** t
 - **Shared libs:** `userspace/lib/python/{v60_i18n.py,v60_hub_common.py,v60_phoc_common.py}`
 - **Apps:** `v60-telemetry.py`, `v60-camera.py`, `v60-nav-config.py`, `v60-nav-backd.py`, `v60-app-manager.py`, `v60-mouse-config.py`, `mouse_touch.py`, `v60-float-hub.py`, `v60-float-hubd.py`, `v60-mouse-close-pill`
 - **Gaming:** `userspace/steamdeck/*`, `userspace/turnip-v819/*`, `userspace/gaming/*`, `userspace/profile.d/{turnip-gaming.sh,xbox-sdl2.sh}`
-- **Documentation:** `README.md`, `CREDITS.md`, `docs/{INSTALL_GUIDE.md,HARDWARE_NOTES.md,MODEM_SDX55M.md,OPTIONAL_APPS.md,FIRMWARE_MANIFEST.txt}`
+- **Documentation:** `README.md`, `CREDITS.md`, `docs/{INSTALL_GUIDE.md,HARDWARE_NOTES.md,MODEM_SDX55M.md,FINGERPRINT_ET713.md,OPTIONAL_APPS.md,FIRMWARE_MANIFEST.txt}`
