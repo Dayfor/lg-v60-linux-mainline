@@ -28,7 +28,7 @@ Este proyecto integra, adapta y construye sobre el trabajo de múltiples proyect
 ## 3. Gráficos Vulkan y Módulo Opcional de Gaming ARM64
 - **Mesa 3D / Freedreno & Turnip Team** (<https://mesa3d.org/>): driver Vulkan open-source **Turnip** para GPU Qualcomm Adreno 650 (`a6xx_gen3`) y Zink.
 - **Comunidad Mesa Turnip (perfil v819)**: referencia de ajustes de descriptores `UpdateAfterBind` y parámetros `a6xx_gen3` adaptados a Mesa Mainline en [`userspace/turnip-v819/`](userspace/turnip-v819/).
-- **Armada OS / Armada Gaming**: empaquetado e integración de Steam ARM64 + entorno FEX/Proton utilizado por [`scripts/install-armada-gaming.sh`](scripts/install-armada-gaming.sh).
+- **Valve Steam ARM64 / Gamescope / Proton-CachyOS**: entorno de juegos integrado mediante [`scripts/install-v60-steamdeck.sh`](scripts/install-v60-steamdeck.sh) y [`scripts/install-v60-fsr-hub.sh`](scripts/install-v60-fsr-hub.sh) (en sustitución de Armada Gaming).
 - **FEX-Emu** (<https://fex-emu.com/>), **Box64** (ptitSeb, <https://github.com/ptitSeb/box64>), **Proton / CachyOS Proton**, **DXVK**, **VKD3D-Proton**, **MangoHud** y **Waydroid**.
 
 ## 4. Arranque, Initramfs y Herramientas

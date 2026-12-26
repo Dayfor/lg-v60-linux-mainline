@@ -916,7 +916,7 @@ class NavConfigApp(QMainWindow):
         self.app_meta = dict(self.installed)
         recs = {
             "steam": "esc",
-            "armada-steam": "esc",
+            "v60-steam": "esc",
             "gamescope": "esc",
             "waydroid": "back",
             "chromium": "alt+left",

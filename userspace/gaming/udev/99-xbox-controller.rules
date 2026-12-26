@@ -1,2 +1,5 @@
 SUBSYSTEM=="input", ATTRS{name}=="*Xbox*|*X-Box*", ENV{ID_INPUT_JOYSTICK}="1", ENV{ID_INPUT_KEY}="", ENV{LIBINPUT_IGNORE_DEVICE}="1", TAG+="uaccess", MODE="0660"
 KERNEL=="js*", SUBSYSTEM=="input", TAG+="uaccess", MODE="0660"
+# hidraw access for Steam Input / SDL2 (USB & Bluetooth controllers: Xbox, Sony, Nintendo, Valve, 8BitDo, GameSir)
+KERNEL=="hidraw*", ATTRS{idVendor}=="045e|054c|057e|28de|2dc8|3537", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*045E:*|*054C:*|*057E:*|*28DE:*|*2DC8:*|*3537:*", MODE="0660", TAG+="uaccess"

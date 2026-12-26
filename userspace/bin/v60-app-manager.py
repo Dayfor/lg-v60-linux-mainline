@@ -811,7 +811,7 @@ class AppDetailView(QWidget):
     @staticmethod
     def _launch_manager(launcher):
         cmd_map = {
-            "Steam": ["armada-steam"] if shutil.which("armada-steam") else ["gtk-launch", "armada-steam"],
+            "Steam": ["v60-steam"] if shutil.which("v60-steam") else ["gtk-launch", "v60-steam"],
             "Waydroid": ["waydroid", "show-full-ui"],
             "Heroic": ["gtk-launch", "heroic"],
             "Lutris": ["gtk-launch", "lutris"],

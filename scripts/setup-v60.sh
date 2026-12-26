@@ -109,7 +109,7 @@ if [ -t 0 ]; then
     case "$ans_apps" in
         [sSyY]*) "$REPO_DIR/scripts/install-v60-apps.sh" --user "$TARGET_USER" --pack apps || true ;;
     esac
-    read -r -p "¿Instalar módulo Gaming (Turnip v819 / Armada OS Steam si el bundle está presente)? [s/N]: " ans_game
+    read -r -p "¿Instalar módulo Gaming (Steam Deck Mode / FSR Hub / Turnip)? [s/N]: " ans_game
     case "$ans_game" in
         [sSyY]*) "$REPO_DIR/scripts/install-v60-apps.sh" --user "$TARGET_USER" gaming || true ;;
     esac

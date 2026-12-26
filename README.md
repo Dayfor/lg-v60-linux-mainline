@@ -139,7 +139,7 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 - **Gestor de Apps V60 (`app-manager` — `v60-app-manager.py` + `v60-phoc-*`)**: RAM en vivo, cachés, permisos Flatpak, delegación de juegos y compactador de ventanas por app (`kwinrulesrc` + escala interna por ventana).
 - **Modo Ratón V60 (`mouse` — `v60-mouse-config.py` + `mouse_touch.py`)**: Puntero táctil `uinput` consciente de la rotación + QuickSetting y botón Asistente.
 - **V60 Hub Flotante (`float-hub` — `v60-float-hub.py` + `v60-float-hubd.py`)**: Mando virtual Xbox 360 (`uinput`) + teclado/ratón multitáctil en overlay `GtkLayerShell`, telemetría HUD y salida DisplayPort.
-- **Gaming opcional (`gaming`)**: Integración con **Armada Gaming (Steam ARM64 + FEX + Proton-CachyOS ARM64)** mediante [`scripts/install-armada-gaming.sh`](scripts/install-armada-gaming.sh) junto al bundle `armada-gaming.tar.zst`, Turnip v819 (`turnip-gaming.sh`), mandos Xbox (`xbox-sdl2.sh`), ZRAM `1.5x` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB).
+- **Gaming opcional (`gaming`)**: Entorno **Steam ARM64 oficial de Valve + Modo Steam Deck DRM + FSR Hub** mediante [`scripts/install-v60-steamdeck.sh`](scripts/install-v60-steamdeck.sh) y [`scripts/install-v60-fsr-hub.sh`](scripts/install-v60-fsr-hub.sh), Turnip Stable (Mesa 26.2.6), mandos Xbox (`xbox-sdl2.sh` + `99-xbox-controller.rules`), ZRAM `lz4` (`99-steam.conf`) y creación opcional de `/swapfile-ufs` (8 GB).
 - **Teclado español opcional (`es-keyboard`)**: Layout personalizado `es_ES` para Plasma Keyboard con corrector `hunspell-es`.
 - **Multiidioma automático (`v60_i18n.py`)**: Todas las apps gráficas, `.desktop` y QuickSettings detectan automáticamente el idioma del sistema (`es` / `en`).
 
@@ -147,6 +147,6 @@ sudo ./scripts/install-v60-apps.sh --remove float-hub
 
 ## Créditos y Atribuciones
 
-Este proyecto se apoya en el trabajo de **Linux Mainline**, **omnipha (`linux-qualcomm-sm8250`)**, el código GPLv2 del kernel stock de **LG Electronics (`LM-V600TM`)**, **Mobian / Debian**, **KDE Plasma Mobile 6**, **linux-msm (`hexagonrpc`, `pd-mapper`, `qrtr`)**, **libcamera**, **PipeWire / WirePlumber / ALSA UCM2**, **Mesa Freedreno / Turnip**, **Armada Gaming**, **FEX-Emu**, **Box64**, **DXVK / VKD3D-Proton / CachyOS Proton**, **MangoHud** y **Waydroid**.
+Este proyecto se apoya en el trabajo de **Linux Mainline**, **omnipha (`linux-qualcomm-sm8250`)**, el código GPLv2 del kernel stock de **LG Electronics (`LM-V600TM`)**, **Mobian / Debian**, **KDE Plasma Mobile 6**, **linux-msm (`hexagonrpc`, `pd-mapper`, `qrtr`)**, **libcamera**, **PipeWire / WirePlumber / ALSA UCM2**, **Mesa Freedreno / Turnip**, **Valve Steam ARM64 / Gamescope**, **FEX-Emu**, **Box64**, **DXVK / VKD3D-Proton / CachyOS Proton**, **MangoHud** y **Waydroid**.
 
 Consulta la lista completa de fuentes, licencias y avisos sobre blobs propietarios en **[`CREDITS.md`](CREDITS.md)**.

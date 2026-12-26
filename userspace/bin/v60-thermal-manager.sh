@@ -66,8 +66,22 @@ while true; do
     BVOLT=$(cat "$BATT_VOLT" 2>/dev/null || echo 3900000)
     BSTAT=$(cat "$BATT_STAT" 2>/dev/null || echo Discharging)
 
-    # Carga PM8150B con histeresis termica (determina techo real segun tipo de cargador / PD; nunca atrapada en 500 mA)
-    if [ -f "$CHG_ONLINE" ] && [ "$(cat "$CHG_ONLINE" 2>/dev/null)" = "1" ] && [ -w "$CHG_MAX" ]; then
+    # Carga PM8150B y Qi con histeresis termica (SDP=500mA, Unknown=1A, pausa >=46C)
+    QI_ONLINE_PATH="/sys/class/power_supply/wireless/online"
+    QI_EN_PATH="/sys/class/power_supply/wireless/charging_enabled"
+    CHG_EN_PATH="/sys/class/power_supply/pm8150b-charger/charging_enabled"
+    USB_ON=$(cat "$CHG_ONLINE" 2>/dev/null || echo 0)
+    QI_ON=$(cat "$QI_ONLINE_PATH" 2>/dev/null || echo 0)
+
+    if [ "$BTEMP" -ge 460 ]; then
+        [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && echo 0 > "$CHG_EN_PATH" 2>/dev/null || true
+        [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && echo 0 > "$QI_EN_PATH" 2>/dev/null || true
+    elif [ "$BTEMP" -le 430 ]; then
+        [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && [ "$(cat "$CHG_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$CHG_EN_PATH" 2>/dev/null || true
+        [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && [ "$(cat "$QI_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$QI_EN_PATH" 2>/dev/null || true
+    fi
+
+    if [ -f "$CHG_ONLINE" ] && [ "$USB_ON" = "1" ] && [ -w "$CHG_MAX" ]; then
         CUR_I=$(cat "$CHG_MAX" 2>/dev/null || echo 0)
         UTYPE=$(cat "$CHG_USB_TYPE" 2>/dev/null || echo "")
         CAP_I=2000000
@@ -81,20 +95,18 @@ while true; do
                 fi
                 [ "$CAP_I" -gt 2500000 ] && CAP_I=2500000
                 ;;
-            *"[DCP]"*|*"[CDP]"*|*"[Unknown]"*)
-                # Cargador de pared o BC1.2/float: PM8150B AICL (4.3V) ajusta automaticamente si el cable/puerto cae
+            *"[DCP]"*|*"[CDP]"*)
                 CAP_I=2000000
                 ;;
+            *"[Unknown]"*)
+                CAP_I=1000000
+                ;;
             *"[SDP]"*)
-                CAP_I=900000
+                CAP_I=500000
                 ;;
         esac
-        if [ "$BTEMP" -ge 480 ]; then
+        if [ "$BTEMP" -ge 450 ]; then
             CHG_TGT=500000
-        elif [ "$BTEMP" -ge 450 ]; then
-            if [ "${CHG_TGT:-$CAP_I}" -ne 500000 ] || [ "$BTEMP" -le 465 ]; then
-                CHG_TGT=1000000
-            fi
         elif [ "$BTEMP" -ge 420 ]; then
             if [ "${CHG_TGT:-$CAP_I}" -le 1000000 ]; then
                 [ "$BTEMP" -le 435 ] && CHG_TGT=1500000
