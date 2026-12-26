@@ -113,9 +113,6 @@
 				 <&gcc GCC_DISP_SF_AXI_CLK>,
 				 <&dispcc DISP_CC_MDSS_VSYNC_CLK>,
 				 <&dispcc DISP_CC_MDSS_MDP_CLK>,
-				 <&dispcc DISP_CC_MDSS_BYTE0_CLK>,
-				 <&dispcc DISP_CC_MDSS_BYTE0_INTF_CLK>,
-				 <&dispcc DISP_CC_MDSS_PCLK0_CLK>,
 				 <&dispcc DISP_CC_MDSS_ESC0_CLK>;
 			power-domains = <&dispcc MDSS_GDSC>;
 		};
@@ -740,6 +737,10 @@
 
 /* Primary UFS Storage (internal flash - read-only probe in Hito 1) */
 &ufs_mem_hc {
+	pinctrl-names = "default", "reset-assert", "reset-deassert";
+	pinctrl-0 = <&ufs_dev_reset_deassert>;
+	pinctrl-1 = <&ufs_dev_reset_assert>;
+	pinctrl-2 = <&ufs_dev_reset_deassert>;
 	vcc-supply = <&vreg_l17a_3p0>;
 	vcc-max-microamp = <800000>;
 	vccq-supply = <&vreg_l6a_1p2>;
