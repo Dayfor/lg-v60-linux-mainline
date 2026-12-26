@@ -18,15 +18,19 @@
 
 ---
 
-## Verified Live QTEE (`qcomtee`) Probe (`7.2.0 #102`)
+## Verified Live QTEE (`qcomtee`) & QSEECOM SCM Probe (`7.2.0 #102`)
 Probing `/dev/tee0` directly with `TEE_IOC_OBJECT_INVOKE` confirmed live TrustZone Mink IPC on SM8250:
 - `ROOT` (`TEE_OBJREF_NULL`) `op=1` with `(UBUF_INPUT u32=0, OBJREF_OUTPUT)` returns a live `ClientEnv` (`obj=0`, `ret=0`).
+- `ROOT` `op=5` (`QCOMTEE_ROOT_OP_REG_WITH_CREDENTIALS`) returns `ret=2` (`INVALID`) even when permitted for `CAP_SYS_ADMIN`, confirming SM8250 uses the `op=1` path rather than `op=5`.
 - `ClientEnv.open` (`op=0`, `uid=0..255`) returns **6 live QTEE service objects**: `uid=3` (`CAppLoader`, `obj=1`), `uid=34` (`obj=2`), `uid=87` (`obj=3`), `uid=113` (`obj=4`), `uid=122` (`obj=5`), and `uid=143` (`obj=6`, `op=1 OB -> ret=0`).
 - `CAppLoader` (`uid=3`) accepts the exact Mink IPC signatures for:
   - `loadFromBuffer` (`op=0`, `(UBUF_INPUT, OBJREF_OUTPUT)`) -> `ret=20` (`0x14`) even on 5-byte dummy input.
   - `loadFromRegion` (`op=1`, `(OBJREF_INPUT | QCOMTEE_OBJREF_FLAG_MEM, OBJREF_OUTPUT)`) with a 3.5 MB `TEE_IOC_SHM_ALLOC` region (`egista.elf`, reconstructed cleanly from `egista.mdt` + `egista.b00..b07`, 3,545,554 bytes) -> `ret=20` (`0x14`).
   - `loadEmbedded` (`op=2`, `(UBUF_INPUT name, OBJREF_OUTPUT)`) -> `ret=12` (`0xc`).
-- **Implication:** `ret=20` occurs before ELF parsing, pointing to caller privilege / credential registration (`QCOMTEE_ROOT_OP_REG_WITH_CREDENTIALS` with kernel-privileged credential object vs unprivileged `ClientEnv`) or legacy QSEECom loader requirements on SM8250.
+- **QSEECOM SCM probe (stock `kernel_lge_sm8250/drivers/misc/qseecom.c`):**
+  - `QSEECOM version` (`owner=2, svc=6, cmd=3, feature=10`): **`a0=0`, `version=0x1402000` (QSEE 5.x)**.
+  - `TZ_OS_APP_LOOKUP_ID("egista")` (`owner=50, svc=1, cmd=3`, SHMBridge buffer): **`a0=0`, `a1=0xffffffff` (`QSEECOM_RESULT_FAILURE` = not yet loaded)**.
+  - **Warning:** a raw `arm_smccc_smc()` `TZ_OS_APP_START_ID` call without stock DMA cache clean/invalidate and `INCOMPLETE` / `BLOCKED_ON_LISTENER` handling hangs/resets TrustZone. Next step must use `CONFIG_QCOM_QSEECOM=y` + `qcom_scm` call locking and proper DMA cache handling.
 
 ## Userspace Call Chain (Stock Vendor)
 ```
