@@ -48,7 +48,7 @@ Running stock Android's `hwservicemanager`, `servicemanager`, and `qcrild` for a
 
 - **Do not keep `qcrild` running continuously:** one `DispatcherModul` thread spins at ~99% CPU in userspace. Stopping `qcrild` immediately after SIM initialization preserves both `SIM ready` and `LTE registered` with `0%` extra CPU.
 - **Do not modify `lgeimg.mbn` or Android stock partitions:** keep stock `qcom/sdx55m/lgeimg.mbn` and read-only stock partitions (`ftm`, `modemst*`, `mdm1m9kefs*`, `persist`).
-- **Do not force `wda-set-data-format=disabled,disabled` on `ep-iface-number=4` (`mhi_hwip0`):** sending unframed raw IP over `IP_HW0` (channels `100/101`) crashes the modem (`Device died` / PCIe `Recovery failed: -25`) and requires a reboot.
+- **Do not force `wda-set-data-format=disabled,disabled` on `ep-iface-number=4` (`mhi_hwip0`) or `qmapv5` on `ep-iface-number=5` (`mhi_swip0`):** only `ep=4` and `ep=5` are valid PCIe endpoints (`ep=0..3,6` return `InvalidArgument`). Mismatching `qmap`/`disabled` causes `Device died` / `endpoint hangup` and requires a reboot.
 - **IPv6 firewall note (`ufw`):** on Mobian with `ufw` active, `table ip6 filter` has `policy drop` on both `INPUT` and `OUTPUT`. Testing IPv6 over `rmnet0` requires scoped rules (`OUTPUT -o rmnet0 -j ACCEPT` and `INPUT -i rmnet0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`).
 
 ---
