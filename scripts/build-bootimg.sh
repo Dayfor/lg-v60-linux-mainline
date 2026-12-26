@@ -13,8 +13,8 @@ OUTPUT_IMG="${4:-boot-v60-mainline.img}"
 
 MKBOOTIMG="${MKBOOTIMG:-mkbootimg}"
 AVBTOOL="${AVBTOOL:-avbtool}"
-# msm.disable_acd=1: required on SM8250 Adreno 650 mainline to prevent GPU hangs without calibrated per-bin ACD tables.
-CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default transparent_hugepage=madvise cpuidle.governor=teo msm.disable_acd=1 cma=128M}"
+# ACD enabled using stock LG V60 qcom,opp-acd-level values + aoss_qmp in sm8250-lge-timelm.dts
+CMDLINE="${CMDLINE:-console=tty0 fbcon=nodefer arm-smmu.disable_bypass=0 loglevel=4 pcie_aspm.policy=default transparent_hugepage=madvise cpuidle.governor=teo cma=128M}"
 
 for f in "$KERNEL_IMG" "$DTB_IMG" "$INITRAMFS_IMG"; do
     if [ ! -f "$f" ]; then

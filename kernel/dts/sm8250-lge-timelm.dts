@@ -1198,6 +1198,7 @@
 
 /* Adreno 650 GPU + GMU + ZAP Shader */
 &gmu {
+	qcom,qmp = <&aoss_qmp>;
 	status = "okay";
 };
 
@@ -1222,6 +1223,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_TURBO>;
 		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0x802b5ffd>;
 	};
 
 	opp-750000000 {
@@ -1229,6 +1231,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L2>;
 		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0x802b5ffd>;
 	};
 
 	opp-670000000 {
@@ -1236,6 +1239,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_NOM_L1>;
 		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0x802b5ffd>;
 	};
 
 	opp-587000000 {
@@ -1243,6 +1247,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_NOM>;
 		opp-peak-kBps = <10437000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0x802b5ffd>;
 	};
 
 	opp-525000000 {
@@ -1250,6 +1255,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_SVS_L2>;
 		opp-peak-kBps = <7980000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0x802b5ffd>;
 	};
 
 	opp-400000000 {
@@ -1257,6 +1263,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_SVS>;
 		opp-peak-kBps = <5161000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0xa02b5ffd>;
 	};
 
 	opp-305000000 {
@@ -1264,6 +1271,7 @@
 		opp-level = <RPMH_REGULATOR_LEVEL_LOW_SVS>;
 		opp-peak-kBps = <2086000>;
 		opp-supported-hw = <0xf>;
+		qcom,opp-acd-level = <0xa02b5ffd>;
 	};
 
 	opp-150000000 {
