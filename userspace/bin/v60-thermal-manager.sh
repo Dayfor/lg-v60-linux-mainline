@@ -105,10 +105,7 @@ while true; do
             *"[DCP]"*|*"[CDP]"*)
                 CAP_I=2000000
                 ;;
-            *"[Unknown]"*)
-                CAP_I=1000000
-                ;;
-            *"[SDP]"*)
+            *"[Unknown]"*|*"[SDP]"*)
                 CAP_I=500000
                 ;;
         esac
