@@ -164,4 +164,33 @@ EOF
 
 dpkg-deb --build --root-owner-group "$P3" "$OUT_DIR/lg-v60-apps_${PKG_VER}_all.deb"
 
+# -----------------------------------------------------------------------------
+# 4. lg-v60-kernel (optional — built when KERNEL_RELEASE_DIR is provided)
+# -----------------------------------------------------------------------------
+KERNEL_RELEASE_DIR="${KERNEL_RELEASE_DIR:-}"
+if [ -n "$KERNEL_RELEASE_DIR" ] && [ -f "$KERNEL_RELEASE_DIR/kernel-modules-7.2.0-timelm.tar.zst" ]; then
+    P4="$STAGE/lg-v60-kernel"
+    mkdir -p "$P4/DEBIAN" "$P4/boot/v60"
+    tar --zstd -xf "$KERNEL_RELEASE_DIR/kernel-modules-7.2.0-timelm.tar.zst" -C "$P4"
+    for kf in boot.img Image.gz sm8250-lge-timelm.dtb dtbo.img vbmeta.img; do
+        [ -f "$KERNEL_RELEASE_DIR/$kf" ] && cp -f "$KERNEL_RELEASE_DIR/$kf" "$P4/boot/v60/"
+    done
+    cat > "$P4/DEBIAN/control" <<EOF
+Package: lg-v60-kernel
+Version: $PKG_VER
+Section: kernel
+Priority: optional
+Architecture: $ARCH
+Maintainer: LG V60 Mainline Maintainers
+Description: Linux 7.2 mainline kernel images and signed modules for LG V60 ThinQ 5G (timelm)
+EOF
+    cat > "$P4/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+depmod -a 7.2.0 >/dev/null 2>&1 || true
+EOF
+    chmod 755 "$P4/DEBIAN/postinst"
+    dpkg-deb --build --root-owner-group "$P4" "$OUT_DIR/lg-v60-kernel_${PKG_VER}_${ARCH}.deb"
+fi
+
 ls -lh "$OUT_DIR"/*.deb
