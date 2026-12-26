@@ -18,8 +18,32 @@
 
 ---
 
+## Verified Live QTEE (`qcomtee`) Probe (`7.2.0 #102`)
+Probing `/dev/tee0` directly with `TEE_IOC_OBJECT_INVOKE` confirmed live TrustZone Mink IPC on SM8250:
+- `ROOT` (`TEE_OBJREF_NULL`) `op=1` with `(UBUF_INPUT u32=0, OBJREF_OUTPUT)` returns a live `ClientEnv` (`obj=0`, `ret=0`).
+- `ClientEnv.open` (`op=0`, `uid=0..255`) returns **6 live QTEE service objects**: `uid=3` (`CAppLoader`, `obj=1`), `uid=34` (`obj=2`), `uid=87` (`obj=3`), `uid=113` (`obj=4`), `uid=122` (`obj=5`), and `uid=143` (`obj=6`, `op=1 OB -> ret=0`).
+- `CAppLoader` (`uid=3`) accepts the exact Mink IPC signatures for:
+  - `loadFromBuffer` (`op=0`, `(UBUF_INPUT, OBJREF_OUTPUT)`) -> `ret=20` (`0x14`) even on 5-byte dummy input.
+  - `loadFromRegion` (`op=1`, `(OBJREF_INPUT | QCOMTEE_OBJREF_FLAG_MEM, OBJREF_OUTPUT)`) with a 3.5 MB `TEE_IOC_SHM_ALLOC` region (`egista.elf`, reconstructed cleanly from `egista.mdt` + `egista.b00..b07`, 3,545,554 bytes) -> `ret=20` (`0x14`).
+  - `loadEmbedded` (`op=2`, `(UBUF_INPUT name, OBJREF_OUTPUT)`) -> `ret=12` (`0xc`).
+- **Implication:** `ret=20` occurs before ELF parsing, pointing to caller privilege / credential registration (`QCOMTEE_ROOT_OP_REG_WITH_CREDENTIALS` with kernel-privileged credential object vs unprivileged `ClientEnv`) or legacy QSEECom loader requirements on SM8250.
+
+## Userspace Call Chain (Stock Vendor)
+```
+vendor.lge.hardware.biometrics.fingerprint@2.2-service
+  └─ fingerprint.kona.so
+       └─ libRbsFlow.so  (/dev/esfp0 + dlopen /vendor/lib64/hw/libets_teeclient_v2.so)
+            └─ libets_teeclient_v2.so  (only 4 QSEECom calls)
+                 ├─ QSEECom_start_app
+                 ├─ QSEECom_send_cmd
+                 ├─ QSEECom_send_modified_cmd
+                 └─ QSEECom_shutdown_app
+```
+
+---
+
 ## Remaining Work for Full Enrollment / Matching
-1. **QSEECom → QTEE Bridge:** translate `libQSEEComAPI.so` (`/dev/qseecom`) calls to Linux `7.2` **`/dev/tee0`** (`qcomtee`) so `egista.*` can be loaded and invoked.
+1. **QSEECom → QTEE Trustlet Load:** resolve `CAppLoader` `ret=20` (`loadFromBuffer` / `loadFromRegion`) and implement the 4-function `libQSEEComAPI.so` shim (`start_app`, `send_cmd`, `send_modified_cmd`, `shutdown_app`).
 2. **Linux Biometrics Integration:** connect a `libfprint` / `fprintd` / PAM client to `IBiometricsFingerprint@2.1` + `lhbm` sysfs spot control.
 
 ---

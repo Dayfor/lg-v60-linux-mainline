@@ -1,7 +1,7 @@
 # SDX55M 5G Modem Bring-Up & One-Shot Bootstrap (`timelm`)
 
-> **Status:** Partial / Working RF & Registration — Data-plane RX and VoLTE/IMS are still work in progress.
-> **Tested on:** LG V60 ThinQ 5G (`LM-V600TM`, slot `_b`), Linux `7.2.0` (`#98`), Mobian Plasma Mobile 6, `ModemManager 1.24.2`.
+> **Status:** Working RF, SIM, 3GPP scan, **and live 4G LTE IPv6 data (`0%` packet loss)**. VoLTE/IMS and `ModemManager` `mhi_net` native integration remain work in progress.
+> **Tested on:** LG V60 ThinQ 5G (`LM-V600TM`, slot `_b`), Linux `7.2.0` (`#102`), Mobian Plasma Mobile 6, `ModemManager 1.24.2`.
 
 ---
 
@@ -14,8 +14,8 @@
 | **RF / 4G LTE Registration** | Working | Registered on live network (`CLARO DOM`, `37002`, `CS: attached`, `PS: attached`, `signal quality: 81%`, `RSSI -65 dBm`, `RSRP -98 dBm`, `SNR 4.0 dB`). |
 | **3GPP Network Scan** | Working | `mmcli -m any --3gpp-scan` returns real nearby towers (`ALTICE` 2G/3G/4G + `CLARO DOM` 3G/4G). |
 | **SMS** | Ready (untested E2E) | `supported storages: sm, me`, `default: me`. |
-| **QMI WDA / WDS Control Plane** | Working | `wda-set-data-format` (`raw-ip`, `qmapv5` / `qmap`, `ep-type=pcie`, `ep-iface-number=4`), `wds-bind-mux-data-port` (`mux-id=1`), and `wds-start-network` (`ip-type=6`) succeed and return a live carrier IPv6 address, gateway, and DNS. |
-| **Mobile Data Plane (RX)** | **WIP** | `TX` packets leave `rmnet0`/`mhi_hwip0` with `0 errors, 0 dropped`, but `RX` remains `0 bytes`. Also note: `ModemManager 1.24.2` reports `Unsupported QMI kernel driver for 'net/mhi_hwip0': mhi_net`. |
+| **QMI WDA / WDS Control Plane** | Working | `wda-set-data-format` (`raw-ip`, **`qmap`**, `dl-max-datagrams=32`, `dl-datagram-max-size=16384`, `ep-type=pcie`, `ep-iface-number=4`), `wds-bind-mux-data-port` (`mux-id=1`), and `wds-start-network` (`ip-type=6`) succeed and return a live carrier IPv6 address, gateway, and DNS. |
+| **Mobile Data Plane (4G LTE IPv6)** | **Working** | Verified end-to-end over `rmnet0@mhi_hwip0` (`mhi_hwip0 mtu 16384`, `rmnet0 mtu 1500`): `ping6 2001:4860:4860::8888` **`3/3, 0% loss, 58.4–118.4 ms`**; carrier DNS **`2/2, 0% loss, 20.7–39.9 ms`** (`RX: 520 B / 5 pkts`, `TX: 640 B / 6 pkts`, `0 errors, 0 dropped`; modem stats `RX OK: 8, TX OK: 6`). Note: `ModemManager 1.24.2` still cannot bring up `mhi_net` natively (`Unsupported QMI kernel driver for 'net/mhi_hwip0': mhi_net`). |
 | **Voice / VoLTE (IMS)** | **WIP** | LTE cell reports `Voice support: 'no'` and `IMS voice support: 'yes'`. Plasma Mobile does not yet have a native VoLTE/IMS stack; CS voice requires 2G/3G fallback. |
 | **5G NR** | Untested | Current cell reports `5G NSA Available: 'no'`, `5G SA: 'none'`. |
 
@@ -49,7 +49,9 @@ Running stock Android's `hwservicemanager`, `servicemanager`, and `qcrild` for a
 - **Do not keep `qcrild` running continuously:** one `DispatcherModul` thread spins at ~99% CPU in userspace. Stopping `qcrild` immediately after SIM initialization preserves both `SIM ready` and `LTE registered` with `0%` extra CPU.
 - **Do not modify `lgeimg.mbn` or Android stock partitions:** keep stock `qcom/sdx55m/lgeimg.mbn` and read-only stock partitions (`ftm`, `modemst*`, `mdm1m9kefs*`, `persist`).
 - **Do not force `wda-set-data-format=disabled,disabled` on `ep-iface-number=4` (`mhi_hwip0`) or `qmapv5` on `ep-iface-number=5` (`mhi_swip0`):** only `ep=4` and `ep=5` are valid PCIe endpoints (`ep=0..3,6` return `InvalidArgument`). Mismatching `qmap`/`disabled` causes `Device died` / `endpoint hangup` and requires a reboot.
-- **IPv6 firewall note (`ufw`):** on Mobian with `ufw` active, `table ip6 filter` has `policy drop` on both `INPUT` and `OUTPUT`. Testing IPv6 over `rmnet0` requires scoped rules (`OUTPUT -o rmnet0 -j ACCEPT` and `INPUT -i rmnet0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT`).
+- **Data-plane RX fix (`qmap`, `mtu 16384`, `ip6tables`):** Earlier `RX=0` tests were caused by a combination of `qmapv5` framing vs `qmap`, `mhi_hwip0` left at `mtu 1500` (leaving `rmnet0` at `1496` instead of `1500`), passing the gateway with `/64` suffix into `ip -6 route`, and Mobian's `ufw` `ip6 filter` `policy DROP`. Using `ul-protocol=qmap,dl-protocol=qmap,dl-max-datagrams=32,dl-datagram-max-size=16384` on `ep-type=pcie,ep-iface-number=4`, `ip link set mhi_hwip0 mtu 16384 up`, `ip link add link mhi_hwip0 name rmnet0 type rmnet mux_id 1`, `ip link set rmnet0 mtu 1500 up`, and scoped `ip6tables` rules on `rmnet0` yields immediate bidirectional LTE IPv6 traffic (`0%` packet loss).
+- **`v60-sdx55-init.service` boot ordering:** Since the unit declares `Before=ModemManager.service`, `v60-sdx55-init.sh` must guard the `ModemManager` restart with `if systemctl is-active --quiet ModemManager; then systemctl restart --no-block ModemManager; fi` to avoid a 90 s systemd boot deadlock.
+- **IPv6 firewall note (`ufw`):** on Mobian with `ufw` active, `table ip6 filter` has `policy drop` on both `INPUT` and `OUTPUT`. Testing IPv6 over `rmnet0` requires scoped rules (`OUTPUT -o rmnet0 -j ACCEPT` and `INPUT -i rmnet0 -j ACCEPT` or `conntrack --ctstate ESTABLISHED,RELATED`).
 
 ---
 
