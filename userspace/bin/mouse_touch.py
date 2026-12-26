@@ -860,7 +860,7 @@ def main():
             if active and (now - last_rot_check) >= 0.5:
                 refresh_rotation_async()
 
-            timeout = 0.05
+            timeout = 0.05 if (active or slots) else 1.0
             if pending_activate_at is not None:
                 timeout = max(0.005, min(0.05, pending_activate_at - now))
 
