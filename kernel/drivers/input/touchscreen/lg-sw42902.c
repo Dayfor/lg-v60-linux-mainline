@@ -502,11 +502,19 @@ static int sw42902_probe(struct i2c_client *client)
 static int sw42902_suspend(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
+	struct sw42902_ts *ts = i2c_get_clientdata(client);
 
-	if (device_may_wakeup(dev))
+	if (device_may_wakeup(dev)) {
 		enable_irq_wake(client->irq);
-	else
+	} else {
 		disable_irq(client->irq);
+		if (ts) {
+			u32 mode = LCD_MODE_STOP;
+
+			/* Match stock touch_sw42902.c: stop touch driving before sleep */
+			sw42902_reg_write(ts, SW42902_TC_DRIVING_CTL, &mode, sizeof(mode));
+		}
+	}
 
 	return 0;
 }
@@ -519,10 +527,12 @@ static int sw42902_resume(struct device *dev)
 	if (device_may_wakeup(dev)) {
 		disable_irq_wake(client->irq);
 	} else {
-		/* Drain any pending edge-falling IRQ latched while suspended */
+		/* Restore active scanning and drain any latched falling-edge IRQ */
 		if (ts) {
+			u32 mode = LCD_MODE_U3;
 			struct sw42902_touch_info info;
 
+			sw42902_reg_write(ts, SW42902_TC_DRIVING_CTL, &mode, sizeof(mode));
 			sw42902_reg_read(ts, SW42902_TC_IC_STATUS, &info,
 					 sizeof(info));
 		}
