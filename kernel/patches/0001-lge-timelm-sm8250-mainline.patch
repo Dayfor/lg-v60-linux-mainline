@@ -28,10 +28,29 @@ index a1a703520..a5a6e569c 100644
  			compatible = "qcom,pm8150b-vbus-reg";
  			status = "disabled";
 diff --git a/drivers/bus/mhi/host/sahara.c b/drivers/bus/mhi/host/sahara.c
-index 106ec0422..e2d3aead4 100644
+index 106ec0422..c57943801 100644
 --- a/drivers/bus/mhi/host/sahara.c
 +++ b/drivers/bus/mhi/host/sahara.c
-@@ -216,6 +216,7 @@ static const char * const sdx55_image_table[] = {
+@@ -12,6 +12,8 @@
+  */
+ 
+ #include <linux/atomic.h>
++#include <linux/devcoredump.h>
++#include <linux/vmalloc.h>
+ #include <linux/firmware.h>
+ #include <linux/limits.h>
+ #include <linux/mhi.h>
+@@ -183,6 +185,9 @@ struct sahara_context {
+ 	u32				dump_ranges_count;
+ 	u32				dump_range_index;
+ 	u64				dump_range_offset;
++	void				*dump_buf;
++	size_t				dump_total;
++	size_t				dump_written;
+ 	size_t				rx_size;
+ 	size_t				rx_size_requested;
+ 	u32				read_data_offset;
+@@ -216,6 +221,7 @@ static const char * const sdx55_image_table[] = {
  	[40] = "qcom/sdx55m/apdp.mbn",
  	[41] = "qcom/sdx55m/devcfg.mbn",
  	[42] = "qcom/sdx55m/sec.elf",
@@ -39,7 +58,7 @@ index 106ec0422..e2d3aead4 100644
  };
  
  static bool is_streaming(struct sahara_context *context)
-@@ -450,7 +451,7 @@ static void sahara_send_batch(struct sahara_context *context)
+@@ -450,7 +456,7 @@ static void sahara_send_batch(struct sahara_context *context)
  	context->tx_batch = n;
  	atomic_set(&context->tx_queued, 0);
  
@@ -48,7 +67,7 @@ index 106ec0422..e2d3aead4 100644
  		 "TEST image%u batch start n=%u offset=%u remaining=%u\n",
  		 context->active_image_id, n, context->read_data_offset,
  		 context->read_data_length);
-@@ -484,7 +485,7 @@ static void sahara_read_data(struct sahara_context *context)
+@@ -484,7 +490,7 @@ static void sahara_read_data(struct sahara_context *context)
  	image_id = le32_to_cpu(context->rx->read_data.image);
  	data_offset = le32_to_cpu(context->rx->read_data.offset);
  	data_len = le32_to_cpu(context->rx->read_data.length);
@@ -57,7 +76,7 @@ index 106ec0422..e2d3aead4 100644
  		 image_id, data_offset, data_len);
  
  	ret = sahara_find_image(context, image_id);
-@@ -533,13 +534,13 @@ static void sahara_end_of_image(struct sahara_context *context)
+@@ -533,13 +539,13 @@ static void sahara_end_of_image(struct sahara_context *context)
  
  	/* Diagnostic metadata only; do not read an incomplete response. */
  	if (context->rx_size >= SAHARA_END_OF_IMAGE_LENGTH)
@@ -73,7 +92,7 @@ index 106ec0422..e2d3aead4 100644
  			 "TEST EOI truncated rx_size=%zu\n", context->rx_size);
  
  	dev_dbg(&context->mhi_dev->dev,
-@@ -571,7 +572,7 @@ static void sahara_end_of_image(struct sahara_context *context)
+@@ -571,7 +577,7 @@ static void sahara_end_of_image(struct sahara_context *context)
  
  	ret = mhi_queue_buf(context->mhi_dev, DMA_TO_DEVICE, context->tx[0],
  			    SAHARA_DONE_LENGTH, MHI_EOT);
@@ -82,7 +101,15 @@ index 106ec0422..e2d3aead4 100644
  	if (ret)
  		dev_dbg(&context->mhi_dev->dev, "Unable to send done response %d\n", ret);
  }
-@@ -740,7 +741,7 @@ static void sahara_processing(struct work_struct *work)
+@@ -622,6 +628,7 @@ static int sahara_dump_begin(struct sahara_context *context, u64 table_addr,
+ 		return -EINVAL;
+ 	}
+ 
++	vfree(context->dump_buf);
+ 	kfree(context->dump_ranges);
+ 	context->dump_ranges = NULL;
+ 	context->dump_ranges_count = 0;
+@@ -740,7 +747,7 @@ static void sahara_processing(struct work_struct *work)
  
  	ret = mhi_queue_buf(context->mhi_dev, DMA_FROM_DEVICE, context->rx,
  			    SAHARA_PACKET_MAX_SIZE, MHI_EOT);
@@ -91,6 +118,55 @@ index 106ec0422..e2d3aead4 100644
  	if (ret)
  		dev_err(&context->mhi_dev->dev, "Unable to requeue rx buf %d\n", ret);
  }
+@@ -764,7 +771,13 @@ static void sahara_dump_next(struct sahara_context *context)
+ 
+ 	if (context->dump_range_index >= context->dump_ranges_count) {
+ 		dev_info(&context->mhi_dev->dev,
+-			 "memory debug transfer complete\n");
++			 "memory debug transfer complete (%zu bytes)\n",
++			 context->dump_written);
++		if (context->dump_buf && context->dump_written) {
++			dev_coredumpv(&context->mhi_dev->dev, context->dump_buf,
++				      context->dump_written, GFP_KERNEL);
++			context->dump_buf = NULL;
++		}
+ 		sahara_send_reset(context);
+ 		return;
+ 	}
+@@ -824,6 +837,15 @@ static int sahara_parse_dump_table(struct sahara_context *context)
+ 		}
+ 	}
+ 
++	vfree(context->dump_buf);
++	context->dump_buf = NULL;
++	context->dump_total = 0;
++	context->dump_written = 0;
++	if (total > 0 && total <= SZ_32M) {
++		context->dump_buf = vmalloc(total);
++		if (context->dump_buf)
++			context->dump_total = total;
++	}
+ 	kfree(context->dump_ranges);
+ 	context->dump_ranges = ranges;
+ 	context->dump_ranges_count = nents;
+@@ -886,9 +908,15 @@ static void sahara_dump_processing(struct work_struct *work)
+ 		return;
+ 	}
+ 
+-	/* The content of every chunk is dropped, only its arrival is counted */
+-	if (!is_table)
++	if (!is_table) {
++		if (context->dump_buf &&
++		    context->dump_written + context->rx_size_requested <= context->dump_total) {
++			memcpy((u8 *)context->dump_buf + context->dump_written,
++			       context->rx, context->rx_size_requested);
++			context->dump_written += context->rx_size_requested;
++		}
+ 		context->dump_range_offset += context->rx_size_requested;
++	}
+ 
+ 	context->dump_table_length = 0;
+ 	sahara_dump_next(context);
 diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
 index 048adfa86..78749c01b 100644
 --- a/drivers/clk/clk.c
@@ -795,7 +871,7 @@ index 000000000..c11b7d7bd
 +obj-$(CONFIG_RADIO_RTC6226) += radio-rtc6226.o
 diff --git a/drivers/media/radio/rtc6226/radio-rtc6226-common.c b/drivers/media/radio/rtc6226/radio-rtc6226-common.c
 new file mode 100644
-index 000000000..edb7a9009
+index 000000000..c35f93f76
 --- /dev/null
 +++ b/drivers/media/radio/rtc6226/radio-rtc6226-common.c
 @@ -0,0 +1,2528 @@
@@ -1053,13 +1129,13 @@ index 000000000..edb7a9009
 +		timed_out = true;
 +
 +	if ((radio->registers[STATUS] & STATUS_STD) == 0)
-+		pr_info("%s tune does not complete\n", __func__);
++		pr_debug("%s tune does not complete\n", __func__);
 +	else {
 +		radio->seek_tune_status = TUNE_PENDING;
 +		rtc6226_q_event(radio, RTC6226_EVT_TUNE_SUCC);
 +	}
 +	if (timed_out)
-+		pr_info("%s tune timed out after %u ms\n", __func__ ,tune_timeout);
++		pr_debug("%s tune timed out after %u ms\n", __func__ ,tune_timeout);
 +
 +	/* stop tuning */
 +	current_chan = radio->registers[CHANNEL] & CHANNEL_CSR0_CH;
@@ -1097,7 +1173,7 @@ index 000000000..edb7a9009
 +	rssi = radio->registers[RSSI] & RSSI_RSSI;
 +	FMDBG("%s chan %d\n", __func__, chan);
 +	*freq = chan * TUNE_STEP_SIZE;
-+	pr_info("FMRICHWAVE, freq= %d, rssi= %d dBm, %d dBuV\n", *freq, rssi - 113, rssi);
++	pr_debug("FMRICHWAVE, freq= %d, rssi= %d dBm, %d dBuV\n", *freq, rssi - 113, rssi);
 +
 +	if (rssi < radio->rssi_th)
 +		rtc6226_q_event(radio, RTC6226_EVT_BELOW_TH);
@@ -1197,14 +1273,14 @@ index 000000000..edb7a9009
 +	}
 +
 +// print seek fail
-+	pr_info("%s : STATUS=0x%4.4hx\n", __func__,
++	pr_debug("%s : STATUS=0x%4.4hx\n", __func__,
 +	                radio->registers[STATUS]);
 +
 +
 +	if ((radio->registers[STATUS] & STATUS_STD) == 0)
-+		pr_info(" %s seek does not complete\n", __func__);
++		pr_debug(" %s seek does not complete\n", __func__);
 +	if (radio->registers[STATUS] & STATUS_SF) {
-+		pr_info(" %s seek failed / band limit reached\n", __func__);
++		pr_debug(" %s seek failed / band limit reached\n", __func__);
 +		//retval = -ESPIPE;
 +	}
 +
@@ -1254,7 +1330,7 @@ index 000000000..edb7a9009
 +		pr_err("%s fail to get freq\n",__func__);
 +		goto seek_tune_fail;
 +	}
-+	pr_info("%s current freq %d\n", __func__, current_freq_khz/16);
++	pr_debug("%s current freq %d\n", __func__, current_freq_khz/16);
 +
 +	while(1) {
 +		if (radio->is_search_cancelled == true) {
@@ -1277,7 +1353,7 @@ index 000000000..edb7a9009
 +			}
 +
 +		#if 1 // print seek fail
-+			pr_info("%s : STATUS=0x%4.4hx\n", __func__,
++			pr_debug("%s : STATUS=0x%4.4hx\n", __func__,
 +	                radio->registers[STATUS]);
 +		#endif
 +		}
@@ -1296,7 +1372,7 @@ index 000000000..edb7a9009
 +				pr_err("%s fail to get freq\n",__func__);
 +				goto seek_tune_fail;
 +			}
-+			pr_info("%s next freq %d\n", __func__, next_freq_khz/16);
++			pr_debug("%s next freq %d\n", __func__, next_freq_khz/16);
 +			rtc6226_q_event(radio, RTC6226_EVT_TUNE_SUCC);
 +			break;
 +		}
@@ -1324,10 +1400,10 @@ index 000000000..edb7a9009
 +			(radio->registers[CHANNEL1] & STATUS_READCH) == INDEX_108MHZ ? 1 : 0;
 +			/* 10800 is the BL_108MHz */
 +		//if (check_108bounday)
-+		pr_info("%s ch index %d is valid channel, checkbounday = %d\n", __func__,
++		pr_debug("%s ch index %d is valid channel, checkbounday = %d\n", __func__,
 +				radio->registers[STATUS] & STATUS_READCH, check_108bounday);
 +
-+		pr_info("%s valid channel %d, rssi %d\n", __func__, next_freq_khz/16, radio->registers[RSSI] & RSSI_RSSI);
++		pr_debug("%s valid channel %d, rssi %d\n", __func__, next_freq_khz/16, radio->registers[RSSI] & RSSI_RSSI);
 +
 +		if (radio->g_search_mode == SCAN)
 +
@@ -1345,12 +1421,12 @@ index 000000000..edb7a9009
 +			pr_err("%s: FM is not in proper state\n", __func__);
 +			return ;
 +		}
-+		pr_info("%s before update search list %d\n", __func__, next_freq_khz/16);
++		pr_debug("%s before update search list %d\n", __func__, next_freq_khz/16);
 +		if (radio->g_search_mode == SCAN) {
 +			/* sleep for dwell period */
 +			msleep(radio->dwell_time_sec * 1000);
 +			/* need to queue the event when the seek completes */
-+			pr_info("%s frequency update list %d\n", __func__, next_freq_khz/16);
++			pr_debug("%s frequency update list %d\n", __func__, next_freq_khz/16);
 +			rtc6226_q_event(radio, RTC6226_EVT_SCAN_NEXT);
 +		} else if (radio->g_search_mode == SCAN_FOR_STRONG) {
 +			rtc6226_update_search_list(radio, next_freq_khz);
@@ -2716,13 +2792,13 @@ index 000000000..edb7a9009
 +			radio->mode = FM_RECV_TURNING_ON;
 +			if (radio->lna_en) {
 +				gpiod_set_value_cansleep(radio->lna_en, 1);
-+				pr_info("[LNA ENABLED] gpio_get_value : %d\n",
++				pr_debug("[LNA ENABLED] gpio_get_value : %d\n",
 +					gpiod_get_value_cansleep(radio->lna_en));
 +			}
 +
 +			if (radio->lna_gain) {
 +				gpiod_set_value_cansleep(radio->lna_gain, 1);
-+				pr_info("[LNA Gain ENABLED] gpio_get_value : %d\n",
++				pr_debug("[LNA Gain ENABLED] gpio_get_value : %d\n",
 +					gpiod_get_value_cansleep(radio->lna_gain));
 +			}
 +			retval = rtc6226_enable(radio);
@@ -2743,13 +2819,13 @@ index 000000000..edb7a9009
 +			}
 +			if (radio->lna_en) {
 +				gpiod_set_value_cansleep(radio->lna_en, 0);
-+				pr_info("[LNA DISABLED] gpio_get_value : %d\n",
++				pr_debug("[LNA DISABLED] gpio_get_value : %d\n",
 +					gpiod_get_value_cansleep(radio->lna_en));
 +			}
 +
 +			if (radio->lna_gain) {
 +				gpiod_set_value_cansleep(radio->lna_gain, 0);
-+				pr_info("[LNA Gain DISABLED] gpio_get_value : %d\n",
++				pr_debug("[LNA Gain DISABLED] gpio_get_value : %d\n",
 +					gpiod_get_value_cansleep(radio->lna_gain));
 +			}
 +			}
@@ -3061,7 +3137,7 @@ index 000000000..edb7a9009
 +
 +	/* min is worst, max is best; rssi: 0..0xff */
 +	tuner->signal = (radio->registers[RSSI] & RSSI_RSSI)-113;
-+	pr_info("FMRICHWAVE, getRSSI = %d dBm,  %d dBuV\n", tuner->signal, radio->registers[RSSI]&RSSI_RSSI);
++	pr_debug("FMRICHWAVE, getRSSI = %d dBm,  %d dBuV\n", tuner->signal, radio->registers[RSSI]&RSSI_RSSI);
 +
 +done:
 +	FMDBG("%s exit %d\n", __func__, retval);
@@ -3329,7 +3405,7 @@ index 000000000..edb7a9009
 +module_exit(rtc6226_exit);
 diff --git a/drivers/media/radio/rtc6226/radio-rtc6226-i2c.c b/drivers/media/radio/rtc6226/radio-rtc6226-i2c.c
 new file mode 100644
-index 000000000..4ca9bf2f3
+index 000000000..8eb21985b
 --- /dev/null
 +++ b/drivers/media/radio/rtc6226/radio-rtc6226-i2c.c
 @@ -0,0 +1,998 @@
@@ -3452,7 +3528,7 @@ index 000000000..4ca9bf2f3
 +				if (rc < 0)
 +					pr_err("vdd_reg enable failed.rc=%d\n", rc);
 +				else
-+					pr_info("vdd_reg enable success.rc=%d\n", rc);
++					pr_debug("vdd_reg enable success.rc=%d\n", rc);
 +
 +				msleep(100);
 +			}
@@ -3463,7 +3539,7 @@ index 000000000..4ca9bf2f3
 +				return rc;
 +			}
 +			msleep(100);
-+			pr_info("%s fm_sw_gpio value : %d\n", __func__,
++			pr_debug("%s fm_sw_gpio value : %d\n", __func__,
 +				gpiod_get_value_cansleep(radio->fm_sw_gpio));
 +		}
 +
@@ -3483,7 +3559,7 @@ index 000000000..4ca9bf2f3
 +				       __func__, rc);
 +				return rc;
 +			}
-+			pr_info("%s fm_sw_gpio value : %d\n", __func__,
++			pr_debug("%s fm_sw_gpio value : %d\n", __func__,
 +				gpiod_get_value_cansleep(radio->fm_sw_gpio));
 +		}
 +
@@ -3656,7 +3732,7 @@ index 000000000..4ca9bf2f3
 +
 +	if (radio->registers[STATUS] & STATUS_STD) {
 +		complete(&radio->completion);
-+		pr_info("%s Seek/Tune Done\n",__func__);
++		pr_debug("%s Seek/Tune Done\n",__func__);
 +	}
 +
 +	/* Update RDS registers */
@@ -3673,7 +3749,7 @@ index 000000000..4ca9bf2f3
 +		goto end;
 +	} else {
 +		if ((radio->registers[SYSCFG] & SYSCFG_CSR0_RDS_EN) != 0) {
-+			pr_info("%s start rds handler\n",__func__);
++			pr_debug("%s start rds handler\n",__func__);
 +			schedule_work(&radio->rds_worker);
 +		}
 +	}
@@ -5067,7 +5143,7 @@ index d3be3a0ac..8e1f5643f 100644
  obj-$(CONFIG_MACSMC_POWER)	+= macsmc-power.o
  obj-$(CONFIG_CHARGER_MAX77759)	+= max77759_charger.o
 diff --git a/drivers/power/supply/qcom_fg.c b/drivers/power/supply/qcom_fg.c
-index 73278ca5a..9bc35f7f0 100644
+index 73278ca5a..85b2bac4d 100644
 --- a/drivers/power/supply/qcom_fg.c
 +++ b/drivers/power/supply/qcom_fg.c
 @@ -4,7 +4,9 @@
@@ -5220,7 +5296,7 @@ index 73278ca5a..9bc35f7f0 100644
  	/* Resolution is 0.5C. Base is -30C. */
  	*val = (((5 * temp) / 10) - 30) * 10;
  	return 0;
-@@ -866,7 +958,10 @@ static enum power_supply_property qcom_fg_props[] = {
+@@ -866,7 +958,12 @@ static enum power_supply_property qcom_fg_props[] = {
  	POWER_SUPPLY_PROP_VOLTAGE_NOW,
  	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
  	POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN,
@@ -5228,10 +5304,12 @@ index 73278ca5a..9bc35f7f0 100644
 +	POWER_SUPPLY_PROP_CHARGE_NOW,
  	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
 +	POWER_SUPPLY_PROP_ENERGY_FULL_DESIGN,
++	POWER_SUPPLY_PROP_ENERGY_FULL,
++	POWER_SUPPLY_PROP_ENERGY_NOW,
  	POWER_SUPPLY_PROP_PRESENT,
  	POWER_SUPPLY_PROP_TEMP,
  	POWER_SUPPLY_PROP_TEMP_MIN,
-@@ -880,6 +975,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -880,6 +977,7 @@ static int qcom_fg_get_property(struct power_supply *psy,
  		union power_supply_propval *val)
  {
  	struct qcom_fg_chip *chip = power_supply_get_drvdata(psy);
@@ -5239,7 +5317,7 @@ index 73278ca5a..9bc35f7f0 100644
  	int temp, ret = 0;
  
  	dev_dbg(chip->dev, "Getting property: %d", psp);
-@@ -887,37 +983,55 @@ static int qcom_fg_get_property(struct power_supply *psy,
+@@ -887,38 +985,64 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	switch (psp) {
  	case POWER_SUPPLY_PROP_STATUS:
  		/* Get status from charger if available */
@@ -5268,6 +5346,14 @@ index 73278ca5a..9bc35f7f0 100644
 +					    curr < -50000 &&
 +					    (propval.intval == POWER_SUPPLY_STATUS_CHARGING || cap < 95))
 +						propval.intval = POWER_SUPPLY_STATUS_DISCHARGING;
++				}
++				if (propval.intval == POWER_SUPPLY_STATUS_DISCHARGING ||
++				    propval.intval == POWER_SUPPLY_STATUS_NOT_CHARGING) {
++					int curr2 = 0;
++
++					/* Covers Qi/wireless charging that the USB charger does not report */
++					if (!chip->ops->get_current(chip, &curr2) && curr2 > 50000)
++						propval.intval = POWER_SUPPLY_STATUS_CHARGING;
 +				}
 +				chip->status = propval.intval;
 +				val->intval = chip->status;
@@ -5304,23 +5390,24 @@ index 73278ca5a..9bc35f7f0 100644
 +		if (temp == 100) {
 +			val->intval = POWER_SUPPLY_STATUS_FULL;
 +			break;
-+		}
-+
+ 		}
+ 
 +		ret = chip->ops->get_current(chip, &temp);
 +		if (ret) {
 +			val->intval = POWER_SUPPLY_STATUS_UNKNOWN;
 +			break;
- 		}
++		}
 +		if (temp > 0)
 +			val->intval = POWER_SUPPLY_STATUS_CHARGING;
 +		else if (temp < 0)
 +			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
 +		else
 +			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
- 
++
  		break;
  	case POWER_SUPPLY_PROP_TECHNOLOGY:
-@@ -938,9 +1052,20 @@ static int qcom_fg_get_property(struct power_supply *psy,
+ 		val->intval = POWER_SUPPLY_TECHNOLOGY_LION;
+@@ -938,9 +1062,28 @@ static int qcom_fg_get_property(struct power_supply *psy,
  	case POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN:
  		val->intval = chip->batt_info->voltage_max_design_uv;
  		break;
@@ -5338,10 +5425,18 @@ index 73278ca5a..9bc35f7f0 100644
 +	case POWER_SUPPLY_PROP_ENERGY_FULL_DESIGN:
 +		val->intval = chip->batt_info->energy_full_design_uwh;
 +		break;
++	case POWER_SUPPLY_PROP_ENERGY_FULL:
++		val->intval = chip->batt_info->energy_full_design_uwh;
++		break;
++	case POWER_SUPPLY_PROP_ENERGY_NOW:
++		ret = chip->ops->get_capacity(chip, &temp);
++		if (!ret)
++			val->intval = div_s64((s64)temp * chip->batt_info->energy_full_design_uwh, 100);
++		break;
  	case POWER_SUPPLY_PROP_PRESENT:
  		val->intval = 1;
  		break;
-@@ -1116,8 +1241,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
+@@ -1116,8 +1259,8 @@ static int qcom_fg_notifier_call(struct notifier_block *nb,
  				POWER_SUPPLY_PROP_STATUS, &propval);
  		if (ret)
  			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
@@ -5352,7 +5447,7 @@ index 73278ca5a..9bc35f7f0 100644
  
  		power_supply_changed(chip->batt_psy);
  
-@@ -1151,6 +1276,8 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1151,6 +1294,8 @@ static int qcom_fg_probe(struct platform_device *pdev)
  	int ret;
  
  	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
@@ -5361,7 +5456,7 @@ index 73278ca5a..9bc35f7f0 100644
  	if (!chip)
  		return -ENOMEM;
  
-@@ -1206,6 +1333,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1206,6 +1351,18 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -5380,7 +5475,7 @@ index 73278ca5a..9bc35f7f0 100644
  	supply_config.drv_data = chip;
  	supply_config.fwnode = pdev->dev.fwnode;
  
-@@ -1309,15 +1448,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
+@@ -1309,15 +1466,16 @@ static int qcom_fg_probe(struct platform_device *pdev)
  		return ret;
  	}
  
@@ -5405,7 +5500,7 @@ index 73278ca5a..9bc35f7f0 100644
  		INIT_DELAYED_WORK(&chip->status_changed_work,
  			qcom_fg_status_changed_worker);
  
-@@ -1337,9 +1477,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
+@@ -1337,9 +1495,14 @@ static void qcom_fg_remove(struct platform_device *pdev)
  {
  	struct qcom_fg_chip *chip = platform_get_drvdata(pdev);
  
@@ -5422,7 +5517,7 @@ index 73278ca5a..9bc35f7f0 100644
  
  	return;
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index a923abd6f..dfa9a12df 100644
+index a923abd6f..dbf13db37 100644
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -145,6 +145,8 @@
@@ -5434,14 +5529,12 @@ index a923abd6f..dfa9a12df 100644
  
  #define USBIN_OPTIONS_1_CFG			0x362
  #define HVDCP_AUTH_ALG_EN_CFG_BIT		BIT(6)
-@@ -251,10 +253,15 @@
- #define AICL_RERUN_TIME_CFG			0x661
+@@ -252,9 +254,14 @@
  #define AICL_RERUN_TIME_MASK			GENMASK(1, 0)
  
--#define SDP_CURRENT_UA			500000
+ #define SDP_CURRENT_UA			500000
 -#define CDP_CURRENT_UA			3000000
 -#define DCP_CURRENT_UA			3300000
-+#define SDP_CURRENT_UA			900000
 +#define CDP_CURRENT_UA			1500000
 +#define DCP_CURRENT_UA			2000000
  #define CURRENT_MAX_UA			DCP_CURRENT_UA
@@ -5453,7 +5546,7 @@ index a923abd6f..dfa9a12df 100644
  
  /* pmi8150b registers represent current in increments of 1/40th of an amp */
  #define CURRENT_SCALE_FACTOR		50000
-@@ -299,8 +306,13 @@ struct smb5_chip {
+@@ -299,8 +306,15 @@ struct smb5_chip {
  	struct power_supply_battery_info *batt_info;
  
  	struct delayed_work status_change_work;
@@ -5464,10 +5557,12 @@ index a923abd6f..dfa9a12df 100644
  	int cable_irq;
  	bool wakeup_enabled;
 +	bool user_disabled;
++	bool last_notify_valid;
++	unsigned int last_notify_key;
  
  	struct iio_channel *usb_in_i_chan;
  	struct iio_channel *usb_in_v_chan;
-@@ -336,6 +348,62 @@ static int smb5_get_prop_usb_online(struct smb5_chip *chip, int *val)
+@@ -336,6 +350,62 @@ static int smb5_get_prop_usb_online(struct smb5_chip *chip, int *val)
  	return 0;
  }
  
@@ -5530,7 +5625,7 @@ index a923abd6f..dfa9a12df 100644
  /*
   * Qualcomm "automatic power source detection" aka APSD
   * tells us what type of charger we're connected to.
-@@ -344,6 +412,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -344,6 +414,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  {
  	unsigned int apsd_stat, stat;
  	int usb_online = 0;
@@ -5538,7 +5633,7 @@ index a923abd6f..dfa9a12df 100644
  	int rc;
  
  	rc = smb5_get_prop_usb_online(chip, &usb_online);
-@@ -352,13 +421,20 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -352,13 +423,20 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  		return rc;
  	}
  
@@ -5560,7 +5655,7 @@ index a923abd6f..dfa9a12df 100644
  		return -EAGAIN;
  	}
  
-@@ -377,7 +453,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -377,7 +455,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  	} else if (stat & OCP_CHARGER_BIT){
  		*val = POWER_SUPPLY_USB_TYPE_DCP;
  	} else if (stat & FLOAT_CHARGER_BIT){
@@ -5569,7 +5664,7 @@ index a923abd6f..dfa9a12df 100644
  	} else if (stat & QC_2P0_BIT){
  		*val = POWER_SUPPLY_USB_TYPE_DCP;
  	} else if (stat & QC_3P0_BIT){
-@@ -437,10 +513,10 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+@@ -437,10 +515,10 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
  		*val = POWER_SUPPLY_STATUS_CHARGING;
  		return rc;
  	case DISABLE_CHARGE:
@@ -5581,20 +5676,20 @@ index a923abd6f..dfa9a12df 100644
  		*val = POWER_SUPPLY_STATUS_FULL;
  		return rc;
  	default:
-@@ -452,16 +528,26 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+@@ -452,16 +530,27 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
  static inline int smb5_get_current_limit(struct smb5_chip *chip,
  					 unsigned int *val)
  {
 -	int rc = regmap_read(chip->regmap, chip->base + AICL_STATUS, val);
 +	unsigned int aicl_raw = 0;
 +	int rc;
-+
+ 
 +	rc = regmap_read(chip->regmap, chip->base + AICL_STATUS, &aicl_raw);
 +	if (rc >= 0 && (aicl_raw & AICL_INPUT_CURRENT_LIMIT_MASK)) {
 +		*val = (aicl_raw & AICL_INPUT_CURRENT_LIMIT_MASK) * CURRENT_SCALE_FACTOR;
 +		return 0;
 +	}
- 
++
 +	rc = regmap_read(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG, val);
  	if (rc >= 0)
 -		*val *= CURRENT_SCALE_FACTOR;	
@@ -5605,17 +5700,25 @@ index a923abd6f..dfa9a12df 100644
  static int smb5_set_current_limit(struct smb5_chip *chip, unsigned int val)
  {
  	unsigned char val_raw;
++	unsigned int old_ua = 0;
 +	u8 icl_opts, apsd_override, icl_override;
 +	int rc;
  
  	if (val > 4950000) {
  		dev_err(chip->dev,
-@@ -470,19 +556,85 @@ static int smb5_set_current_limit(struct smb5_chip *chip, unsigned int val)
+@@ -470,19 +559,107 @@ static int smb5_set_current_limit(struct smb5_chip *chip, unsigned int val)
  	}
  	val_raw = val / CURRENT_SCALE_FACTOR;
  
 -	return regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
 -		val_raw);
++	{
++		unsigned int cur_raw = 0;
++
++		if (!regmap_read(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG, &cur_raw))
++			old_ua = cur_raw * CURRENT_SCALE_FACTOR;
++	}
++
 +	rc = regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
 +			  val_raw);
 +	if (rc < 0)
@@ -5650,8 +5753,8 @@ index a923abd6f..dfa9a12df 100644
 +	if (rc < 0)
 +		return rc;
 +
-+	if (val > SAFE_DEFAULT_CURRENT_UA) {
-+		/* Toggle AICL enable to escape a previously collapsed input limit */
++	if (val > SAFE_DEFAULT_CURRENT_UA && val > old_ua) {
++		/* Toggle AICL only when raising the limit (avoids usbin-icl-change storms) */
 +		regmap_update_bits(chip->regmap, chip->base + USBIN_AICL_OPTIONS_CFG,
 +				   USBIN_AICL_EN_BIT, 0);
 +		regmap_update_bits(chip->regmap, chip->base + USBIN_AICL_OPTIONS_CFG,
@@ -5690,6 +5793,21 @@ index a923abd6f..dfa9a12df 100644
 +	smb5_set_current_limit(chip, SAFE_DEFAULT_CURRENT_UA);
 +}
 +
++static void smb5_notify_if_changed(struct smb5_chip *chip)
++{
++	unsigned int icl = 0, key;
++	int online = 0;
++
++	smb5_get_prop_usb_online(chip, &online);
++	smb5_get_current_limit(chip, &icl);
++	key = ((icl / 50000) << 1) | !!online;
++	if (chip->last_notify_valid && chip->last_notify_key == key)
++		return;
++	chip->last_notify_valid = true;
++	chip->last_notify_key = key;
++	power_supply_changed(chip->chg_psy);
++}
++
  static void smb5_status_change_work(struct work_struct *work)
  {
 -	unsigned int charger_type, current_ua;
@@ -5699,7 +5817,7 @@ index a923abd6f..dfa9a12df 100644
  	int usb_online = 0;
  	int count, rc;
  	struct smb5_chip *chip;
-@@ -490,8 +642,36 @@ static void smb5_status_change_work(struct work_struct *work)
+@@ -490,8 +667,36 @@ static void smb5_status_change_work(struct work_struct *work)
  	chip = container_of(work, struct smb5_chip, status_change_work.work);
  
  	smb5_get_prop_usb_online(chip, &usb_online);
@@ -5707,7 +5825,7 @@ index a923abd6f..dfa9a12df 100644
 +	if (!usb_online) {
 +		smb5_reset_icl(chip);
 +		chip->apsd_retries = 0;
-+		power_supply_changed(chip->chg_psy);
++		smb5_notify_if_changed(chip);
 +		return;
 +	}
 +
@@ -5731,13 +5849,13 @@ index a923abd6f..dfa9a12df 100644
 +					     SAFE_DEFAULT_CURRENT_UA,
 +					     USB_5V_MAX_CURRENT_UA);
 +		smb5_set_current_limit(chip, current_ua);
-+		power_supply_changed(chip->chg_psy);
++		smb5_notify_if_changed(chip);
  		return;
 +	}
  
  	for (count = 0; count < 3; count++) {
  		dev_dbg(chip->dev, "get charger type retry %d\n", count);
-@@ -507,27 +687,54 @@ static void smb5_status_change_work(struct work_struct *work)
+@@ -507,40 +712,68 @@ static void smb5_status_change_work(struct work_struct *work)
  	}
  
  	if (rc < 0) {
@@ -5750,7 +5868,7 @@ index a923abd6f..dfa9a12df 100644
 +					      USB_5V_MAX_CURRENT_UA)
 +				      : SAFE_DEFAULT_CURRENT_UA;
 +		smb5_set_current_limit(chip, current_ua);
-+		power_supply_changed(chip->chg_psy);
++		smb5_notify_if_changed(chip);
 +		if (chip->apsd_retries < APSD_MAX_RETRIES) {
 +			chip->apsd_retries++;
 +			regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
@@ -5766,7 +5884,7 @@ index a923abd6f..dfa9a12df 100644
  	switch (charger_type) {
 +	case POWER_SUPPLY_USB_TYPE_UNKNOWN:
 +		/* FLOAT_CHARGER or indeterminate BC1.2: start at 1A and retry APSD */
-+		apsd_ua = 1000000;
++		apsd_ua = SAFE_DEFAULT_CURRENT_UA;
 +		if (chip->apsd_retries < 2) {
 +			chip->apsd_retries++;
 +			regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
@@ -5776,9 +5894,11 @@ index a923abd6f..dfa9a12df 100644
 +		}
 +		break;
 +	case POWER_SUPPLY_USB_TYPE_PD:
-+		current_ua = USB_PD_MAX_CURRENT_UA;
++		/* No valid TCPM contract available here: never force 2.5 A blindly */
++		current_ua = typec_ua ? min_t(unsigned int, typec_ua, USB_5V_MAX_CURRENT_UA)
++				      : SAFE_DEFAULT_CURRENT_UA;
 +		smb5_set_current_limit(chip, current_ua);
-+		power_supply_changed(chip->chg_psy);
++		smb5_notify_if_changed(chip);
 +		return;
  	case POWER_SUPPLY_USB_TYPE_CDP:
 -		current_ua = CDP_CURRENT_UA;
@@ -5798,9 +5918,11 @@ index a923abd6f..dfa9a12df 100644
 +	current_ua = min_t(unsigned int, max(apsd_ua, typec_ua),
 +			   USB_5V_MAX_CURRENT_UA);
  	smb5_set_current_limit(chip, current_ua);
- 	power_supply_changed(chip->chg_psy);
+-	power_supply_changed(chip->chg_psy);
++	smb5_notify_if_changed(chip);
  }
-@@ -536,11 +743,10 @@ static int smb5_get_iio_chan(struct smb5_chip *chip, struct iio_channel *chan,
+ 
+ static int smb5_get_iio_chan(struct smb5_chip *chip, struct iio_channel *chan,
  			     int *val)
  {
  	int rc;
@@ -5815,7 +5937,7 @@ index a923abd6f..dfa9a12df 100644
  		*val = 0;
  		return 0;
  	}
-@@ -617,8 +823,14 @@ static int smb5_get_property(struct power_supply *psy,
+@@ -617,8 +850,14 @@ static int smb5_get_property(struct power_supply *psy,
  		return smb5_get_prop_status(chip, &val->intval);
  	case POWER_SUPPLY_PROP_HEALTH:
  		return smb5_get_prop_health(chip, &val->intval);
@@ -5832,7 +5954,7 @@ index a923abd6f..dfa9a12df 100644
  	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
  		return smb5_get_prop_charging_enabled(chip, &val->intval);
  	default:
-@@ -677,14 +889,46 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
+@@ -677,14 +916,46 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
  {
  	struct smb5_chip *chip = data;
  
@@ -5881,7 +6003,7 @@ index a923abd6f..dfa9a12df 100644
  static irqreturn_t smb5_handle_usb_icl_change(int irq, void *data)
  {
  	struct smb5_chip *chip = data;
-@@ -701,7 +945,7 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+@@ -701,7 +972,7 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
  
  	power_supply_changed(chip->chg_psy);
  
@@ -5890,7 +6012,7 @@ index a923abd6f..dfa9a12df 100644
  			  BARK_BITE_WDOG_PET_BIT);
  	if (rc < 0)
  		dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
-@@ -714,7 +958,8 @@ static const struct power_supply_desc smb5_psy_desc = {
+@@ -714,7 +985,8 @@ static const struct power_supply_desc smb5_psy_desc = {
  	.type = POWER_SUPPLY_TYPE_USB,
  	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_SDP) |
  		     BIT(POWER_SUPPLY_USB_TYPE_CDP) |
@@ -5900,12 +6022,13 @@ index a923abd6f..dfa9a12df 100644
  		     BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
  	.properties = smb5_properties,
  	.num_properties = ARRAY_SIZE(smb5_properties),
-@@ -726,61 +971,51 @@ static const struct power_supply_desc smb5_psy_desc = {
+@@ -726,61 +998,51 @@ static const struct power_supply_desc smb5_psy_desc = {
  /* Init sequence derived from vendor downstream driver */
  static const struct smb5_register smb5_init_seq[] = {
  	{ .addr = USBIN_CMD_IL, .mask = USBIN_SUSPEND_BIT, .val = 0 },
+-	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 0 },
 +	{ .addr = DCIN_CMD_IL, .mask = DCIN_SUSPEND_BIT, .val = 0 },
- 	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 0 },
++	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 3 },
  	/*
 -	 * By default configure us as an upstream facing port
 -	 * FIXME: This will be handled by the type-c driver
@@ -5983,7 +6106,7 @@ index a923abd6f..dfa9a12df 100644
  	/* Disable watchdog */
  	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
  	{ .addr = WD_CFG,
-@@ -788,15 +1023,17 @@ static const struct smb5_register smb5_init_seq[] = {
+@@ -788,15 +1050,17 @@ static const struct smb5_register smb5_init_seq[] = {
  		  BARK_WDOG_INT_EN_BIT,
  	  .val = 0 },
  	/*
@@ -6005,7 +6128,7 @@ index a923abd6f..dfa9a12df 100644
  };
  
  static int smb5_init_hw(struct smb5_chip *chip)
-@@ -852,6 +1089,7 @@ static int smb5_probe(struct platform_device *pdev)
+@@ -852,6 +1116,7 @@ static int smb5_probe(struct platform_device *pdev)
  
  	chip->dev = &pdev->dev;
  	chip->name = pdev->name;
@@ -6013,7 +6136,7 @@ index a923abd6f..dfa9a12df 100644
  
  	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
  	if (!chip->regmap)
-@@ -937,6 +1175,18 @@ static int smb5_probe(struct platform_device *pdev)
+@@ -937,6 +1202,18 @@ static int smb5_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, chip);
  
