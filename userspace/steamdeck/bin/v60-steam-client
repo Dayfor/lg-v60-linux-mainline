@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STEAM_ROOT="${STEAM_ROOT:-${HOME}/.local/share/Steam}"
+STEAM_ARM_DIR="${STEAM_ROOT}/steamrtarm64"
+STEAM_ARM="${STEAM_ARM_DIR}/steam"
+STEAM_SHIM_DIR="${STEAM_ROOT}/lib/aarch64-linux-gnu"
+STEAM_RT_BIN="${STEAM_ROOT}/steam-runtime-steamrt-arm64/bin"
+
+if [ ! -x "$STEAM_ARM" ]; then
+    echo "ERROR: Valve native ARM64 Steam missing: $STEAM_ARM" >&2
+    exit 127
+fi
+
+if [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    ln -sfn "${GAMESCOPE_WAYLAND_DISPLAY}" "${XDG_RUNTIME_DIR}/gamescope-primary"
+fi
+
+# Pure Valve library path — ZERO Armada paths!
+steam_ld="${STEAM_ARM_DIR}"
+[ -d "$STEAM_SHIM_DIR" ] && steam_ld="${steam_ld}:${STEAM_SHIM_DIR}"
+export LD_LIBRARY_PATH="${steam_ld}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+[ -d "$STEAM_RT_BIN" ] && export PATH="${STEAM_RT_BIN}:${PATH}"
+
+export FUSERMOUNT_PROG=/usr/bin/fusermount3
+export SYSTEM_PATH="${PATH}"
+export SYSTEM_LD_LIBRARY_PATH="${LD_LIBRARY_PATH}"
+export STEAMLINK_V4L2_RESET_AFTER_LAST_BUF=1
+
+# Prevent -steamos3/-steamdeck from leaving a stale beta manifest that triggers 644 MB redownloads
+rm -f "${STEAM_ROOT}/package/beta" 2>/dev/null || true
+
+cd "$STEAM_ARM_DIR"
+exec "$STEAM_ARM" "$@"

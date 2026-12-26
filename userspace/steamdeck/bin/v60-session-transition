@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Runs detached in its own systemd transient unit (never killed when SDDM stops).
+# Cleanly tears down old graphical user units + sockets + DRM holder before starting SDDM.
+TARGET="${1:-desktop}"
+CONF="/etc/sddm.conf.d/99-v60-gamemode.conf"
+USER_NAME="mobian"
+USER_UID="$(id -u "$USER_NAME" 2>/dev/null || echo 1000)"
+RUN_DIR="/run/user/${USER_UID}"
+
+if [ "$TARGET" = "gamemode" ]; then
+    cat > "$CONF" <<'SDDM'
+[Autologin]
+User=mobian
+Session=v60-steamdeck
+Relogin=true
+SDDM
+    chmod 0644 "$CONF"
+    # Stop Plasma touch-mouse daemon so it does NOT hijack KEY_ASSISTANT, EVIOCGRAB touchscreen,
+    # or crash-loop kscreen-doctor without a Wayland display during Steam Deck Mode!
+    systemctl stop v60-mouse.service 2>/dev/null || true
+else
+    rm -f "$CONF"
+fi
+
+# Give caller 0.4s to exit cleanly before tearing down old graphical session
+sleep 0.4
+
+# 1. Stop SDDM cleanly
+systemctl stop sddm.service 2>/dev/null || true
+
+# 2. Stop user@1000.service completely (eliminates Plasma/KWin/plasmashell crash-loops,
+#    stale WAYLAND_DISPLAY/DISPLAY env vars, and dirty graphical-session.target state)
+systemctl stop "user@${USER_UID}.service" 2>/dev/null || true
+
+# 3. Ensure NO stray compositor holds /dev/dri/card1 DRM master
+pkill -TERM -u "$USER_UID" -x "gamescope|kwin_wayland|kwin_wayland_wrapper" 2>/dev/null || true
+for _ in 1 2 3 4 5 6; do
+    pgrep -u "$USER_UID" -x "gamescope|kwin_wayland|kwin_wayland_wrapper" >/dev/null 2>&1 || break
+    sleep 0.3
+done
+pkill -KILL -u "$USER_UID" -x "gamescope|kwin_wayland|kwin_wayland_wrapper" 2>/dev/null || true
+
+# Wait up to 2s for /dev/dri/card1 to have zero open file descriptors
+python3 - <<'PY' 2>/dev/null || true
+import os, time
+for _ in range(10):
+    busy = False
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        fd_dir = f"/proc/{pid}/fd"
+        try:
+            for fd in os.listdir(fd_dir):
+                try:
+                    if os.readlink(f"{fd_dir}/{fd}") == "/dev/dri/card1":
+                        busy = True
+                        break
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        if busy:
+            break
+    if not busy:
+        break
+    time.sleep(0.2)
+PY
+
+# 4. Reset seatd & stale sockets so DRM master and Wayland sockets are 100% pristine
+rm -f "${RUN_DIR}"/wayland-* "${RUN_DIR}"/gamescope-* /tmp/.X11-unix/X* 2>/dev/null || true
+systemctl restart seatd.service 2>/dev/null || true
+
+# 5. Start a fresh user@1000.service (cold-boot clean!) and start SDDM
+systemctl start "user@${USER_UID}.service" 2>/dev/null || true
+sleep 0.5
+systemctl start sddm.service
+
+# Restore Plasma touch-mouse daemon when returning to Plasma Mobile desktop
+if [ "$TARGET" = "desktop" ]; then
+    if systemctl is-enabled --quiet v60-mouse.service 2>/dev/null; then
+        systemctl start v60-mouse.service 2>/dev/null || true
+    fi
+fi

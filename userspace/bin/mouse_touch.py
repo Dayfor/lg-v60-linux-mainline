@@ -154,7 +154,7 @@ DEFAULT_CONFIG = {
     "scroll_factor": 1.0,
     "scroll_step": 18.0,
     "activate_delay": 0.15,
-    "assistant_key_toggle": True,
+    "assistant_key_toggle": False,
     "notifications": True,
     "haptic_on_toggle": True,
     "rotation_mode": "auto",

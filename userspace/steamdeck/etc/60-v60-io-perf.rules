@@ -1,0 +1,3 @@
+# UFS 3.0 (sda): low-overhead scheduler; microSD (mmcblk0): 512 KB readahead for SteamLibrary streaming
+ACTION=="add|change", KERNEL=="sda", ATTR{queue/scheduler}="kyber"
+ACTION=="add|change", KERNEL=="mmcblk0", ATTR{queue/read_ahead_kb}="512"

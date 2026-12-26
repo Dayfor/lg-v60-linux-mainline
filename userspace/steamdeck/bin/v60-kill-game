@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Android-style Force-Stop for frozen Proton/Wine/FEX games without closing Steam or gamescope.
+set -uo pipefail
+
+UID_CUR="$(id -u)"
+
+# Try graceful wineserver -k on active Proton prefixes first
+for ws in $(pgrep -u "$UID_CUR" -f "wineserver" 2>/dev/null || true); do
+    kill -TERM "$ws" 2>/dev/null || true
+done
+
+# Kill game/Proton/Wine/FEX/pressure-vessel processes (NEVER touch steamrtarm64, gamescope, plasma)
+for pat in \
+    '\.exe($| )' \
+    'wine-preloader' \
+    'wine64-preloader' \
+    'pressure-vessel-wrap' \
+    'pv-bwrap' \
+    'srt-bwrap' \
+    '/proton waitforexitandrun' \
+    'FEXInterpreter' \
+    'xalia\.exe'; do
+    pkill -TERM -u "$UID_CUR" -f "$pat" 2>/dev/null || true
+done
+
+sleep 0.6
+
+for pat in \
+    '\.exe($| )' \
+    'wine-preloader' \
+    'wine64-preloader' \
+    'wineserver' \
+    'pressure-vessel-wrap' \
+    'pv-bwrap' \
+    'srt-bwrap' \
+    '/proton waitforexitandrun' \
+    'FEXInterpreter'; do
+    pkill -KILL -u "$UID_CUR" -f "$pat" 2>/dev/null || true
+done
+
+exit 0

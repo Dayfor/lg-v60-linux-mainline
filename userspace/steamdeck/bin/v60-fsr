@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Live FSR / SGSR / NIS / Sharpness / FPS / Power controller for gamescope on LG V60."""
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+FILTERS = {
+    "linear": 0,
+    "nearest": 1,
+    "fsr": 2,
+    "nis": 3,
+    "pixel": 4,
+    "sgsr": 5,
+}
+FILTERS_REV = {v: k for k, v in FILTERS.items()}
+
+SCALERS = {
+    "auto": 0,
+    "integer": 1,
+    "fit": 2,
+    "fill": 3,
+    "stretch": 4,
+}
+SCALERS_REV = {v: k for k, v in SCALERS.items()}
+
+
+def find_gamescope_display():
+    # Scan all active Xwayland sockets (:0..:3) and strictly prefer Xwayland #0
+    # (GAMESCOPE_XWAYLAND_SERVER_ID = 0). In standalone DRM mode this is :0;
+    # in nested Plasma mode this is :1!
+    candidates = []
+    if os.environ.get("DISPLAY"):
+        candidates.append(os.environ["DISPLAY"])
+    for n in (0, 1, 2, 3):
+        if os.path.exists(f"/tmp/.X11-unix/X{n}"):
+            candidates.append(f":{n}")
+
+    seen = set()
+    fallback = None
+    for disp in candidates:
+        if disp in seen:
+            continue
+        seen.add(disp)
+        try:
+            r = subprocess.run(
+                ["xprop", "-display", disp, "-root"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+            )
+        except Exception:
+            continue
+        if r.returncode != 0:
+            continue
+        m = re.search(r"GAMESCOPE_XWAYLAND_SERVER_ID\(CARDINAL\)\s*=\s*(\d+)", r.stdout)
+        if m and m.group(1) == "0":
+            return disp
+        if ("GAMESCOPE_" in r.stdout or "STEAM_GAME" in r.stdout) and fallback is None:
+            fallback = disp
+    return fallback
+
+
+def xprop_set(disp, atom, val):
+    subprocess.run(
+        ["xprop", "-display", disp, "-root", "-f", atom, "32c", "-set", atom, str(int(val))],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=2,
+    )
+
+
+def xprop_get_int(disp, atom):
+    r = subprocess.run(
+        ["xprop", "-display", disp, "-root", atom],
+        capture_output=True,
+        text=True,
+        timeout=2,
+    )
+    if r.returncode != 0:
+        return None
+    m = re.search(r"=\s*(-?\d+)", r.stdout)
+    return int(m.group(1)) if m else None
+
+
+def read_perf_profile():
+    for p in ("/var/lib/v60-perf-profile", "/run/v60-perf-profile"):
+        try:
+            v = pathlib.Path(p).read_text().strip()
+            if v:
+                return v
+        except OSError:
+            pass
+    return "balanced"
+
+
+def read_gpu_mhz():
+    try:
+        hz = int(pathlib.Path("/sys/class/devfreq/3d00000.gpu/cur_freq").read_text().strip())
+        return hz // 1000000
+    except Exception:
+        return 0
+
+
+def read_skin_c():
+    try:
+        for z in pathlib.Path("/sys/class/thermal").glob("thermal_zone*"):
+            if (z / "type").read_text().strip() == "skin-thermal":
+                return round(int((z / "temp").read_text().strip()) / 1000.0, 1)
+    except Exception:
+        pass
+    return 0.0
+
+
+def get_status():
+    disp = find_gamescope_display()
+    data = {
+        "gamescope_active": bool(disp),
+        "display": disp or "",
+        "filter": "sgsr",
+        "scaler": "fit",
+        "sharpness": 5,
+        "fps_limit": 0,
+        "perf": read_perf_profile(),
+        "gpu_mhz": read_gpu_mhz(),
+        "skin_c": read_skin_c(),
+    }
+    if disp:
+        fv = xprop_get_int(disp, "GAMESCOPE_NEW_SCALING_FILTER")
+        if fv in FILTERS_REV:
+            data["filter"] = FILTERS_REV[fv]
+        sv = xprop_get_int(disp, "GAMESCOPE_NEW_SCALING_SCALER")
+        if sv in SCALERS_REV:
+            data["scaler"] = SCALERS_REV[sv]
+        sh = xprop_get_int(disp, "GAMESCOPE_SHARPNESS")
+        if sh is not None:
+            data["sharpness"] = sh
+        fps = xprop_get_int(disp, "GAMESCOPE_FPS_LIMIT")
+        if fps is not None:
+            data["fps_limit"] = fps
+    return data
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(
+            "Usage:\n"
+            "  v60-fsr status [--json]\n"
+            "  v60-fsr filter {linear|nearest|fsr|nis|pixel|sgsr}\n"
+            "  v60-fsr scaler {auto|integer|fit|fill|stretch}\n"
+            "  v60-fsr sharpness <0..20>\n"
+            "  v60-fsr fps <0|30|40|45|60>\n"
+            "  v60-fsr perf {powersave|balanced|performance|turbo}"
+        )
+        return 0
+
+    cmd = args[0].lower()
+    if cmd == "status":
+        st = get_status()
+        if "--json" in args:
+            print(json.dumps(st))
+        else:
+            print(
+                f"gamescope={'ON (' + st['display'] + ')' if st['gamescope_active'] else 'OFF'} "
+                f"filter={st['filter']} scaler={st['scaler']} sharpness={st['sharpness']} "
+                f"fps={st['fps_limit']} perf={st['perf']} gpu={st['gpu_mhz']}MHz skin={st['skin_c']}C"
+            )
+        return 0
+
+    if cmd == "perf":
+        if len(args) < 2 or args[1] not in ("powersave", "balanced", "performance", "turbo"):
+            print("Invalid perf profile", file=sys.stderr)
+            return 2
+        r = subprocess.run(["sudo", "-n", "/usr/local/bin/v60-perf", args[1]])
+        return r.returncode
+
+    disp = find_gamescope_display()
+    if not disp:
+        print("gamescope is not running", file=sys.stderr)
+        return 1
+
+    if cmd == "filter":
+        val = args[1].lower() if len(args) > 1 else ""
+        if val not in FILTERS:
+            print(f"Unknown filter: {val}", file=sys.stderr)
+            return 2
+        xprop_set(disp, "GAMESCOPE_NEW_SCALING_FILTER", FILTERS[val])
+        return 0
+
+    if cmd == "scaler":
+        val = args[1].lower() if len(args) > 1 else ""
+        if val not in SCALERS:
+            print(f"Unknown scaler: {val}", file=sys.stderr)
+            return 2
+        xprop_set(disp, "GAMESCOPE_NEW_SCALING_SCALER", SCALERS[val])
+        return 0
+
+    if cmd == "sharpness":
+        try:
+            sh = max(0, min(20, int(args[1])))
+        except Exception:
+            print("Sharpness must be 0..20", file=sys.stderr)
+            return 2
+        xprop_set(disp, "GAMESCOPE_SHARPNESS", sh)
+        xprop_set(disp, "GAMESCOPE_FSR_SHARPNESS", sh)
+        return 0
+
+    if cmd == "fps":
+        try:
+            fps = max(0, min(120, int(args[1])))
+        except Exception:
+            print("FPS must be integer >= 0", file=sys.stderr)
+            return 2
+        xprop_set(disp, "GAMESCOPE_FPS_LIMIT", fps)
+        return 0
+
+    print(f"Unknown command: {cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

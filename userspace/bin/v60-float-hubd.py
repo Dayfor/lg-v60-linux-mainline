@@ -237,7 +237,7 @@ class HubMenuWindow(Gtk.Window):
         tabs_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         tabs_row.set_homogeneous(True)
         self.tab_btns = {}
-        for tid, tlbl in (("gamepad", tr("🎮 Mando")), ("keyboard", tr("⌨ Teclado")), ("telemetry", tr("📊 Monitor"))):
+        for tid, tlbl in (("gamepad", tr("🎮 Mando")), ("keyboard", tr("⌨ Teclado")), ("telemetry", tr("📊 Monitor")), ("fsr", tr("⚡ FSR"))):
             b = Gtk.Button(label=tlbl)
             b.get_style_context().add_class("tab-btn")
             b.connect("clicked", lambda _w, t=tid: self._switch_tab(t))
@@ -420,6 +420,80 @@ class HubMenuWindow(Gtk.Window):
 
         self.stack.add_named(p_tl, "telemetry")
 
+        # --- Section 4: Live FSR / SGSR / NIS / FPS / GPU Controls ---
+        p_fsr = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.fsr_status_lbl = Gtk.Label(label=tr("Comprobando gamescope..."))
+        self.fsr_status_lbl.set_xalign(0.0)
+        self.fsr_status_lbl.get_style_context().add_class("menu-sub")
+        p_fsr.pack_start(self.fsr_status_lbl, False, False, 0)
+
+        def _fsr_card(title, items, cmd):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            card.get_style_context().add_class("menu-card")
+            lb = Gtk.Label(label=tr(title))
+            lb.set_xalign(0.0)
+            lb.get_style_context().add_class("menu-sub")
+            card.pack_start(lb, False, False, 0)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            row.set_homogeneous(True)
+            btns = {}
+            for k, txt in items:
+                b = Gtk.Button(label=tr(txt))
+                b.get_style_context().add_class("m-btn")
+                b.connect("clicked", lambda _w, c=cmd, v=k: self._run_fsr(c, v))
+                btns[k] = b
+                row.pack_start(b, True, True, 0)
+            card.pack_start(row, False, False, 0)
+            p_fsr.pack_start(card, False, False, 0)
+            return btns
+
+        self.fsr_filter_btns = _fsr_card("FILTRO EN VIVO (FSR / SGSR)", [("fsr", "FSR"), ("sgsr", "SGSR"), ("nis", "NIS"), ("linear", "Lineal")], "filter")
+        self.fsr_sharp_btns = _fsr_card("NITIDEZ (0-20)", [("0", "0"), ("5", "5"), ("10", "10"), ("15", "15"), ("20", "20")], "sharpness")
+        self.fsr_fps_btns = _fsr_card("LÍMITE DE FPS", [("0", "Libre"), ("30", "30"), ("40", "40"), ("45", "45"), ("60", "60")], "fps")
+        self.fsr_scaler_btns = _fsr_card("ESCALADO", [("fit", "Ajustar"), ("fill", "Llenar"), ("stretch", "Estirar"), ("integer", "Entero")], "scaler")
+        self.fsr_perf_btns = _fsr_card("ENERGÍA / GPU", [("balanced", "Balanced"), ("performance", "Perf"), ("turbo", "Turbo")], "perf")
+        b_kill_g = Gtk.Button(label=tr("✕ Matar juego congelado"))
+        b_kill_g.get_style_context().add_class("close-btn")
+        b_kill_g.connect("clicked", lambda *_: hub.run_bg(["/usr/local/bin/v60-kill-game"]))
+        p_fsr.pack_start(b_kill_g, False, False, 0)
+        self.stack.add_named(p_fsr, "fsr")
+
+    def _run_fsr(self, cmd, val):
+        hub.run_bg(["/usr/local/bin/v60-fsr", cmd, val])
+        GLib.timeout_add(250, lambda: (self._refresh_fsr(), False)[1])
+
+    def _refresh_fsr(self):
+        import json as _json
+        st = {"gamescope_active": False, "display": "", "filter": "sgsr", "scaler": "fit", "sharpness": 5, "fps_limit": 0, "perf": "balanced", "gpu_mhz": 0}
+        try:
+            r = subprocess.run(["/usr/local/bin/v60-fsr", "status", "--json"], capture_output=True, text=True, timeout=1.5)
+            if r.returncode == 0:
+                st.update(_json.loads(r.stdout))
+        except Exception:
+            pass
+        if st.get("gamescope_active"):
+            self.fsr_status_lbl.set_text(f"● GAMESCOPE ({st['display']}) · GPU {st['gpu_mhz']}MHz")
+        else:
+            self.fsr_status_lbl.set_text(f"○ SIN GAMESCOPE · GPU {st['gpu_mhz']}MHz")
+        for k, b in self.fsr_filter_btns.items():
+            c = b.get_style_context()
+            c.add_class("blue-on") if k == st.get("filter") else c.remove_class("blue-on")
+        for k, b in self.fsr_sharp_btns.items():
+            c = b.get_style_context()
+            c.add_class("blue-on") if k == str(st.get("sharpness")) else c.remove_class("blue-on")
+        for k, b in self.fsr_fps_btns.items():
+            c = b.get_style_context()
+            c.add_class("on") if k == str(st.get("fps_limit")) else c.remove_class("on")
+        for k, b in self.fsr_scaler_btns.items():
+            c = b.get_style_context()
+            c.add_class("blue-on") if k == st.get("scaler") else c.remove_class("blue-on")
+        for k, b in self.fsr_perf_btns.items():
+            c = b.get_style_context()
+            c.remove_class("on")
+            c.remove_class("warn-on")
+            if k == st.get("perf"):
+                c.add_class("warn-on" if k == "turbo" else "on")
+
     def _switch_tab(self, tid):
         self.active_tab = tid
         self.stack.set_visible_child_name(tid)
@@ -478,6 +552,8 @@ class HubMenuWindow(Gtk.Window):
             c = b.get_style_context()
             c.add_class("blue-on") if sid == cur_style else c.remove_class("blue-on")
 
+        if self.active_tab == "fsr":
+            self._refresh_fsr()
         self.dp_box.set_visible(hub.is_dp_connected())
         self.position_on_screen()
 

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-plasma}" in
+    gamescope*)
+        exec sudo -n /usr/local/sbin/v60-session-switch gamemode
+        ;;
+    plasma*|desktop|"")
+        exec sudo -n /usr/local/sbin/v60-session-switch desktop
+        ;;
+    *)
+        exec sudo -n /usr/local/sbin/v60-session-switch desktop
+        ;;
+esac

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+[ -r /etc/v60-steamdeck.conf ] && source /etc/v60-steamdeck.conf
+
+export PATH="/opt/v60-steamdeck/bin:$PATH"
+export MESA_SHADER_CACHE_MAX_SIZE=2G
+export MESA_SHADER_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/mesa_shader_cache"
+mkdir -p "$MESA_SHADER_CACHE_DIR"
+
+# Ensure ZERO Armada env vars leak into pure Valve Steam
+unset FEX_APP_DATA_LOCATION FEX_THUNKHOSTLIBS PYTHONPATH TU_DEBUG PROTON_DXVK_SAREK
+
+# If Valve Steam ARM64 is already running, forward URLs/args to it directly
+if existing_pid="$(pgrep -u "$UID" -f 'steamrtarm64/steam' | head -n 1)" && [ -n "$existing_pid" ]; then
+    existing_disp="$(tr '\0' '\n' < "/proc/$existing_pid/environ" 2>/dev/null | sed -n 's/^DISPLAY=//p' | head -n 1 || true)"
+    [ -n "$existing_disp" ] && export DISPLAY="$existing_disp"
+    exec /usr/local/bin/v60-steam-client -no-cef-sandbox "$@"
+fi
+
+export PRESSURE_VESSEL_FILESYSTEMS_RO="/opt/v60-steamdeck:/dev/input:/run/udev${PRESSURE_VESSEL_FILESYSTEMS_RO:+:$PRESSURE_VESSEL_FILESYSTEMS_RO}"
+
+# Prefer clean Turnip Stable (Mesa 26.2.6) -> system Mesa 26.1.6
+for icd in \
+    "${V60_TURNIP_ICD:-}" \
+    /opt/v60-steamdeck/vulkan/turnip_stable.json \
+    /usr/share/vulkan/icd.d/freedreno_icd.json; do
+    [ -n "$icd" ] && [ -f "$icd" ] || continue
+    so_path="$(grep -oE '"library_path"[[:space:]]*:[[:space:]]*"[^"]+"' "$icd" | head -n 1 | cut -d'"' -f4)"
+    if [ -n "$so_path" ] && [ -f "$so_path" ]; then
+        export VK_ICD_FILENAMES="$icd"
+        export VK_DRIVER_FILES="$icd"
+        break
+    fi
+done
+
+# Clean SM8250 SDR gaming defaults (no HDR bloat, no 18-thread DXVK flood)
+export ENABLE_HDR_WSI=0
+export PROTON_ENABLE_WAYLAND=0
+export PROTON_NO_D3D12=1
+export SDL_JOYSTICK_HIDAPI=1
+# Disable raw HIDRAW in Wine so winedevice.exe does not spin at 43% CPU fighting Steam Input virtual pad
+export PROTON_ENABLE_HIDRAW=0
+export PROTON_ENABLE_NTSYNC=1
+# Safe FEX JIT speedups (keeps TSOEnabled=1 for stability while enabling multiblock + reduced x87)
+export FEX_TSOENABLED=1
+export FEX_MULTIBLOCK=1
+export FEX_X87REDUCEDPRECISION=1
+export FEX_HALFBARRIERTSOENABLED=1
+export DXVK_STATE_CACHE=1
+export MESA_GLTHREAD=true
+export DXVK_HUD="${DXVK_HUD:-none}"
+export DXVK_CONFIG="${DXVK_CONFIG:-dxvk.numCompilerThreads=3;dxvk.numAsyncThreads=2;dxvk.numDyasyncThreads=2}"
+# Pin Wine/Proton game threads to 4 big+prime Cortex-A77 cores + 2 A55s (avoid overloading slow A55s)
+export PROTON_CPU_TOPOLOGY="${PROTON_CPU_TOPOLOGY:-6:4,5,6,7,2,3}"
+
+cleanup() {
+    /usr/local/bin/v60-steam-boost off 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+/usr/local/bin/v60-steam-boost on 2>/dev/null || true
+
+USE_GS="${V60_USE_GAMESCOPE:-1}"
+GS_W="${V60_STEAM_W:-1280}"
+GS_H="${V60_STEAM_H:-720}"
+GS_R="${V60_STEAM_R:-60}"
+GS_FILTER="${V60_STEAM_FILTER:-sgsr}"
+
+if [ "$USE_GS" = "1" ] && [ -x /opt/v60-steamdeck/bin/gamescope ] && [ -x /opt/v60-steamdeck/bin/gamescopereaper ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    # Use --backend sdl (NOT --backend wayland): on KWin Plasma Mobile, --backend wayland
+    # lets KWin resize XWayland to 2459x916/1081x2294 (clipping 1280x720 games into a corner)
+    # and spams wp_color_management HDR 7x/sec. --backend sdl locks crisp 1280x720 SDR!
+    systemd-run --user --scope --unit="v60-steam-$$" \
+        -p KillMode=control-group -p TimeoutStopSec=5s \
+        /opt/v60-steamdeck/bin/gamescope \
+            --backend sdl \
+            -e \
+            --xwayland-count 2 \
+            --force-windows-fullscreen \
+            -w "$GS_W" -h "$GS_H" \
+            -W "$GS_W" -H "$GS_H" \
+            -r "$GS_R" \
+            -S fit -F "$GS_FILTER" \
+            --touch-gestures \
+            --default-touch-mode 4 \
+            -C 100 \
+            -- \
+            /usr/local/bin/v60-steam-loop -gamepadui -steamos3 -steamdeck -skipinitialbootstrap -noverifyfiles -nobootstrapperupdate -no-cef-sandbox "$@"
+else
+    export STEAM_FORCE_DESKTOPUI_SCALING=1
+    export GDK_SCALE=1
+    systemd-run --user --scope --unit="v60-steam-$$" \
+        -p KillMode=control-group -p TimeoutStopSec=5s \
+        /usr/local/bin/v60-steam-client -skipinitialbootstrap -noverifyfiles -nobootstrapperupdate -no-cef-sandbox "$@"
+fi

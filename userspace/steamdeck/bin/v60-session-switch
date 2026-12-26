@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONF="/etc/sddm.conf.d/99-v60-gamemode.conf"
+case "${1:-}" in
+    gamemode|desktop)
+        exec systemd-run --no-block --collect \
+            --unit="v60-session-transition-$(date +%s)-$$" \
+            /usr/local/sbin/v60-session-transition "$1"
+        ;;
+    clear)
+        # Failsafe: always clear one-shot autologin so next exit/reboot returns to Plasma Mobile
+        rm -f "$CONF"
+        ;;
+    *)
+        echo "Usage: $0 {gamemode|desktop|clear}" >&2
+        exit 1
+        ;;
+esac

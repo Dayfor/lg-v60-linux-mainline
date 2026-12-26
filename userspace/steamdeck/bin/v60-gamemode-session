@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# FAILSAFE FIRST: immediately clear one-shot SDDM override so exiting/crashing/rebooting
+# ALWAYS returns cleanly to Plasma Mobile!
+sudo -n /usr/local/sbin/v60-session-switch clear 2>/dev/null || true
+
+# Log session output persistently (survives reboot!) for instant diagnostics if needed
+mkdir -p "${HOME}/.local/state"
+exec > "${HOME}/.local/state/v60-gamemode.log" 2>&1
+
+# Let libseat auto-select seatd (forcing LIBSEAT_BACKEND=logind caused gamescope to exit in 0.7s)
+unset LIBSEAT_BACKEND
+
+[ -r /etc/v60-steamdeck.conf ] && source /etc/v60-steamdeck.conf
+
+# Start user audio services (PipeWire + WirePlumber) since Plasma is NOT running
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
+systemctl --user start pipewire.socket pipewire-pulse.socket pipewire.service wireplumber.service 2>/dev/null || true
+sleep 0.3
+
+export PATH="/opt/v60-steamdeck/bin:$PATH"
+export MESA_SHADER_CACHE_MAX_SIZE=2G
+export MESA_SHADER_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/mesa_shader_cache"
+mkdir -p "$MESA_SHADER_CACHE_DIR"
+
+unset FEX_APP_DATA_LOCATION FEX_THUNKHOSTLIBS PYTHONPATH TU_DEBUG PROTON_DXVK_SAREK DISPLAY WAYLAND_DISPLAY
+
+export PRESSURE_VESSEL_FILESYSTEMS_RO="/opt/v60-steamdeck:/dev/input:/run/udev${PRESSURE_VESSEL_FILESYSTEMS_RO:+:$PRESSURE_VESSEL_FILESYSTEMS_RO}"
+for icd in \
+    "${V60_TURNIP_ICD:-}" \
+    /opt/v60-steamdeck/vulkan/turnip_stable.json \
+    /usr/share/vulkan/icd.d/freedreno_icd.json; do
+    [ -n "$icd" ] && [ -f "$icd" ] || continue
+    so_path="$(grep -oE '"library_path"[[:space:]]*:[[:space:]]*"[^"]+"' "$icd" | head -n 1 | cut -d'"' -f4)"
+    if [ -n "$so_path" ] && [ -f "$so_path" ]; then
+        export VK_ICD_FILENAMES="$icd"
+        export VK_DRIVER_FILES="$icd"
+        break
+    fi
+done
+
+export ENABLE_HDR_WSI=0
+export PROTON_ENABLE_WAYLAND=0
+export PROTON_NO_D3D12=1
+export SDL_JOYSTICK_HIDAPI=1
+export PROTON_ENABLE_HIDRAW=0
+export PROTON_ENABLE_NTSYNC=1
+export FEX_TSOENABLED=1
+export FEX_MULTIBLOCK=1
+export FEX_X87REDUCEDPRECISION=1
+export FEX_HALFBARRIERTSOENABLED=1
+export DXVK_STATE_CACHE=1
+export MESA_GLTHREAD=true
+export DXVK_HUD="${DXVK_HUD:-none}"
+export DXVK_CONFIG="${DXVK_CONFIG:-dxvk.numCompilerThreads=3;dxvk.numAsyncThreads=2;dxvk.numDyasyncThreads=2}"
+export PROTON_CPU_TOPOLOGY="${PROTON_CPU_TOPOLOGY:-6:4,5,6,7,2,3}"
+
+KEYS_PID=""
+cleanup() {
+    [ -n "$KEYS_PID" ] && kill -TERM "$KEYS_PID" 2>/dev/null || true
+    /usr/local/bin/v60-steam-boost off 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+/usr/local/bin/v60-steam-boost on 2>/dev/null || true
+
+# Ensure DSI backlight is turned ON (KWin shutdown may leave it dimmed/0)
+BL_FILE="/sys/class/backlight/ae94000.dsi.0/brightness"
+if [ -w "$BL_FILE" ]; then
+    cur_bl="$(cat "$BL_FILE" 2>/dev/null || echo 0)"
+    [ "${cur_bl:-0}" -lt 250 ] && echo 1050 > "$BL_FILE" 2>/dev/null || true
+fi
+
+GS_W="${V60_STEAM_W:-1280}"
+GS_H="${V60_STEAM_H:-720}"
+GS_R="${V60_STEAM_R:-60}"
+GS_FILTER="${V60_STEAM_FILTER:-sgsr}"
+DRM_CONN="${V60_DRM_CONNECTOR:-DSI-1}"
+DRM_ORIENT="${V60_DRM_ORIENTATION:-left}"
+
+# Auto-detect initial landscape orientation from accelerometer (claim briefly via monitor-sensor)
+ACCEL_ORIENT="$(timeout 0.6 monitor-sensor --accel 2>/dev/null | grep -oE 'left-up|right-up' | tail -n 1 || true)"
+case "$ACCEL_ORIENT" in
+    right-up) DRM_ORIENT="right" ;;
+    left-up)  DRM_ORIENT="left" ;;
+esac
+export V60_DRM_ORIENTATION="$DRM_ORIENT"
+
+# Start safe hardware button daemon (ZERO Power combos! Assistant -> FSR Hub, Assistant+Vol- -> kill game, Assistant+Vol+ / hold Assistant / Vol++Vol- -> Plasma)
+/usr/local/bin/v60-gamemode-keys &
+KEYS_PID=$!
+
+# CRITICAL for Qualcomm MSM DPU + DSI-1 DSC panel:
+# GAMESCOPE_FORCE_LINEAR_OUTPUT=1 + --force-composition prevents black screen from
+# UBWC/tiled direct scanout rejection!
+# --default-touch-mode 4 (passthrough) uses native multi-touch with ZERO mouse cursor,
+# matching Valve Steam Deck & Plasma Mobile touch behavior!
+export GAMESCOPE_FORCE_LINEAR_OUTPUT=1
+
+/opt/v60-steamdeck/bin/gamescope \
+    --backend drm \
+    -O "$DRM_CONN" \
+    --force-orientation "$DRM_ORIENT" \
+    --force-composition \
+    --force-composition-rotation \
+    --force-windows-fullscreen \
+    -e \
+    --xwayland-count 2 \
+    -w "$GS_W" -h "$GS_H" \
+    -r "$GS_R" \
+    -S fit -F "$GS_FILTER" \
+    --touch-gestures \
+    --default-touch-mode 4 \
+    -C 100 \
+    --rt \
+    -- \
+    /usr/local/bin/v60-steam-loop -gamepadui -steamos3 -steamdeck -skipinitialbootstrap -noverifyfiles -nobootstrapperupdate -no-cef-sandbox
+
+# When user exits Steam Deck Mode, seamlessly return to Plasma Mobile via detached transition
+/usr/local/bin/v60-steam-boost off 2>/dev/null || true
+sudo -n /usr/local/sbin/v60-session-switch desktop 2>/dev/null || true
+exit 0

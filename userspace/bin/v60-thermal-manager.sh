@@ -52,6 +52,14 @@ get_skin_temp() {
     echo 0
 }
 
+# Tune skin-thermal passive trips (sensor idles at ~48C next to SoC; 50C crushed A77 to 825 MHz)
+for z in /sys/class/thermal/thermal_zone*; do
+    if [ "$(cat "$z/type" 2>/dev/null)" = "skin-thermal" ]; then
+        [ -w "$z/trip_point_0_temp" ] && echo 55000 > "$z/trip_point_0_temp" 2>/dev/null || true
+        [ -w "$z/trip_point_1_temp" ] && echo 60000 > "$z/trip_point_1_temp" 2>/dev/null || true
+    fi
+done
+
 while true; do
     BTEMP=$(cat "$BATT_TEMP" 2>/dev/null || echo 350)
     BCAP=$(cat "$BATT_CAP" 2>/dev/null || echo 50)
@@ -135,27 +143,27 @@ while true; do
     # Throttling termico progresivo con histeresis de 4C
     SOC_TEMP=$(get_max_soc_temp)
     SKIN_TEMP=$(get_skin_temp)
-    if [ "$SOC_TEMP" -ge 82000 ] || [ "$BTEMP" -ge 470 ] || [ "$SKIN_TEMP" -ge 58000 ]; then
+    if [ "$SOC_TEMP" -ge 82000 ] || [ "$BTEMP" -ge 470 ] || [ "$SKIN_TEMP" -ge 64000 ]; then
         THROTTLE_LVL=3
-    elif [ "$SOC_TEMP" -ge 72000 ] || [ "$BTEMP" -ge 450 ] || [ "$SKIN_TEMP" -ge 54000 ]; then
+    elif [ "$SOC_TEMP" -ge 72000 ] || [ "$BTEMP" -ge 450 ] || [ "$SKIN_TEMP" -ge 61000 ]; then
         if [ "$THROTTLE_LVL" -lt 2 ]; then
             THROTTLE_LVL=2
-        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ]; then
+        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 60000 ]; then
             THROTTLE_LVL=2
         fi
-    elif [ "$SOC_TEMP" -ge 62000 ] || [ "$BTEMP" -ge 430 ] || [ "$SKIN_TEMP" -ge 51000 ]; then
+    elif [ "$SOC_TEMP" -ge 62000 ] || [ "$BTEMP" -ge 430 ] || [ "$SKIN_TEMP" -ge 58000 ]; then
         if [ "$THROTTLE_LVL" -lt 1 ]; then
             THROTTLE_LVL=1
-        elif [ "$THROTTLE_LVL" -eq 2 ] && [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 50000 ]; then
+        elif [ "$THROTTLE_LVL" -eq 2 ] && [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 57000 ]; then
             THROTTLE_LVL=1
-        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ]; then
+        elif [ "$THROTTLE_LVL" -eq 3 ] && [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 60000 ]; then
             THROTTLE_LVL=2
         fi
     else
         case "$THROTTLE_LVL" in
-            3) [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 54000 ] && THROTTLE_LVL=2 ;;
-            2) [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 50000 ] && THROTTLE_LVL=1 ;;
-            1) [ "$SOC_TEMP" -le 58000 ] && [ "$BTEMP" -le 410 ] && [ "$SKIN_TEMP" -le 47000 ] && THROTTLE_LVL=0 ;;
+            3) [ "$SOC_TEMP" -le 78000 ] && [ "$BTEMP" -le 455 ] && [ "$SKIN_TEMP" -le 60000 ] && THROTTLE_LVL=2 ;;
+            2) [ "$SOC_TEMP" -le 68000 ] && [ "$BTEMP" -le 435 ] && [ "$SKIN_TEMP" -le 57000 ] && THROTTLE_LVL=1 ;;
+            1) [ "$SOC_TEMP" -le 58000 ] && [ "$BTEMP" -le 410 ] && [ "$SKIN_TEMP" -le 54000 ] && THROTTLE_LVL=0 ;;
         esac
     fi
 

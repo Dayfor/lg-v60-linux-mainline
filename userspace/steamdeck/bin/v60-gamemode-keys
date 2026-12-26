@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Safe hardware key daemon for LG V60 standalone Steam Deck DRM Mode.
+
+NEVER uses KEY_POWER in any shortcut (on Qualcomm SM8250 PM8150, Vol- + Power
+is hardwired to PMIC KPD&RESIN hardware reboot, and long Power triggers logind poweroff).
+
+Controls (100% safe, haptic feedback + persistent log):
+- LG Assistant (short press):           Toggle Hub FSR overlay ON TOP of gamescope
+- LG Assistant + Vol-:                  FORCE-CLOSE frozen game (Android-style, stays in Steam)
+- LG Assistant + Vol+:                  Clean return to Plasma Mobile
+- LG Assistant (hold >= 2.2s):          Clean return to Plasma Mobile
+- Vol+ + Vol- (together):               Clean return to Plasma Mobile (backup)
+- Vol+ / Vol- (alone):                  PipeWire volume via wpctl
+"""
+import glob
+import os
+import re
+import select
+import struct
+import subprocess
+import threading
+import time
+
+EV_KEY = 1
+KEY_VOLUMEDOWN = 114
+KEY_VOLUMEUP = 115
+KEY_ASSISTANT = 583  # LG V60 dedicated left-side key on gpio-keys
+EVENT_FMT = "llHHi"
+EVENT_SIZE = struct.calcsize(EVENT_FMT)
+
+UID = os.getuid()
+RUN_DIR = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{UID}"
+os.environ["XDG_RUNTIME_DIR"] = RUN_DIR
+os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={RUN_DIR}/bus")
+
+LOG_PATH = os.path.expanduser("~/.local/state/v60-gamemode-keys.log")
+os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+log_fh = open(LOG_PATH, "w", buffering=1, encoding="utf-8")
+
+
+def log(msg):
+    ts = time.strftime("%H:%M:%S")
+    try:
+        log_fh.write(f"[{ts}] {msg}\n")
+    except Exception:
+        pass
+
+
+def vibrate_async(pattern_ms):
+    def worker():
+        for i, ms in enumerate(pattern_ms):
+            try:
+                subprocess.run(
+                    [
+                        "busctl", "call", "com.lomiri.hfd", "/com/lomiri/hfd",
+                        "com.lomiri.hfd.Vibrator", "vibrate", "i", str(int(ms)),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=0.5,
+                )
+            except Exception:
+                pass
+            if i + 1 < len(pattern_ms):
+                time.sleep(0.08)
+    threading.Thread(target=worker, daemon=True).start()
+
+
+# ONLY open gpio-keys (Vol+ 115, Assistant 583) and pm8941_resin (Vol- 114).
+# Deliberately DO NOT open pm8941_pwrkey (Power 116) to avoid PMIC reset / logind conflicts.
+fds = {}
+for p in sorted(glob.glob("/sys/class/input/event*/device/name")):
+    try:
+        name = open(p, encoding="utf-8", errors="ignore").read().strip().lower()
+    except OSError:
+        continue
+    if any(k in name for k in ("gpio-keys", "resin")):
+        ev = p.split("/")[4]
+        dev = f"/dev/input/{ev}"
+        try:
+            fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+            fds[fd] = f"{dev} ({name})"
+        except OSError as e:
+            log(f"WARN: cannot open {dev} ({name}): {e}")
+
+log(f"Started pid={os.getpid()} uid={UID} fds={list(fds.values())}")
+if not fds:
+    log("ERROR: no input devices opened, exiting")
+    raise SystemExit(1)
+
+pressed = set()
+asst_down_t = None
+asst_combo_used = False
+last_action_t = 0.0
+fsr_proc = None
+
+
+def wpctl(*args):
+    try:
+        subprocess.Popen(["wpctl", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:
+        log(f"wpctl error: {e}")
+
+
+def find_gamescope_target():
+    """Return (target_display, target_appid) for v60-fsr-hub in gamescope.
+    - If a game is currently focused on Xwayland #1, open on Xwayland #1 with the game's AppID
+      so gamescope gives our Hub 100% real focus & touch input and returns straight to the game on close!
+    - Otherwise (in Steam Big Picture), open on Xwayland #0 with AppID 769 so gamescope gives our Hub
+      100% real focus & touch input and returns straight to Steam on close!
+    """
+    disp0 = None
+    disp1 = None
+    for n in (0, 1, 2, 3):
+        if not os.path.exists(f"/tmp/.X11-unix/X{n}"):
+            continue
+        disp = f":{n}"
+        try:
+            r = subprocess.run(
+                ["xprop", "-display", disp, "-root", "GAMESCOPE_XWAYLAND_SERVER_ID", "GAMESCOPE_PID"],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+            )
+            if r.returncode != 0:
+                continue
+            m = re.search(r"GAMESCOPE_XWAYLAND_SERVER_ID\(CARDINAL\)\s*=\s*(\d+)", r.stdout)
+            if m:
+                if m.group(1) == "0":
+                    disp0 = disp
+                elif m.group(1) == "1":
+                    disp1 = disp
+            elif "GAMESCOPE_PID" in r.stdout and disp0 is None:
+                disp0 = disp
+        except Exception:
+            continue
+
+    if disp0 is None:
+        disp0 = ":0" if os.path.exists("/tmp/.X11-unix/X0") else ":1"
+
+    focused_appid = 769
+    try:
+        r = subprocess.run(
+            ["xprop", "-display", disp0, "-root", "GAMESCOPE_FOCUSED_APP", "GAMESCOPE_FOCUSED_APP_GFX"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        )
+        for atom in ("GAMESCOPE_FOCUSED_APP_GFX", "GAMESCOPE_FOCUSED_APP"):
+            m = re.search(atom + r"\(CARDINAL\)\s*=\s*(\d+)", r.stdout)
+            if m:
+                val = int(m.group(1))
+                if val > 0:
+                    focused_appid = val
+                    break
+    except Exception:
+        pass
+
+    if focused_appid != 769 and disp1 is not None:
+        return disp1, focused_appid
+    return disp0, 769
+
+
+def toggle_fsr_overlay():
+    global fsr_proc
+    if fsr_proc is not None and fsr_proc.poll() is None:
+        log("Closing Hub FSR overlay (owned pid)")
+        fsr_proc.terminate()
+        fsr_proc = None
+        vibrate_async([14])
+        return
+    if subprocess.run(["pgrep", "-u", str(UID), "-f", "v60-fsr-hub"], stdout=subprocess.DEVNULL).returncode == 0:
+        log("Closing Hub FSR overlay (existing process)")
+        subprocess.run(["pkill", "-TERM", "-u", str(UID), "-f", "v60-fsr-hub"], stdout=subprocess.DEVNULL)
+        fsr_proc = None
+        vibrate_async([14])
+        return
+    disp, appid = find_gamescope_target()
+    env = os.environ.copy()
+    env["GDK_BACKEND"] = "x11"
+    env["DISPLAY"] = disp
+    env["V60_HUB_APPID"] = str(appid)
+    env.pop("WAYLAND_DISPLAY", None)
+    # Auto-scale 2x on 2460x1080 DRM Xwayland #0 so the menu is big & easy to tap!
+    try:
+        r = subprocess.run(["xwininfo", "-display", disp, "-root"], capture_output=True, text=True, timeout=1.5)
+        mh = re.search(r"Height:\s*(\d+)", r.stdout)
+        h = int(mh.group(1)) if mh else 720
+        env["GDK_SCALE"] = "2" if h >= 950 else "1"
+    except Exception:
+        env["GDK_SCALE"] = "1"
+    log(f"Launching Hub FSR on DISPLAY={disp} appid={appid} GDK_SCALE={env['GDK_SCALE']}")
+    vibrate_async([18])
+    fsr_proc = subprocess.Popen(
+        ["/usr/local/bin/v60-fsr-hub", "--gamescope-overlay"],
+        env=env,
+        stdout=log_fh,
+        stderr=log_fh,
+    )
+
+
+def kill_frozen_game():
+    global last_action_t
+    now = time.monotonic()
+    if now - last_action_t < 1.2:
+        return
+    last_action_t = now
+    log("ACTION: kill_frozen_game (v60-kill-game)")
+    vibrate_async([22, 22])
+    subprocess.Popen(["/usr/local/bin/v60-kill-game"], stdout=log_fh, stderr=log_fh)
+
+
+def exit_to_desktop(reason):
+    global last_action_t
+    now = time.monotonic()
+    if now - last_action_t < 2.5:
+        return
+    last_action_t = now
+    log(f"ACTION: exit_to_desktop ({reason})")
+    vibrate_async([80])
+    subprocess.Popen(
+        ["sudo", "-n", "/usr/local/sbin/v60-session-switch", "desktop"],
+        stdout=log_fh,
+        stderr=log_fh,
+    )
+
+
+try:
+    while True:
+        rlist, _, _ = select.select(list(fds.keys()), [], [], 0.1)
+        now = time.monotonic()
+
+        # Long-hold Assistant >= 2.2s -> clean return to Plasma Mobile
+        if KEY_ASSISTANT in pressed and asst_down_t is not None and not asst_combo_used:
+            if (now - asst_down_t) >= 2.2:
+                asst_combo_used = True
+                exit_to_desktop("assistant-long-hold")
+
+        for fd in rlist:
+            try:
+                data = os.read(fd, EVENT_SIZE * 16)
+            except (BlockingIOError, OSError):
+                continue
+            for off in range(0, len(data) - (len(data) % EVENT_SIZE), EVENT_SIZE):
+                _sec, _usec, ev_type, code, value = struct.unpack_from(EVENT_FMT, data, off)
+                if ev_type != EV_KEY:
+                    continue
+                if value == 1:
+                    pressed.add(code)
+                    log(f"KEY DOWN code={code} pressed={sorted(pressed)}")
+                    if code == KEY_ASSISTANT:
+                        asst_down_t = time.monotonic()
+                        asst_combo_used = False
+                        if KEY_VOLUMEUP in pressed:
+                            asst_combo_used = True
+                            exit_to_desktop("volup+assistant")
+                        elif KEY_VOLUMEDOWN in pressed:
+                            asst_combo_used = True
+                            kill_frozen_game()
+                    elif code == KEY_VOLUMEUP:
+                        if KEY_ASSISTANT in pressed:
+                            asst_combo_used = True
+                            exit_to_desktop("assistant+volup")
+                        elif KEY_VOLUMEDOWN in pressed:
+                            exit_to_desktop("volup+voldown")
+                        else:
+                            wpctl("set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+")
+                    elif code == KEY_VOLUMEDOWN:
+                        if KEY_ASSISTANT in pressed:
+                            asst_combo_used = True
+                            kill_frozen_game()
+                        elif KEY_VOLUMEUP in pressed:
+                            exit_to_desktop("voldown+volup")
+                        else:
+                            wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "5%-")
+                elif value == 2:
+                    if KEY_ASSISTANT not in pressed:
+                        if code == KEY_VOLUMEUP and KEY_VOLUMEDOWN not in pressed:
+                            wpctl("set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "3%+")
+                        elif code == KEY_VOLUMEDOWN and KEY_VOLUMEUP not in pressed:
+                            wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "3%-")
+                elif value == 0:
+                    pressed.discard(code)
+                    log(f"KEY UP   code={code} pressed={sorted(pressed)}")
+                    if code == KEY_ASSISTANT:
+                        if not asst_combo_used:
+                            toggle_fsr_overlay()
+                        asst_down_t = None
+                        asst_combo_used = False
+finally:
+    if fsr_proc is not None and fsr_proc.poll() is None:
+        fsr_proc.terminate()
+    for fd in fds:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    log("Stopped cleanly")
+    log_fh.close()

@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Minimal top floating close button ('🖱 ✕') shown only while LG V60 Modo Ratón is active."""
+
+import os
+import socket
+import sys
+
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+HAS_LAYER_SHELL = False
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell
+    HAS_LAYER_SHELL = True
+except Exception:
+    HAS_LAYER_SHELL = False
+
+STATE_PATH = "/run/v60-mouse.state"
+SOCK_PATH = "/run/v60-mouse.sock"
+
+CSS = b"""
+window {
+    background-color: transparent;
+}
+button.mouse-close-pill {
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    outline: none;
+    min-width: 0px;
+    min-height: 0px;
+    background-color: rgba(20, 24, 34, 0.92);
+    border: 1.5px solid #FF453A;
+    border-radius: 15px;
+    color: #FF6961;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 4px 12px;
+}
+button.mouse-close-pill:hover {
+    background-color: #4A151B;
+    border-color: #FF6961;
+    color: #FFFFFF;
+}
+button.mouse-close-pill:active {
+    background-color: #FF453A;
+    color: #FFFFFF;
+}
+"""
+
+
+def is_mouse_active() -> bool:
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+def turn_mouse_off():
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.5)
+            s.connect(SOCK_PATH)
+            s.sendall(b"off\n")
+            s.recv(32)
+    except OSError:
+        pass
+
+
+class MouseClosePill(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Cerrar Modo Ratón")
+        self.shown = False
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_keep_above(True)
+        self.set_accept_focus(False)
+        self.set_app_paintable(True)
+
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+
+        if HAS_LAYER_SHELL and os.environ.get("WAYLAND_DISPLAY"):
+            try:
+                GtkLayerShell.init_for_window(self)
+                GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 36)
+                GtkLayerShell.set_exclusive_zone(self, 0)
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.NONE)
+            except Exception:
+                pass
+
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(screen, prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        btn = Gtk.Button(label="🖱 ✕")
+        btn.set_tooltip_text("Salir de Modo Ratón")
+        btn.get_style_context().add_class("mouse-close-pill")
+        btn.connect("clicked", self._on_close_click)
+        self.add(btn)
+        btn.show()
+
+        self._poll_state()
+        GLib.timeout_add(250, self._poll_state)
+
+    def _on_close_click(self, _btn):
+        turn_mouse_off()
+        if self.shown:
+            self.hide()
+            self.shown = False
+
+    def _poll_state(self):
+        active = is_mouse_active()
+        if active and not self.shown:
+            self.show_all()
+            self.shown = True
+        elif not active and self.shown:
+            self.hide()
+            self.shown = False
+        return True
+
+
+def main():
+    if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
+        sys.exit(0)
+    MouseClosePill()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

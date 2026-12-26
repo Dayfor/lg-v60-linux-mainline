@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RUN_DIR="${XDG_RUNTIME_DIR:-/run/lock}"
+mkdir -p "$RUN_DIR"
+LOCK_FILE="${RUN_DIR}/v60-steam-boost.lock"
+COUNT_FILE="${RUN_DIR}/v60-steam-boost.count"
+
+exec 9>"$LOCK_FILE"
+flock -x 9
+
+cnt=0
+[ -f "$COUNT_FILE" ] && cnt="$(cat "$COUNT_FILE" 2>/dev/null || echo 0)"
+case "$cnt" in ''|*[!0-9]*) cnt=0 ;; esac
+
+if [ "${1:-on}" = "off" ]; then
+    [ "$cnt" -gt 0 ] && cnt=$((cnt - 1))
+    echo "$cnt" > "$COUNT_FILE"
+    if [ "$cnt" -eq 0 ]; then
+        sudo -n /usr/local/bin/v60-perf balanced 2>/dev/null || /usr/local/bin/v60-perf balanced 2>/dev/null || true
+    fi
+    exit 0
+fi
+
+cnt=$((cnt + 1))
+echo "$cnt" > "$COUNT_FILE"
+sudo -n /usr/local/bin/v60-perf performance 2>/dev/null || /usr/local/bin/v60-perf performance 2>/dev/null || true

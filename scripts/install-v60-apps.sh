@@ -585,18 +585,18 @@ JSONEOF
         log "Nota: para Vulkan Turnip v819 optimizado (Adreno 650), compila userspace/turnip-v819/build-pc.sh en PC e instala con userspace/turnip-v819/install.sh."
     fi
 
-    local armada_tar=""
-    for cand in "$REPO_DIR/armada-gaming.tar.zst" "$TARGET_HOME/armada-gaming.tar.zst" "$TARGET_HOME/armada-gaming-pack/armada-gaming.tar.zst" "/tmp/armada-gaming.tar.zst"; do
-        if [ -f "$cand" ]; then
-            armada_tar="$cand"
-            break
-        fi
-    done
-    if [ -n "$armada_tar" ] && [ -x "$REPO_DIR/scripts/install-armada-gaming.sh" ]; then
+    if [ -x "$REPO_DIR/scripts/install-v60-steamdeck.sh" ]; then
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] bash $REPO_DIR/scripts/install-armada-gaming.sh $armada_tar"
+            echo "[dry-run] bash $REPO_DIR/scripts/install-v60-steamdeck.sh"
         else
-            su -s /bin/bash "$TARGET_USER" -c "bash '$REPO_DIR/scripts/install-armada-gaming.sh' '$armada_tar'" || true
+            bash "$REPO_DIR/scripts/install-v60-steamdeck.sh" || true
+        fi
+    fi
+    if [ -x "$REPO_DIR/scripts/install-v60-fsr-hub.sh" ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] bash $REPO_DIR/scripts/install-v60-fsr-hub.sh"
+        else
+            bash "$REPO_DIR/scripts/install-v60-fsr-hub.sh" || true
         fi
     fi
     run install -m 0644 "$US/profile.d/xbox-sdl2.sh" /etc/profile.d/xbox-sdl2.sh

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# Supervisor loop run inside gamescope:
+# - Exit code 42 = Steam official EXIT_RESTART (updates, settings/language/beta changes, "Restart Steam")
+#   -> automatically relaunches Steam inside the same live gamescope session!
+# - Exit code 0  = user explicitly chose Exit Steam / Switch to Desktop -> exit gamescope cleanly
+# - Repeated fast crashes (>3 crashes in <15s) -> abort loop so user returns safely to Plasma Mobile
+
+STOP_REQ=0
+CHILD_PID=""
+
+_term() {
+    STOP_REQ=1
+    [ -n "$CHILD_PID" ] && kill -TERM "$CHILD_PID" 2>/dev/null || true
+}
+trap _term TERM INT HUP
+
+rapid_crashes=0
+while [ "$STOP_REQ" -eq 0 ]; do
+    start_ts="$(date +%s)"
+    /usr/local/bin/v60-steam-client "$@" &
+    CHILD_PID=$!
+    wait "$CHILD_PID"
+    rc=$?
+    CHILD_PID=""
+    elapsed=$(( $(date +%s) - start_ts ))
+
+    [ "$STOP_REQ" -eq 1 ] && exit 0
+
+    if [ "$rc" -eq 42 ]; then
+        # Steam requested a restart (update / settings change / "Restart Steam")
+        rapid_crashes=0
+        sleep 1
+        continue
+    elif [ "$rc" -eq 0 ]; then
+        # Clean user exit ("Exit Steam" / "Switch to Desktop")
+        exit 0
+    else
+        # Unexpected crash: retry up to 2 times if it ran >10s, otherwise bail safely to desktop
+        if [ "$elapsed" -lt 15 ]; then
+            rapid_crashes=$((rapid_crashes + 1))
+        else
+            rapid_crashes=0
+        fi
+        if [ "$rapid_crashes" -ge 3 ]; then
+            exit "$rc"
+        fi
+        sleep 1
+    fi
+done
+exit 0
