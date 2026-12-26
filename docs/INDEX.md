@@ -52,7 +52,7 @@ Quick subsystem lookup table. Each entry maps files **inside this repository** t
 - **Scripts:**
   - `scripts/{apply-kernel-patches.sh,build-bootimg.sh,make-vbmeta-dtbo.sh,build-rom-release.sh,flash-rom.sh}`
   - `scripts/{extract-stock-firmware.sh,link-drivers.sh,install-userspace.sh,setup-v60.sh}`
-  - `scripts/{integrate-first-boot-rootfs.sh,prepare-release-v3-rootfs.sh,v60-repair-live.sh,v60-verify-live.sh}`
+  - `scripts/{integrate-first-boot-rootfs.sh,prepare-release-v3-rootfs.sh,build-debs.sh,v60-repair-live.sh,v60-verify-live.sh}`
   - `scripts/{install-v60-apps.sh,install-v60-steamdeck.sh,install-v60-fsr-hub.sh}`
 
 ## 9. First-Boot Setup Wizard & Optional Apps
