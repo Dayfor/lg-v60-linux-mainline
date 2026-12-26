@@ -249,6 +249,14 @@ static void idtp9222_update_state(struct idtp9222_chg *wlc)
 		wlc->midpower = false;
 	}
 
+	if (wlc->midpower && wlc->epp_voltage_uv > 0) {
+		u8 target_vout = wlc->epp_voltage_uv / 100000;
+
+		if (!idtp9222_write_reg(wlc, REG_ADDR_VOUT, target_vout))
+			dev_dbg(wlc->dev, "requested EPP VOUT=%u uV (0x%02x)\n",
+				wlc->epp_voltage_uv, target_vout);
+	}
+
 	if (!idtp9222_read_reg(wlc, REG_ADDR_VOUT, &vout)) {
 		if (wlc->midpower && vout < VOUT_V9P0)
 			wlc->midpower = false;
