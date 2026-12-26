@@ -75,12 +75,17 @@ while true; do
     QI_ON=$(cat "$QI_ONLINE_PATH" 2>/dev/null || echo 0)
     END_LIM=$(cat "$CHG_END_PATH" 2>/dev/null || echo 100)
 
+    # Exclusion mutua USB+Qi ([PWR-14]): si hay cable USB conectado, pausar carga inalambrica Qi
+    if [ "$USB_ON" = "1" ] && [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ]; then
+        echo 0 > "$QI_EN_PATH" 2>/dev/null || true
+    fi
+
     if [ "$BTEMP" -ge 460 ] || { [ "$END_LIM" -lt 100 ] 2>/dev/null && [ "$BCAP" -ge "$END_LIM" ] 2>/dev/null; }; then
         [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && echo 0 > "$CHG_EN_PATH" 2>/dev/null || true
         [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && echo 0 > "$QI_EN_PATH" 2>/dev/null || true
     elif [ "$BTEMP" -le 430 ] && { [ "$END_LIM" -ge 100 ] 2>/dev/null || [ "$BCAP" -le $((END_LIM - 5)) ] 2>/dev/null; }; then
         [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && [ "$(cat "$CHG_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$CHG_EN_PATH" 2>/dev/null || true
-        [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && [ "$(cat "$QI_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$QI_EN_PATH" 2>/dev/null || true
+        [ "$USB_ON" != "1" ] && [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && [ "$(cat "$QI_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$QI_EN_PATH" 2>/dev/null || true
     fi
 
     if [ -f "$CHG_ONLINE" ] && [ "$USB_ON" = "1" ] && [ -w "$CHG_MAX" ]; then
