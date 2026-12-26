@@ -210,15 +210,46 @@ class FirstBootWizard(QMainWindow):
         il.addWidget(c1)
 
         c2, l2 = self._make_card()
-        l2.addWidget(QLabel("Apps y Experiencia", objectName="h2"))
-        self.chk_apps = QCheckBox("Pack de apps V60 (Cámara, Monitor, Apps, Ratón, Hub, DP)")
-        self.chk_apps.setChecked(True)
-        self.chk_kbd = QCheckBox("Teclado virtual español (es_ES)")
-        self.chk_kbd.setChecked(True)
+        l2.addWidget(QLabel("Apps V60 (instalar todas, una por una o quitar)", objectName="h2"))
+        quick_row = QHBoxLayout()
+        b_all = QPushButton("Todas", objectName="secondary")
+        b_none = QPushButton("Ninguna", objectName="secondary")
+        quick_row.addWidget(b_all)
+        quick_row.addWidget(b_none)
+        l2.addLayout(quick_row)
+
+        user_home = os.path.expanduser("~")
+        self.app_defs = [
+            ("telemetry", "Monitor en tiempo real V60", "/usr/local/bin/v60-telemetry.py", True),
+            ("camera", "Cámara Pro V60 (3 lentes, Venus MP4)", "/usr/local/bin/v60-camera.py", True),
+            ("nav", "Navegación Atrás + barra Android", "/usr/local/bin/v60-nav-config.py", True),
+            ("app-manager", "Gestor de Apps, RAM y Ventanas", "/usr/local/bin/v60-app-manager.py", True),
+            ("mouse", "Modo Ratón táctil + QuickSetting", "/usr/local/bin/v60-mouse-config.py", True),
+            ("float-hub", "Hub Flotante Wayland + FSR", "/usr/local/bin/v60-float-hub.py", True),
+            ("autorotate-dock", "DisplayPort / HDMI y Escala", "/usr/local/bin/v60-display-ctl.py", True),
+            ("es-keyboard", "Teclado virtual español (es_ES)", os.path.join(user_home, ".local/share/plasma/keyboard/layouts/es_ES/main.qml"), True),
+            ("gaming", "Gaming / Turnip v819 / mandos Xbox", "/etc/profile.d/turnip-gaming.sh", False),
+        ]
+        self.app_chks = {}
+        self.app_installed = {}
+        for mod, label, marker, default_on in self.app_defs:
+            installed = os.path.exists(marker)
+            self.app_installed[mod] = installed
+            tag = " [instalada]" if installed else ""
+            cb = QCheckBox(f"{label}{tag}")
+            cb.setChecked(installed if installed else default_on)
+            self.app_chks[mod] = cb
+            l2.addWidget(cb)
+
+        b_all.clicked.connect(lambda: [cb.setChecked(True) for cb in self.app_chks.values()])
+        b_none.clicked.connect(lambda: [cb.setChecked(False) for cb in self.app_chks.values()])
+
+        self.chk_remove_unchecked = QCheckBox("Desinstalar las apps ya instaladas que desmarque")
+        self.chk_remove_unchecked.setChecked(False)
+        l2.addWidget(self.chk_remove_unchecked)
+
         self.chk_gaming = QCheckBox("Modo Steam Deck DRM + FSR Hub (sin Armada)")
         self.chk_gaming.setChecked(False)
-        l2.addWidget(self.chk_apps)
-        l2.addWidget(self.chk_kbd)
         l2.addWidget(self.chk_gaming)
         il.addWidget(c2)
 
@@ -297,13 +328,23 @@ class FirstBootWizard(QMainWindow):
             tasks.append(("Enlazando drivers y base hardware V60", self._wrap_root(["bash", os.path.join(repo, "scripts/install-userspace.sh"), "--core-only", "--user", user])))
         elif self.chk_link.isChecked() and shutil.which("v60-link-drivers"):
             tasks.append(("Enlazando drivers V60", self._wrap_root(["v60-link-drivers"])))
-        if self.chk_apps.isChecked() and repo and os.path.isfile(os.path.join(repo, "scripts/install-v60-apps.sh")):
-            args = ["bash", os.path.join(repo, "scripts/install-v60-apps.sh"), "--user", user, "--pack", "all"]
-            if self.chk_kbd.isChecked():
-                args.append("es-keyboard")
-            tasks.append(("Instalando pack de apps V60", self._wrap_root(args)))
-        elif self.chk_kbd.isChecked() and repo and os.path.isfile(os.path.join(repo, "scripts/install-v60-apps.sh")):
-            tasks.append(("Instalando teclado virtual español", self._wrap_root(["bash", os.path.join(repo, "scripts/install-v60-apps.sh"), "--user", user, "es-keyboard"])))
+        apps_script = os.path.join(repo, "scripts/install-v60-apps.sh") if repo else ""
+        if apps_script and os.path.isfile(apps_script):
+            to_install = [m for m, cb in self.app_chks.items() if cb.isChecked()]
+            to_remove = [
+                m for m, cb in self.app_chks.items()
+                if (not cb.isChecked()) and self.app_installed.get(m) and self.chk_remove_unchecked.isChecked()
+            ]
+            if to_install:
+                tasks.append((
+                    f"Instalando apps ({len(to_install)})",
+                    self._wrap_root(["bash", apps_script, "--user", user] + to_install),
+                ))
+            if to_remove:
+                tasks.append((
+                    f"Desinstalando apps ({len(to_remove)})",
+                    self._wrap_root(["bash", apps_script, "--user", user, "--remove"] + to_remove),
+                ))
         if self.chk_gaming.isChecked() and repo:
             if os.path.isfile(os.path.join(repo, "scripts/install-v60-steamdeck.sh")):
                 tasks.append(("Configurando Modo Steam Deck DRM", self._wrap_root(["bash", os.path.join(repo, "scripts/install-v60-steamdeck.sh")])))

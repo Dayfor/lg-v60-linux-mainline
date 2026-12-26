@@ -58,10 +58,10 @@ for mp in dev dev/pts proc sys run; do
 done
 cp -L /etc/resolv.conf "$MNT/etc/resolv.conf" 2>/dev/null || true
 
-echo "=== [2/7] Copiando repositorio temporal y módulos #81 dentro del rootfs ==="
-rm -rf "$MNT/lib/modules/7.2.0" "$MNT/usr/lib/modules/7.2.0"
+echo "=== [2/7] Copiando repositorio temporal y módulos kernel (usrmerge-safe) dentro del rootfs ==="
+rm -rf "$MNT/usr/lib/modules/7.2.0"
 tar --no-same-owner --zstd -xf "$MOD_TAR" -C "$MNT/"
-chown -R 0:0 "$MNT/lib/modules/7.2.0" 2>/dev/null || chown -R 0:0 "$MNT/usr/lib/modules/7.2.0"
+[ -d "$MNT/usr/lib/modules/7.2.0" ] && chown -R 0:0 "$MNT/usr/lib/modules/7.2.0"
 
 mkdir -p "$MNT/tmp/lg-v60-repo"
 rsync -a --exclude '.git' --exclude 'release-out' --exclude '__pycache__' "$REPO_DIR/" "$MNT/tmp/lg-v60-repo/"

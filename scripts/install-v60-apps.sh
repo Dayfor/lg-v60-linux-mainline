@@ -657,12 +657,8 @@ remove_gaming() {
               /etc/binfmt.d/box32.conf /etc/binfmt.d/box64.conf /etc/box64.box64rc \
               /etc/systemd/zram-generator.conf.d/99-steam.conf
     run rm -rf /opt/turnip-v60-819
-    if [ -x "$REPO_DIR/scripts/install-armada-gaming.sh" ] && [ -d /opt/armada-gaming ]; then
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] bash $REPO_DIR/scripts/install-armada-gaming.sh --remove"
-        else
-            bash "$REPO_DIR/scripts/install-armada-gaming.sh" --remove || true
-        fi
+    if [ -d /opt/armada-gaming ]; then
+        log "Aviso: /opt/armada-gaming presente (install-armada-gaming.sh fue retirado; bórralo manualmente si ya no lo usas)."
     fi
     if [ -f /swapfile-ufs ]; then
         log "Nota: /swapfile-ufs se conserva por seguridad; para borrarlo manualmente ejecuta: sudo swapoff /swapfile-ufs && sudo rm -f /swapfile-ufs"
@@ -766,25 +762,36 @@ interactive_menu() {
     show_list
     echo ""
     echo "Elige una opción:"
-    echo "  1) Instalar pack completo de apps (apps)"
-    echo "  2) Instalar pack esencial (essentials)"
-    echo "  3) Instalar pack táctil (touch)"
-    echo "  4) Instalar todo apps + rotación y DP dock (all)"
+    echo "  1) Instalar TODAS las apps + rotación y DP dock (all)"
+    echo "  2) Instalar pack completo de apps (apps)"
+    echo "  3) Instalar pack esencial (essentials)"
+    echo "  4) Instalar pack táctil (touch)"
     echo "  5) Instalar módulo opcional Gaming (gaming)"
     echo "  6) Instalar teclado virtual español es_ES (es-keyboard)"
-    echo "  7) Elegir módulos individuales"
-    echo "  8) Salir"
-    read -r -p "Opción [1-8]: " opt
+    echo "  7) Instalar apps UNA POR UNA (elegir módulos)"
+    echo "  8) Desinstalar / borrar apps UNA POR UNA"
+    echo "  9) Desinstalar / borrar TODAS las apps V60"
+    echo "  0) Salir"
+    read -r -p "Opción [0-9]: " opt
     case "$opt" in
-        1) TARGETS=(apps); ACTION="install" ;;
-        2) TARGETS=(essentials); ACTION="install" ;;
-        3) TARGETS=(touch); ACTION="install" ;;
-        4) TARGETS=(all); ACTION="install" ;;
+        1) TARGETS=(all); ACTION="install" ;;
+        2) TARGETS=(apps); ACTION="install" ;;
+        3) TARGETS=(essentials); ACTION="install" ;;
+        4) TARGETS=(touch); ACTION="install" ;;
         5) TARGETS=(gaming); ACTION="install" ;;
         6) TARGETS=(es-keyboard); ACTION="install" ;;
         7)
-            read -r -p "Escribe módulos separados por espacio (ej: mouse float-hub gaming): " -a TARGETS
+            read -r -p "Módulos a INSTALAR separados por espacio (ej: camera mouse float-hub): " -a TARGETS
             ACTION="install" ;;
+        8)
+            read -r -p "Módulos a DESINSTALAR separados por espacio (ej: camera gaming): " -a TARGETS
+            ACTION="remove" ;;
+        9)
+            read -r -p "¿Seguro que quieres desinstalar TODAS las apps V60? [s/N]: " ans
+            case "$ans" in
+                s|S|si|SI|y|Y) TARGETS=(all gaming es-keyboard); ACTION="remove" ;;
+                *) exit 0 ;;
+            esac ;;
         *) exit 0 ;;
     esac
 }
