@@ -5517,7 +5517,7 @@ index 73278ca5a..85b2bac4d 100644
  
  	return;
 diff --git a/drivers/power/supply/qcom_pm8150b_charger.c b/drivers/power/supply/qcom_pm8150b_charger.c
-index a923abd6f..f53635d7e 100644
+index a923abd6f..cc4eee44b 100644
 --- a/drivers/power/supply/qcom_pm8150b_charger.c
 +++ b/drivers/power/supply/qcom_pm8150b_charger.c
 @@ -145,6 +145,8 @@
@@ -5546,7 +5546,7 @@ index a923abd6f..f53635d7e 100644
  
  /* pmi8150b registers represent current in increments of 1/40th of an amp */
  #define CURRENT_SCALE_FACTOR		50000
-@@ -299,8 +306,15 @@ struct smb5_chip {
+@@ -299,8 +306,16 @@ struct smb5_chip {
  	struct power_supply_battery_info *batt_info;
  
  	struct delayed_work status_change_work;
@@ -5559,10 +5559,19 @@ index a923abd6f..f53635d7e 100644
 +	bool user_disabled;
 +	bool last_notify_valid;
 +	unsigned int last_notify_key;
++	int charge_end_threshold;
  
  	struct iio_channel *usb_in_i_chan;
  	struct iio_channel *usb_in_v_chan;
-@@ -336,6 +350,62 @@ static int smb5_get_prop_usb_online(struct smb5_chip *chip, int *val)
+@@ -319,6 +334,7 @@ static enum power_supply_property smb5_properties[] = {
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_USB_TYPE,
+ 	POWER_SUPPLY_PROP_CHARGING_ENABLED,
++	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
+ };
+ 
+ static int smb5_get_prop_usb_online(struct smb5_chip *chip, int *val)
+@@ -336,6 +352,62 @@ static int smb5_get_prop_usb_online(struct smb5_chip *chip, int *val)
  	return 0;
  }
  
@@ -5625,7 +5634,7 @@ index a923abd6f..f53635d7e 100644
  /*
   * Qualcomm "automatic power source detection" aka APSD
   * tells us what type of charger we're connected to.
-@@ -344,6 +414,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -344,6 +416,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  {
  	unsigned int apsd_stat, stat;
  	int usb_online = 0;
@@ -5633,7 +5642,7 @@ index a923abd6f..f53635d7e 100644
  	int rc;
  
  	rc = smb5_get_prop_usb_online(chip, &usb_online);
-@@ -352,13 +423,20 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -352,13 +425,20 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  		return rc;
  	}
  
@@ -5655,7 +5664,7 @@ index a923abd6f..f53635d7e 100644
  		return -EAGAIN;
  	}
  
-@@ -377,7 +455,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
+@@ -377,7 +457,7 @@ static int smb5_apsd_get_charger_type(struct smb5_chip *chip, int *val)
  	} else if (stat & OCP_CHARGER_BIT){
  		*val = POWER_SUPPLY_USB_TYPE_DCP;
  	} else if (stat & FLOAT_CHARGER_BIT){
@@ -5664,7 +5673,16 @@ index a923abd6f..f53635d7e 100644
  	} else if (stat & QC_2P0_BIT){
  		*val = POWER_SUPPLY_USB_TYPE_DCP;
  	} else if (stat & QC_3P0_BIT){
-@@ -437,10 +515,10 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+@@ -409,7 +489,7 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+ 
+ 	rc = smb5_get_prop_usb_online(chip, &usb_online);
+ 	if (!usb_online) {
+-		*val = POWER_SUPPLY_STATUS_DISCHARGING;
++		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		return rc;
+ 	}
+ 
+@@ -437,10 +517,10 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
  		*val = POWER_SUPPLY_STATUS_CHARGING;
  		return rc;
  	case DISABLE_CHARGE:
@@ -5676,7 +5694,7 @@ index a923abd6f..f53635d7e 100644
  		*val = POWER_SUPPLY_STATUS_FULL;
  		return rc;
  	default:
-@@ -452,16 +530,27 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
+@@ -452,16 +532,27 @@ static int smb5_get_prop_status(struct smb5_chip *chip, int *val)
  static inline int smb5_get_current_limit(struct smb5_chip *chip,
  					 unsigned int *val)
  {
@@ -5706,7 +5724,7 @@ index a923abd6f..f53635d7e 100644
  
  	if (val > 4950000) {
  		dev_err(chip->dev,
-@@ -470,19 +559,107 @@ static int smb5_set_current_limit(struct smb5_chip *chip, unsigned int val)
+@@ -470,19 +561,107 @@ static int smb5_set_current_limit(struct smb5_chip *chip, unsigned int val)
  	}
  	val_raw = val / CURRENT_SCALE_FACTOR;
  
@@ -5817,7 +5835,7 @@ index a923abd6f..f53635d7e 100644
  	int usb_online = 0;
  	int count, rc;
  	struct smb5_chip *chip;
-@@ -490,8 +667,36 @@ static void smb5_status_change_work(struct work_struct *work)
+@@ -490,8 +669,36 @@ static void smb5_status_change_work(struct work_struct *work)
  	chip = container_of(work, struct smb5_chip, status_change_work.work);
  
  	smb5_get_prop_usb_online(chip, &usb_online);
@@ -5826,7 +5844,7 @@ index a923abd6f..f53635d7e 100644
 +		smb5_reset_icl(chip);
 +		chip->apsd_retries = 0;
 +		smb5_notify_if_changed(chip);
-+		return;
+ 		return;
 +	}
 +
 +	regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
@@ -5850,12 +5868,12 @@ index a923abd6f..f53635d7e 100644
 +					     USB_5V_MAX_CURRENT_UA);
 +		smb5_set_current_limit(chip, current_ua);
 +		smb5_notify_if_changed(chip);
- 		return;
++		return;
 +	}
  
  	for (count = 0; count < 3; count++) {
  		dev_dbg(chip->dev, "get charger type retry %d\n", count);
-@@ -507,40 +712,68 @@ static void smb5_status_change_work(struct work_struct *work)
+@@ -507,40 +714,68 @@ static void smb5_status_change_work(struct work_struct *work)
  	}
  
  	if (rc < 0) {
@@ -5937,7 +5955,7 @@ index a923abd6f..f53635d7e 100644
  		*val = 0;
  		return 0;
  	}
-@@ -617,8 +850,14 @@ static int smb5_get_property(struct power_supply *psy,
+@@ -617,10 +852,19 @@ static int smb5_get_property(struct power_supply *psy,
  		return smb5_get_prop_status(chip, &val->intval);
  	case POWER_SUPPLY_PROP_HEALTH:
  		return smb5_get_prop_health(chip, &val->intval);
@@ -5953,8 +5971,33 @@ index a923abd6f..f53635d7e 100644
 +	}
  	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
  		return smb5_get_prop_charging_enabled(chip, &val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++		val->intval = chip->charge_end_threshold ? chip->charge_end_threshold : 100;
++		return 0;
  	default:
-@@ -677,14 +916,46 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
+ 		dev_err(chip->dev, "invalid property: %d\n", psp);
+ 		return -EINVAL;
+@@ -638,6 +882,11 @@ static int smb5_set_property(struct power_supply *psy,
+ 		return smb5_set_current_limit(chip, val->intval);
+ 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
+ 		return smb5_set_prop_charging_enabled(chip, val->intval);
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++		if (val->intval < 50 || val->intval > 100)
++			return -EINVAL;
++		chip->charge_end_threshold = val->intval;
++		return 0;
+ 	default:
+ 		dev_err(chip->dev, "No setter for property: %d\n", psp);
+ 		return -EINVAL;
+@@ -650,6 +899,7 @@ static int smb5_property_is_writable(struct power_supply *psy,
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+ 		return 1;
+ 	default:
+ 		return 0;
+@@ -677,14 +927,46 @@ static irqreturn_t smb5_handle_usb_plugin(int irq, void *data)
  {
  	struct smb5_chip *chip = data;
  
@@ -6003,7 +6046,7 @@ index a923abd6f..f53635d7e 100644
  static irqreturn_t smb5_handle_usb_icl_change(int irq, void *data)
  {
  	struct smb5_chip *chip = data;
-@@ -701,7 +972,7 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
+@@ -701,7 +983,7 @@ static irqreturn_t smb5_handle_wdog_bark(int irq, void *data)
  
  	power_supply_changed(chip->chg_psy);
  
@@ -6012,7 +6055,7 @@ index a923abd6f..f53635d7e 100644
  			  BARK_BITE_WDOG_PET_BIT);
  	if (rc < 0)
  		dev_err(chip->dev, "Couldn't pet the dog rc=%d\n", rc);
-@@ -714,7 +985,8 @@ static const struct power_supply_desc smb5_psy_desc = {
+@@ -714,7 +996,8 @@ static const struct power_supply_desc smb5_psy_desc = {
  	.type = POWER_SUPPLY_TYPE_USB,
  	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_SDP) |
  		     BIT(POWER_SUPPLY_USB_TYPE_CDP) |
@@ -6022,7 +6065,7 @@ index a923abd6f..f53635d7e 100644
  		     BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN),
  	.properties = smb5_properties,
  	.num_properties = ARRAY_SIZE(smb5_properties),
-@@ -726,61 +998,51 @@ static const struct power_supply_desc smb5_psy_desc = {
+@@ -726,61 +1009,51 @@ static const struct power_supply_desc smb5_psy_desc = {
  /* Init sequence derived from vendor downstream driver */
  static const struct smb5_register smb5_init_seq[] = {
  	{ .addr = USBIN_CMD_IL, .mask = USBIN_SUSPEND_BIT, .val = 0 },
@@ -6106,7 +6149,7 @@ index a923abd6f..f53635d7e 100644
  	/* Disable watchdog */
  	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
  	{ .addr = WD_CFG,
-@@ -788,15 +1050,17 @@ static const struct smb5_register smb5_init_seq[] = {
+@@ -788,15 +1061,17 @@ static const struct smb5_register smb5_init_seq[] = {
  		  BARK_WDOG_INT_EN_BIT,
  	  .val = 0 },
  	/*
@@ -6128,15 +6171,16 @@ index a923abd6f..f53635d7e 100644
  };
  
  static int smb5_init_hw(struct smb5_chip *chip)
-@@ -852,6 +1116,7 @@ static int smb5_probe(struct platform_device *pdev)
+@@ -852,6 +1127,8 @@ static int smb5_probe(struct platform_device *pdev)
  
  	chip->dev = &pdev->dev;
  	chip->name = pdev->name;
++	chip->charge_end_threshold = 100;
 +	spin_lock_init(&chip->tcpm_lock);
  
  	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
  	if (!chip->regmap)
-@@ -937,6 +1202,18 @@ static int smb5_probe(struct platform_device *pdev)
+@@ -937,6 +1214,18 @@ static int smb5_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, chip);
  

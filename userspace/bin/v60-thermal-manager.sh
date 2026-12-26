@@ -66,17 +66,19 @@ while true; do
     BVOLT=$(cat "$BATT_VOLT" 2>/dev/null || echo 3900000)
     BSTAT=$(cat "$BATT_STAT" 2>/dev/null || echo Discharging)
 
-    # Carga PM8150B y Qi con histeresis termica (SDP=500mA, Unknown=1A, pausa >=46C)
+    # Carga PM8150B y Qi con histeresis termica (SDP=500mA, Unknown=1A, pausa >=46C o limite SOC)
     QI_ONLINE_PATH="/sys/class/power_supply/wireless/online"
     QI_EN_PATH="/sys/class/power_supply/wireless/charging_enabled"
     CHG_EN_PATH="/sys/class/power_supply/pm8150b-charger/charging_enabled"
+    CHG_END_PATH="/sys/class/power_supply/pm8150b-charger/charge_control_end_threshold"
     USB_ON=$(cat "$CHG_ONLINE" 2>/dev/null || echo 0)
     QI_ON=$(cat "$QI_ONLINE_PATH" 2>/dev/null || echo 0)
+    END_LIM=$(cat "$CHG_END_PATH" 2>/dev/null || echo 100)
 
-    if [ "$BTEMP" -ge 460 ]; then
+    if [ "$BTEMP" -ge 460 ] || { [ "$END_LIM" -lt 100 ] 2>/dev/null && [ "$BCAP" -ge "$END_LIM" ] 2>/dev/null; }; then
         [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && echo 0 > "$CHG_EN_PATH" 2>/dev/null || true
         [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && echo 0 > "$QI_EN_PATH" 2>/dev/null || true
-    elif [ "$BTEMP" -le 430 ]; then
+    elif [ "$BTEMP" -le 430 ] && { [ "$END_LIM" -ge 100 ] 2>/dev/null || [ "$BCAP" -le $((END_LIM - 5)) ] 2>/dev/null; }; then
         [ "$USB_ON" = "1" ] && [ -w "$CHG_EN_PATH" ] && [ "$(cat "$CHG_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$CHG_EN_PATH" 2>/dev/null || true
         [ "$QI_ON" = "1" ] && [ -w "$QI_EN_PATH" ] && [ "$(cat "$QI_EN_PATH" 2>/dev/null)" = "0" ] && echo 1 > "$QI_EN_PATH" 2>/dev/null || true
     fi
