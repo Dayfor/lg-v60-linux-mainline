@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=V60 First-Boot Setup
+Name[es]=Asistente Inicial V60
+Comment=Graphical setup wizard to link drivers and configure LG V60 after a clean install
+Comment[es]=Asistente gráfico para enlazar drivers y configurar el LG V60 tras una instalación limpia
+Exec=/usr/local/bin/v60-first-boot-wizard.py
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;
