@@ -60,6 +60,7 @@ CAMERAS = [
         "key": "main",
         "sensor": "s5kgw1",
         "chip_label": "S5KGW1 · 16MP",
+        "aperture": "f/1.8",
         "vcm": "lc898217xc",
         "flash": True,
         "camera_id": "/base/soc@0/cci@ac4f000/i2c-bus@0/camera@3d",
@@ -77,6 +78,7 @@ CAMERAS = [
         "key": "ultrawide",
         "sensor": "s5k3m5",
         "chip_label": "S5K3M5 · 13MP",
+        "aperture": "f/1.9",
         "vcm": None,
         "flash": False,
         "camera_id": "/base/soc@0/cci@ac4f000/i2c-bus@1/camera@10",
@@ -93,6 +95,7 @@ CAMERAS = [
         "key": "front",
         "sensor": "s5k3j1",
         "chip_label": "S5K3J1 · 10MP",
+        "aperture": "f/1.9",
         "vcm": "dw9807",
         "flash": False,
         "camera_id": "/base/soc@0/cci@ac50000/i2c-bus@0/camera@2d",
@@ -478,14 +481,18 @@ class V60CameraApp(Gtk.Application):
         self._suppress_ctrl = False
         self._toast_timer_id = None
 
-        # Overlay & capture feature toggles
-        self.grid_visible = True
-        self.hist_visible = True
-        self.hist_rgb_mode = True   # True=RGB, False=Luma (click histogram to toggle)
+        # Overlay & capture feature toggles (calm stock-LG defaults)
+        self.grid_visible = False
+        self.hist_visible = False
+        self.hist_rgb_mode = False  # clean Luma histogram like LG Manual (tap to toggle RGB)
         self.reticle_visible = False
         self.hdr_enabled = False
         self.aspect_16_9 = False
         self.settings_visible = False
+        self.timer_opts = [0, 3, 10]
+        self.timer_idx = 0
+        self.countdown_left = 0
+        self._countdown_id = None
         self._tap_focus_xy = None   # (x, y) while tap-to-focus box is visible
         self._tap_focus_timer = None
 
@@ -519,6 +526,10 @@ class V60CameraApp(Gtk.Application):
         self.res_chip_btn = None
         self.hdr_btn = None
         self.aspect_btn = None
+        self.timer_btn = None
+        self.countdown_lbl = None
+        self.aperture_lbl = None
+        self.vu_overlay = None
         self.settings_box = None
         self.status_lbl = None
         self.lens_btns = {}
@@ -557,45 +568,42 @@ class V60CameraApp(Gtk.Application):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.set_child(root)
 
-        # 1. Clean top bar: Sensor | HDR | Aspect (4:3/16:9) | Res/Codec | Live VU | Gear
-        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        # 1. Minimal pure-black LG stock top bar: Gear | 4:3 | HDR | Flash | Timer
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         top_bar.add_css_class("cam-topbar")
+        top_bar.set_homogeneous(True)
 
-        self.sensor_lbl = Gtk.Label(label=self.current_cam()["chip_label"])
-        self.sensor_lbl.add_css_class("hud-chip")
-        top_bar.append(self.sensor_lbl)
-
-        self.hdr_btn = Gtk.ToggleButton(label="HDR")
-        self.hdr_btn.add_css_class("hud-toggle-btn")
-        self.hdr_btn.connect("toggled", self._on_hdr_toggled)
-        top_bar.append(self.hdr_btn)
+        gear_btn = Gtk.ToggleButton(label="⚙")
+        gear_btn.add_css_class("lg-top-icon")
+        gear_btn.connect("toggled", self._on_settings_toggled)
+        top_bar.append(gear_btn)
 
         self.aspect_btn = Gtk.Button(label="4:3")
-        self.aspect_btn.add_css_class("hud-chip-btn")
+        self.aspect_btn.add_css_class("lg-top-chip")
         self.aspect_btn.connect("clicked", self._on_aspect_toggle)
         top_bar.append(self.aspect_btn)
 
-        self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
-        self.res_chip_btn.add_css_class("hud-chip-btn")
-        self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
-        top_bar.append(self.res_chip_btn)
+        self.hdr_btn = Gtk.ToggleButton(label="HDR")
+        self.hdr_btn.add_css_class("lg-top-toggle")
+        self.hdr_btn.connect("toggled", self._on_hdr_toggled)
+        top_bar.append(self.hdr_btn)
 
-        # Real stereo audio VU meter (active in Video/recording)
-        vu_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
-        vu_box.add_css_class("vu-box")
-        vu_box.set_hexpand(True)
-        self.vu_area = Gtk.DrawingArea()
-        self.vu_area.set_content_height(18)
-        self.vu_area.set_hexpand(True)
-        self.vu_area.set_draw_func(self._draw_vu, None)
-        vu_box.append(self.vu_area)
-        top_bar.append(vu_box)
+        self.flash_btn = Gtk.Button(label="⚡")
+        self.flash_btn.add_css_class("lg-top-icon")
+        self.flash_btn.set_tooltip_text(t("flash_off"))
+        self.flash_btn.connect("clicked", self._on_flash_cycle)
+        top_bar.append(self.flash_btn)
 
-        gear_btn = Gtk.ToggleButton(label="⚙")
-        gear_btn.add_css_class("gear-btn")
-        gear_btn.connect("toggled", self._on_settings_toggled)
-        top_bar.append(gear_btn)
+        self.timer_btn = Gtk.Button(label="⏱")
+        self.timer_btn.add_css_class("lg-top-icon")
+        self.timer_btn.connect("clicked", self._on_timer_cycle)
+        top_bar.append(self.timer_btn)
         root.append(top_bar)
+
+        # Hidden alias labels kept updated cleanly
+        self.sensor_lbl = Gtk.Label(label=self.current_cam()["chip_label"])
+        self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
+        self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
 
         # Collapsible Settings drawer (Flash / 3x3 / Hist / Reticle / Codec / Mic)
         self.settings_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -604,10 +612,7 @@ class V60CameraApp(Gtk.Application):
 
         srow1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         srow1.set_homogeneous(True)
-        self.flash_btn = Gtk.Button(label="⚡ Off")
-        self.flash_btn.add_css_class("chip-btn")
-        self.flash_btn.connect("clicked", self._on_flash_cycle)
-        srow1.append(self.flash_btn)
+        srow1.append(self.res_chip_btn)
 
         grid_btn = Gtk.ToggleButton(label="3×3")
         grid_btn.add_css_class("chip-btn")
@@ -615,7 +620,7 @@ class V60CameraApp(Gtk.Application):
         grid_btn.connect("toggled", self._on_grid_toggled)
         srow1.append(grid_btn)
 
-        hist_btn = Gtk.ToggleButton(label="RGB Hist")
+        hist_btn = Gtk.ToggleButton(label="Hist")
         hist_btn.add_css_class("chip-btn")
         hist_btn.set_active(self.hist_visible)
         hist_btn.connect("toggled", self._on_hist_toggled)
@@ -693,6 +698,42 @@ class V60CameraApp(Gtk.Application):
         tap_click = Gtk.GestureClick()
         tap_click.connect("pressed", self._on_viewfinder_tap)
         self.picture.add_controller(tap_click)
+
+        # Compact stereo VU meter overlay (shown ONLY in Video mode)
+        self.vu_overlay = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self.vu_overlay.add_css_class("vu-overlay")
+        self.vu_overlay.set_halign(Gtk.Align.END)
+        self.vu_overlay.set_valign(Gtk.Align.START)
+        self.vu_overlay.set_margin_end(10)
+        self.vu_overlay.set_margin_top(10)
+        self.vu_overlay.set_visible(False)
+        self.vu_overlay.set_can_target(False)
+        self.vu_area = Gtk.DrawingArea()
+        self.vu_area.set_content_width(110)
+        self.vu_area.set_content_height(16)
+        self.vu_area.set_draw_func(self._draw_vu, None)
+        self.vu_overlay.append(self.vu_area)
+        vf_overlay.add_overlay(self.vu_overlay)
+
+        # Real aperture badge (shown ONLY in Manual Pro, like LG V30)
+        self.aperture_lbl = Gtk.Label(label=f"{self.current_cam()['aperture']} · {self.current_cam()['chip_label']}")
+        self.aperture_lbl.add_css_class("aperture-badge")
+        self.aperture_lbl.set_halign(Gtk.Align.END)
+        self.aperture_lbl.set_valign(Gtk.Align.START)
+        self.aperture_lbl.set_margin_end(10)
+        self.aperture_lbl.set_margin_top(10)
+        self.aperture_lbl.set_visible(False)
+        self.aperture_lbl.set_can_target(False)
+        vf_overlay.add_overlay(self.aperture_lbl)
+
+        # Self-timer big countdown overlay
+        self.countdown_lbl = Gtk.Label(label="")
+        self.countdown_lbl.add_css_class("countdown-lbl")
+        self.countdown_lbl.set_halign(Gtk.Align.CENTER)
+        self.countdown_lbl.set_valign(Gtk.Align.CENTER)
+        self.countdown_lbl.set_visible(False)
+        self.countdown_lbl.set_can_target(False)
+        vf_overlay.add_overlay(self.countdown_lbl)
 
         # Live REC badge
         self.rec_badge = Gtk.Label(label="")
@@ -862,7 +903,15 @@ class V60CameraApp(Gtk.Application):
     def _apply_css(self):
         css = b"""
         window { background-color: #000000; color: #f5f5f5; }
-        .cam-topbar { background-color: #0a0a0a; padding: 8px 8px; border-bottom: 1px solid #1a1a1a; }
+        .cam-topbar { background-color: #000000; padding: 6px 6px; }
+        .lg-top-icon { background: transparent; border: none; color: #f3f4f6; font-size: 16px; min-height: 36px; border-radius: 18px; }
+        .lg-top-icon:checked { color: #fbbf24; }
+        .lg-top-chip { background: transparent; border: 1px solid rgba(255,255,255,0.45); color: #f3f4f6; border-radius: 6px; padding: 0 6px; margin: 6px 6px; font-size: 11px; font-weight: bold; }
+        .lg-top-toggle { background: transparent; border: 1px solid rgba(255,255,255,0.28); color: rgba(255,255,255,0.72); border-radius: 6px; padding: 0 6px; margin: 6px 4px; font-size: 11px; font-weight: bold; }
+        .lg-top-toggle:checked { color: #fbbf24; border-color: #fbbf24; background-color: rgba(251,191,36,0.14); }
+        .vu-overlay { background-color: rgba(0,0,0,0.58); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 4px 6px; }
+        .aperture-badge { background-color: rgba(0,0,0,0.58); color: #f9fafb; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 3px 8px; font-size: 10px; font-weight: bold; }
+        .countdown-lbl { color: #ffffff; font-size: 72px; font-weight: bold; text-shadow: 0 2px 12px rgba(0,0,0,0.85); }
         .hud-chip { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: bold; }
         .hud-chip-btn { background-color: #161616; color: #f5f5f5; border: 1px solid #333333; border-radius: 6px; padding: 3px 7px; font-size: 10px; font-weight: bold; min-height: 26px; }
         .hud-toggle-btn { background-color: #161616; color: #a1a1aa; border: 1px solid #333333; border-radius: 6px; padding: 3px 7px; font-size: 10px; font-weight: bold; min-height: 26px; }
@@ -938,6 +987,8 @@ class V60CameraApp(Gtk.Application):
     def _update_top_chips(self):
         cam = self.current_cam()
         self.sensor_lbl.set_label(cam["chip_label"])
+        if self.aperture_lbl is not None:
+            self.aperture_lbl.set_label(f"{cam['aperture']} · {cam['chip_label']}")
         if self.capture_mode == "video":
             vr = VIDEO_RES_OPTS[self.vres_idx][2]
             vc = VIDEO_CODECS[self.codec_idx][1]
@@ -1049,7 +1100,7 @@ class V60CameraApp(Gtk.Application):
         self.flash_btn.set_sensitive(bool(cam["flash"]))
         if not cam["flash"] and self.flash_mode != 0:
             self.flash_mode = 0
-            self.flash_btn.set_label("⚡ Off")
+            self.flash_btn.set_label("⚡")
             set_flash_brightness(0)
 
         sdev = self.subdevs.get(cam["sensor"])
@@ -1243,26 +1294,57 @@ class V60CameraApp(Gtk.Application):
                 b.remove_css_class("mode-tab-active")
 
         is_pro = mode == "pro"
+        is_video = mode == "video"
         self.pro_strip.set_visible(is_pro)
+        self.hist_area.set_visible(is_pro or self.hist_visible)
+        if self.aperture_lbl is not None:
+            self.aperture_lbl.set_visible(is_pro)
+        if self.vu_overlay is not None:
+            self.vu_overlay.set_visible(is_video)
         if is_pro:
             self._select_pro_param(self.active_pro_param)
 
         self.shutter_btn.remove_css_class("shutter-circle")
         self.shutter_btn.remove_css_class("shutter-video")
         self.shutter_btn.remove_css_class("shutter-recording")
-        self.shutter_btn.add_css_class("shutter-video" if mode == "video" else "shutter-circle")
+        self.shutter_btn.add_css_class("shutter-video" if is_video else "shutter-circle")
 
         self._update_top_chips()
-        if mode == "video":
+        if is_video:
             self._start_meter()
         else:
             self._stop_meter()
 
     def _on_primary_shutter(self, _btn):
-        if self.capture_mode == "video" or self.recording:
+        if self.recording:
+            self._on_toggle_video(_btn)
+            return
+        if self._countdown_id is not None:
+            GLib.source_remove(self._countdown_id)
+            self._countdown_id = None
+            self.countdown_lbl.set_visible(False)
+            return
+        sec = self.timer_opts[self.timer_idx]
+        if sec > 0 and self.capture_mode != "video":
+            self.countdown_left = sec
+            self.countdown_lbl.set_label(str(self.countdown_left))
+            self.countdown_lbl.set_visible(True)
+            self._countdown_id = GLib.timeout_add(1000, self._tick_countdown)
+            return
+        if self.capture_mode == "video":
             self._on_toggle_video(_btn)
         else:
             self._on_take_photo(_btn)
+
+    def _tick_countdown(self):
+        self.countdown_left -= 1
+        if self.countdown_left > 0:
+            self.countdown_lbl.set_label(str(self.countdown_left))
+            return True
+        self._countdown_id = None
+        self.countdown_lbl.set_visible(False)
+        self._on_take_photo(None)
+        return False
 
     def _on_flip_camera(self, _btn):
         if self.recording or self._busy:
@@ -1290,6 +1372,14 @@ class V60CameraApp(Gtk.Application):
             cr.move_to(0, y)
             cr.line_to(width, y)
         cr.stroke()
+
+    def _on_timer_cycle(self, _btn):
+        if self.recording or self._busy:
+            return
+        self.timer_idx = (self.timer_idx + 1) % len(self.timer_opts)
+        sec = self.timer_opts[self.timer_idx]
+        self.timer_btn.set_label("⏱" if sec == 0 else f"⏱{sec}s")
+        self._show_status("Temporizador: Off" if sec == 0 else f"Temporizador: {sec} s", 1200)
 
     def _on_hdr_toggled(self, btn):
         self.hdr_enabled = btn.get_active()
@@ -1465,15 +1555,15 @@ class V60CameraApp(Gtk.Application):
             return
         self.flash_mode = (self.flash_mode + 1) % 3
         if self.flash_mode == 0:
-            self.flash_btn.set_label("⚡ Off")
+            self.flash_btn.set_label("⚡")
             set_flash_brightness(0)
             self._show_status(t("flash_off"), 1400)
         elif self.flash_mode == 1:
-            self.flash_btn.set_label("⚡ Torch")
+            self.flash_btn.set_label("🔦")
             set_flash_brightness(90)
             self._show_status(t("flash_torch"), 1400)
         else:
-            self.flash_btn.set_label("⚡ Auto")
+            self.flash_btn.set_label("⚡A")
             set_flash_brightness(0)
             self._show_status(t("flash_auto"), 1400)
 
