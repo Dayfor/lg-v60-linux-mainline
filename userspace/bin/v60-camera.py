@@ -397,7 +397,6 @@ class V60CameraApp(Gtk.Application):
         self.gain_scale = None
         self.exp_scale = None
         self.flash_btn = None
-        self.rot_btn = None
         self.vres_btn = None
         self.codec_btn = None
         self.mic_btn = None
@@ -460,11 +459,6 @@ class V60CameraApp(Gtk.Application):
         self.codec_btn.add_css_class("chip-btn")
         self.codec_btn.connect("clicked", self._on_codec_cycle)
         video_bar.append(self.codec_btn)
-
-        self.rot_btn = Gtk.Button(label=t(ROTATIONS[self.rot_idx][1]))
-        self.rot_btn.add_css_class("chip-btn")
-        self.rot_btn.connect("clicked", self._on_rot_cycle)
-        video_bar.append(self.rot_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.add_css_class("chip-btn")
