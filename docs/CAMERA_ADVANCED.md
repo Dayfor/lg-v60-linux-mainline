@@ -25,7 +25,7 @@
 > - `v4l2h265enc` + `v4l2h265dec` (**`4K 3840×2160@30`**): **`PASS`**
 > - All four GStreamer plugins (`v4l2h264enc`, `v4l2h265enc`, `v4l2h264dec`, `v4l2h265dec`) present and verified.
 
-> **Audit correction:** The rear Time-of-Flight sensor in stock `kona-timelm-camera_revb.dtsi` is **`irs2381c`** (`0x7a`, `cam_cci1`, Infineon REAL3), not `IMX518`. Note: the 1.8 V IO regulator (`vreg_cam_rear_w_io`, `tlmm 98`) is already present in `sm8250-lge-timelm.dts`; only `camera_tof_vdd_ldo` (`3.3 V`, `pm8150b_gpios 10`, `vin-supply = <&vreg_bob>`) and `camera_tof_illu_vdd_ldo` (`3.6 V`, `pm8150l_gpios 1`) remain to be added.
+> **Audit correction:** The rear Time-of-Flight sensor in stock `kona-timelm-camera_revb.dtsi` is **`irs2381c`** (`0x7a`, `cam_cci1`, Infineon REAL3), not `IMX518`. All three stock regulators are now live on `boot-v60-110.img`: `vreg_cam_rear_w_io` (`1800000 uV`, `tlmm 98`), `vreg_cam_tof_vdd` (`3300000 uV`, `pm8150b_gpios 10`), and `vreg_cam_tof_illu_vdd` (`3600000 uV`, `pm8150l_gpios 1`).
 
 ---
 
