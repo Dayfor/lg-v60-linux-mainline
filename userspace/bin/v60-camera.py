@@ -1223,10 +1223,10 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
-        zc = crop_filter(1280, 720, self.zoom_2x and cam["key"] == "main")
+        zc = crop_filter(1920, 1080, self.zoom_2x and cam["key"] == "main")
         desc = (
             f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
-            f"video/x-raw,width=1280,height=720 ! "
+            f"video/x-raw,width=1920,height=1080 ! "
             f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
             f"tee name=pt "
             f"pt. ! queue leaky=downstream max-size-buffers=2 ! videoconvert ! gtk4paintablesink name=sink "
