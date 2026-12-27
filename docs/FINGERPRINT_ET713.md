@@ -28,10 +28,11 @@ Probing `/dev/tee0` directly with `TEE_IOC_OBJECT_INVOKE` confirmed live TrustZo
   - `loadFromBuffer` (`op=0`, `(UBUF_INPUT, OBJREF_OUTPUT)`) -> `ret=20` (`0x14`) even on 5-byte dummy input.
   - `loadFromRegion` (`op=1`, `(OBJREF_INPUT | QCOMTEE_OBJREF_FLAG_MEM, OBJREF_OUTPUT)`) with a 3.5 MB `TEE_IOC_SHM_ALLOC` region (`egista.elf`, reconstructed cleanly from `egista.mdt` + `egista.b00..b07`, 3,545,554 bytes) -> `ret=20` (`0x14`).
   - `loadEmbedded` (`op=2`, `(UBUF_INPUT name, OBJREF_OUTPUT)`) -> `ret=12` (`0xc`).
-- **QSEECOM SCM probe (stock `kernel_lge_sm8250/drivers/misc/qseecom.c`):**
-  - `QSEECOM version` (`owner=2, svc=6, cmd=3, feature=10`): **`a0=0`, `version=0x1402000` (QSEE 5.x)**.
-  - `TZ_OS_APP_LOOKUP_ID("egista")` (`owner=50, svc=1, cmd=3`, SHMBridge buffer): **`a0=0`, `a1=0xffffffff` (`QSEECOM_RESULT_FAILURE` = not yet loaded)**.
-  - **Warning:** a raw `arm_smccc_smc()` `TZ_OS_APP_START_ID` call without stock DMA cache clean/invalidate and `INCOMPLETE` / `BLOCKED_ON_LISTENER` handling hangs/resets TrustZone. Next step must use `CONFIG_QCOM_QSEECOM=y` + `qcom_scm` call locking and proper DMA cache handling.
+- **Verified `qcom_scm_qseecom_app_start()` matrix (`#107`, zero hang):**
+  - `egista` tested with `mdt@0 + PT_LOAD@p_offset` (`3,545,554` / `3,538,294` B), contiguous (`3,540,518` / `3,533,258` B), and page-aligned (`3,553,802` / `3,546,542` B): all return **`-22`** (`~7–8 ms`).
+  - Official 32-bit Qualcomm **`cmnlib`** (`mdt=20,228` B, `img=394,160` / `398,512` B) also returns **`-22`** (`~5 ms`), confirming the rejection is **not** specific to `egista` or segment alignment.
+  - Note: `egista.mdt` matches `egista.b00 + egista.b01` byte-for-byte (`7,260 = 308 + 6,952`).
+  - Stock `stock_dtb0.dts` shows `qseecom@82400000` (`0x3a00000`, `qcom,appsbl-qseecom-support`, `qcom,commonlib64-loaded-by-uefi`) and `smcinvoke@87900000` (`0x2200000`). Both `cmnlib` and `cmnlib64` were extracted read-only from `modem_a.img` into `/vendor/firmware_mnt/image/`.
 
 ## Userspace Call Chain (Stock Vendor)
 ```
