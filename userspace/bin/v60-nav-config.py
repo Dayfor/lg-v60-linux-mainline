@@ -559,11 +559,7 @@ class NavConfigApp(QMainWindow):
         self.btn_kbd = QPushButton()
         self.btn_kbd.setObjectName("ActionBtn")
         self.btn_kbd.clicked.connect(self._toggle_kbd_btn)
-        self._add_row(l_mode, "Forzar botón teclado siempre", self.btn_kbd)
-
-        self.btn_android_rot = QPushButton()
-        self.btn_android_rot.clicked.connect(self._toggle_android_fixed_bar)
-        self._add_row(l_mode, "Barra fija estilo Android (layer-shell)", self.btn_android_rot, add_divider=False)
+        self._add_row(l_mode, "Forzar botón teclado siempre", self.btn_kbd, add_divider=False)
         sl.addWidget(c_mode)
 
         c_hap, l_hap = self._card("VIBRACIÓN DEL BOTÓN ATRÁS")
@@ -815,12 +811,6 @@ class NavConfigApp(QMainWindow):
         kb = kread_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false") == "true"
         self.btn_kbd.setText(tr("Siempre" if kb else "Automático"))
 
-        android_fixed = bool(self.cfg.setdefault("panel", json.loads(json.dumps(DEFAULT_PANEL))).get("android_fixed_bar", False))
-        self.btn_android_rot.setText(tr("Activada (fija)" if android_fixed else "Desactivada"))
-        self.btn_android_rot.setObjectName("OnBtn" if android_fixed else "OffBtn")
-        self.btn_android_rot.style().unpolish(self.btn_android_rot)
-        self.btn_android_rot.style().polish(self.btn_android_rot)
-
         hap_on = self.cfg.get("haptic", True)
         self.btn_haptic.setText(tr("Activada" if hap_on else "Desactivada"))
         ms = int(self.cfg.get("haptic_ms", 18))
@@ -841,26 +831,6 @@ class NavConfigApp(QMainWindow):
     def _toggle_kbd_btn(self):
         cur = kread_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false") == "true"
         kwrite_mobile("General", "alwaysShowKeyboardToggleOnNavigationPanel", "false" if cur else "true")
-        self._refresh_system_controls()
-
-    def _toggle_android_fixed_bar(self):
-        panel = self.cfg.setdefault("panel", json.loads(json.dumps(DEFAULT_PANEL)))
-        want = not bool(panel.get("android_fixed_bar", False))
-        panel["android_fixed_bar"] = want
-        self.save_cfg(reload_panel=False)
-        if want:
-            kwrite_mobile("General", "navigationPanelEnabled", "false")
-            kwrite_mobile("General", "gesturePanelEnabled", "false")
-            subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["systemctl", "--user", "enable", "--now", "v60-android-navbar.service"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            subprocess.run(["systemctl", "--user", "disable", "--now", "v60-android-navbar.service"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            kwrite_mobile("General", "navigationPanelEnabled", "true")
-            subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._refresh_system_controls()
 
     def _set_haptic_ms(self, ms):
