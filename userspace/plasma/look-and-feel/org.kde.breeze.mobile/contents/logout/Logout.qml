@@ -12,6 +12,7 @@ import org.kde.coreaddons as KCoreAddons
 import org.kde.v60.glass as V60Glass
 
 import org.kde.plasma.private.sessions 2.0
+import org.kde.plasma.private.mobileshell as MobileShell
 import org.kde.plasma.private.mobileshell.shellsettingsplugin as ShellSettings
 
 Item {
@@ -249,13 +250,14 @@ Item {
                     }
 
                     PowerTile {
-                        title: i18nd("plasma_lookandfeel_org.kde.lookandfeel", "Log Out")
-                        subtitle: "Cerrar sesión"
-                        iconName: "system-log-out-symbolic"
+                        title: "Restart Shell"
+                        subtitle: "plasmashell 6.7"
+                        iconName: "view-refresh-symbolic"
                         badgeColor: V60Glass.GlassTheme.accentViolet
                         onTriggered: {
-                            closeAnim.closeToBlack = true
-                            closeAnim.execute(root.logoutRequested)
+                            closeAnim.execute(function() {
+                                MobileShell.ShellUtil.executeCommand("systemctl --user restart plasma-plasmashell")
+                            })
                         }
                     }
 
@@ -267,6 +269,54 @@ Item {
                         onTriggered: {
                             closeAnim.closeToBlack = false
                             closeAnim.execute(function() { root.suspendRequested(1) })
+                        }
+                    }
+                }
+
+                // Advanced Boot Options row (literal mockup 07 — real commands!)
+                Text {
+                    Layout.fillWidth: true
+                    text: "ADVANCED BOOT OPTIONS"
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.8
+                    color: V60Glass.GlassTheme.textSecondary
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Repeater {
+                        model: [
+                            { label: "Recovery", icon: "tools-wizard-symbolic", cmd: "pkexec reboot recovery" },
+                            { label: "Bootloader", icon: "utilities-terminal-symbolic", cmd: "pkexec reboot bootloader" },
+                            { label: "Log Out", icon: "system-log-out-symbolic", cmd: "" }
+                        ]
+                        delegate: V60Glass.GlassCard {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 58
+                            strong: true
+                            cardRadius: 16
+                            RowLayout {
+                                anchors.centerIn: parent
+                                spacing: 5
+                                Kirigami.Icon { width: 15; height: 15; source: modelData.icon; isMask: true; color: V60Glass.GlassTheme.textPrimary }
+                                Text { text: modelData.label; font.pixelSize: 11; font.weight: Font.DemiBold; color: V60Glass.GlassTheme.textPrimary }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (modelData.cmd.length > 0) {
+                                        closeAnim.closeToBlack = true
+                                        closeAnim.execute(function() { MobileShell.ShellUtil.executeCommand(modelData.cmd) })
+                                    } else {
+                                        closeAnim.closeToBlack = true
+                                        closeAnim.execute(root.logoutRequested)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
