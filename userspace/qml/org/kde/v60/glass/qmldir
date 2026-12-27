@@ -1,0 +1,7 @@
+module org.kde.v60.glass
+singleton GlassTheme 1.0 GlassTheme.qml
+GlassCard 1.0 GlassCard.qml
+GlassPill 1.0 GlassPill.qml
+GlassTile 1.0 GlassTile.qml
+GlassSlider 1.0 GlassSlider.qml
+GlassSheet 1.0 GlassSheet.qml
