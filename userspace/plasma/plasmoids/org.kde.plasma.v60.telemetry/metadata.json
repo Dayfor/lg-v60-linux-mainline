@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "LG V60 Mainline Team"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Real-time CPU temp, RAM, Battery and Storage card for LG V60 ThinQ (SM8250)",
+        "EnabledByDefault": true,
+        "Icon": "utilities-system-monitor",
+        "Id": "org.kde.plasma.v60.telemetry",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 System Optimization",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
