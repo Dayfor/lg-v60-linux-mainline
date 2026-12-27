@@ -1232,13 +1232,21 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
+        flip_el = "glvideoflip"
+        if cam["key"] == "front":
+            flip_chain = f"{flip_el} video-direction={video_dir} ! {flip_el} video-direction=horiz"
+            cpu_flip = f"videoflip video-direction={video_dir} ! videoflip video-direction=horiz"
+        else:
+            flip_chain = f"{flip_el} video-direction={video_dir}"
+            cpu_flip = f"videoflip video-direction={video_dir}"
+
         if self.zoom_2x and cam["key"] == "main":
             zc = crop_filter(1280, 720, True)
             desc = (
                 f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
                 f"video/x-raw,width=1280,height=720 ! "
                 f"queue leaky=downstream max-size-buffers=1 ! "
-                f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
+                f"videoconvert ! {zc}{cpu_flip} ! "
                 f"videoconvert ! gtk4paintablesink name=sink sync=false"
             )
         elif self.hist_visible or self.capture_mode == "pro":
@@ -1248,7 +1256,7 @@ class V60CameraApp(Gtk.Application):
                 f"queue leaky=downstream max-size-buffers=1 ! "
                 f"tee name=pt "
                 f"pt. ! queue leaky=downstream max-size-buffers=1 ! "
-                f"glupload ! glcolorconvert ! glvideoflip video-direction={video_dir} ! "
+                f"glupload ! glcolorconvert ! {flip_chain} ! "
                 f"gtk4paintablesink name=sink sync=false "
                 f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoconvert ! videoscale ! "
                 f"video/x-raw,format=RGB,width=64,height=36 ! "
@@ -1259,7 +1267,7 @@ class V60CameraApp(Gtk.Application):
                 f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
                 f"video/x-raw,width=1280,height=720 ! "
                 f"queue leaky=downstream max-size-buffers=1 ! "
-                f"glupload ! glcolorconvert ! glvideoflip video-direction={video_dir} ! "
+                f"glupload ! glcolorconvert ! {flip_chain} ! "
                 f"gtk4paintablesink name=sink sync=false"
             )
         try:
