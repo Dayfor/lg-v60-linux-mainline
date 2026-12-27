@@ -573,6 +573,7 @@ class V60CameraApp(Gtk.Application):
 
         # Lock portrait rotation while camera app is active (restore on close)
         self._prev_rotation = None
+        self._rot_guard_id = None
         self._lock_portrait_rotation()
 
         # 1. Minimal pure-black LG stock top bar: Gear | 4:3 | HDR | Flash | Timer
@@ -1132,10 +1133,18 @@ class V60CameraApp(Gtk.Application):
 
         sdev = self.subdevs.get(cam["sensor"])
         self.ctrl_bounds = read_ctrl_bounds(sdev)
-        self.pro_iso = self.ctrl_bounds["analogue_gain"][2]
-        self.pro_exp = self.ctrl_bounds["exposure"][2]
+        # Keep initial analogue_gain sane (avoid libcamera SoftISP slamming gain=16 -> R/G/B hot pixels)
+        gmin, gmax, _gdef = self.ctrl_bounds["analogue_gain"]
+        emin, emax, edef = self.ctrl_bounds["exposure"]
+        safe_gain = max(gmin, min(gmax, 2))
+        safe_exp = max(emin, min(emax, min(edef, 1800)))
+        self.pro_iso = safe_gain
+        self.pro_exp = safe_exp
         self.pro_focus = 0
         self.pro_ev = 0.0
+        if sdev:
+            set_v4l2_ctrl(sdev, "analogue_gain", safe_gain)
+            set_v4l2_ctrl(sdev, "exposure", safe_exp)
         self._update_top_chips()
         self._update_pro_labels()
         if self.pro_strip.get_visible():
@@ -1820,16 +1829,37 @@ class V60CameraApp(Gtk.Application):
                     self._prev_rotation = line.split(":", 1)[1].strip()
                     break
             subprocess.run(
-                ["kscreen-doctor", "output.DSI-1.rotation.normal"],
+                ["kscreen-doctor", "output.DSI-1.rotation.none"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
             )
+            if self._rot_guard_id is None:
+                self._rot_guard_id = GLib.timeout_add(900, self._enforce_portrait_tick)
         except Exception:
             self._prev_rotation = None
 
+    def _enforce_portrait_tick(self):
+        try:
+            out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=2, stderr=subprocess.DEVNULL)
+            for line in out.splitlines():
+                if "Rotation:" in line:
+                    rot = line.split(":", 1)[1].strip()
+                    if rot != "1":
+                        subprocess.run(
+                            ["kscreen-doctor", "output.DSI-1.rotation.none"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                        )
+                    break
+        except Exception:
+            pass
+        return True
+
     def _restore_rotation(self):
+        if self._rot_guard_id is not None:
+            GLib.source_remove(self._rot_guard_id)
+            self._rot_guard_id = None
         if not self._prev_rotation or self._prev_rotation == "1":
             return
-        rot_map = {"1": "normal", "2": "left", "4": "inverted", "8": "right"}
+        rot_map = {"1": "none", "2": "left", "4": "inverted", "8": "right"}
         target = rot_map.get(self._prev_rotation)
         if target:
             try:
