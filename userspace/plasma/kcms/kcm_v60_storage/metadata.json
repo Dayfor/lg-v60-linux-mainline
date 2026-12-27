@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System",
+        "Description": "Internal UFS storage, microSD, ZRAM and fstrim controls",
+        "Icon": "drive-harddisk",
+        "Id": "kcm_v60_storage",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Storage & Partitions"
+    },
+    "X-KDE-Keywords": "v60,storage,ufs,microsd,zram,fstrim"
+}

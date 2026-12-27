@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System",
+        "Description": "LG V60 ThinQ 5G (timelm) hardware, mainline kernel and diagnostics summary",
+        "Icon": "help-about",
+        "Id": "kcm_v60_about",
+        "License": "GPL-2.0-or-later",
+        "Name": "About LG V60 & Kernel"
+    },
+    "X-KDE-Keywords": "v60,about,timelm,kernel,mesa,turnip,mainline"
+}

@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Hardware",
+        "Description": "CPU/GPU frequencies, thermal management and power profiles for LG V60 (SM8250)",
+        "Icon": "preferences-system-performance",
+        "Id": "kcm_v60_performance",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Performance & Thermal"
+    },
+    "X-KDE-Keywords": "v60,performance,cpu,gpu,thermal,adreno,sm8250,turbo"
+}

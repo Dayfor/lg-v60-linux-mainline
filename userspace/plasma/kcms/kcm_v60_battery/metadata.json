@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Hardware",
+        "Description": "PM8150B charging telemetry, BL-T46 battery health and charge limits",
+        "Icon": "battery-charging",
+        "Id": "kcm_v60_battery",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Battery & Charging"
+    },
+    "X-KDE-Keywords": "v60,battery,pm8150b,charging,bl-t46,power"
+}
