@@ -1,0 +1,13 @@
+[Unit]
+Description=LG V60 Android-Style Fixed Navigation Bar (layer-shell)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/v60-android-navbar.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
