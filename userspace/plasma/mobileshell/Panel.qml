@@ -122,28 +122,9 @@ Item {
     }
 
     function syncAndroidNavEdge() {
-        if (!panel || !containment || !root.isNavPanel || root._syncingNavEdge) {
-            return;
-        }
-        var geom = panel.screenGeometry;
-        if (!geom || geom.width <= 0 || geom.height <= 0) {
-            return;
-        }
-        var targetLoc = PlasmaCore.Types.BottomEdge;
-        if (root.androidFixedBar && geom.width > geom.height) {
-            // En horizontal, mantener la barra en el borde físico inferior del móvil (igual que Android)
-            if (Screen.orientation === Qt.InvertedLandscapeOrientation) {
-                targetLoc = PlasmaCore.Types.LeftEdge;
-            } else {
-                targetLoc = PlasmaCore.Types.RightEdge;
-            }
-        }
-        if (panel.location !== targetLoc) {
-            root._syncingNavEdge = true;
-            panel.location = targetLoc;
-            root._syncingNavEdge = false;
-            navRemapTimer.restart();
-        }
+        // Plasma Mobile 6.7.4 locks org.kde.plasma.mobile.taskpanel to BottomEdge;
+        // forcing RightEdge/LeftEdge is a no-op and breaks touch/layout alignment.
+        return;
     }
 
     Timer {
