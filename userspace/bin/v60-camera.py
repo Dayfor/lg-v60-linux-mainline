@@ -278,7 +278,7 @@ def switch_pipewire_mic(use_asmr: bool) -> bool:
 
 def capture_still_jpeg(
     camera_id: str, width: int, height: int, out_path: str,
-    settle_frames: int = 8, video_dir: str = "90r"
+    settle_frames: int = 8, video_dir: str = "90l"
 ) -> None:
     """Capture one settled JPEG frame at native sensor resolution via libcamerasrc."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -326,7 +326,7 @@ def build_video_record_pipeline(
     camera_id: str,
     out_path: str,
     headless: bool = False,
-    video_dir: str = "90r",
+    video_dir: str = "90l",
     width: int = 1280,
     height: int = 720,
     codec: str = "h264",
@@ -370,7 +370,7 @@ class V60CameraApp(Gtk.Application):
         self.cam_idx = 0
         self.mode_idx = 0
         self.flash_mode = 0  # 0=off, 1=torch, 2=flash-on-capture
-        self.rot_idx = 0     # default 90° clockwise for upright portrait
+        self.rot_idx = 2     # default 90° counter-clockwise (90l) for upright portrait
         self.vres_idx = 1    # default 1080p Venus HW encode (720p / 1080p / 4K)
         self.codec_idx = 0   # default H.264 (H.264 / HEVC Venus HW)
         self.asmr_mic = False
@@ -1093,7 +1093,7 @@ def run_self_test() -> int:
     set_flash_brightness(0)
     with tempfile.TemporaryDirectory() as tmp:
         jpg_path = os.path.join(tmp, "test.jpg")
-        capture_still_jpeg(CAMERAS[0]["camera_id"], 4616, 3468, jpg_path, settle_frames=8, video_dir="90r")
+        capture_still_jpeg(CAMERAS[0]["camera_id"], 4616, 3468, jpg_path, settle_frames=8, video_dir="90l")
         with open(jpg_path, "rb") as fp:
             jdata = fp.read()
         hdr = jdata[:4]
@@ -1148,7 +1148,7 @@ def run_self_test() -> int:
             return 1
 
         mp4_path = os.path.join(tmp, "test.mp4")
-        pipe = build_video_record_pipeline(CAMERAS[0]["camera_id"], mp4_path, headless=True, video_dir="90r")
+        pipe = build_video_record_pipeline(CAMERAS[0]["camera_id"], mp4_path, headless=True, video_dir="90l")
         ret = pipe.set_state(Gst.State.PLAYING)
         if ret == Gst.StateChangeReturn.FAILURE:
             pipe.set_state(Gst.State.NULL)
