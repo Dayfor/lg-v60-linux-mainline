@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Hardware",
+        "Description": "ES9218P Quad DAC filters, impedance, gain and PipeWire Hi-Fi status",
+        "Icon": "audio-headphones",
+        "Id": "kcm_v60_quaddac",
+        "License": "GPL-2.0-or-later",
+        "Name": "ES9218P Quad DAC"
+    },
+    "X-KDE-Keywords": "v60,dac,es9218p,hifi,audio,quad dac,filter"
+}

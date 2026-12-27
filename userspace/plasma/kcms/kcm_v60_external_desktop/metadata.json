@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Hardware",
+        "Description": "USB-C DP-Alt external monitor mode, scaling, audio routing and phone touchpad",
+        "Icon": "video-television",
+        "Id": "kcm_v60_external_desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "External Desktop (DP-Alt)"
+    },
+    "X-KDE-Keywords": "v60,dp-alt,hdmi,desktop,external,display,touchpad"
+}

@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System",
+        "Description": "SSH, sudo/polkit, Flatpak permissions, firewall and camera/mic kill switches",
+        "Icon": "security-high",
+        "Id": "kcm_v60_security",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Security & Permissions"
+    },
+    "X-KDE-Keywords": "v60,security,ssh,polkit,flatpak,firewall,permissions,fingerprint"
+}

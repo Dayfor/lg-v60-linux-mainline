@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Hardware",
+        "Description": "LG Dual Screen Case hub, hinge angle, wide view and virtual touchpad",
+        "Icon": "video-display",
+        "Id": "kcm_v60_dualscreen",
+        "License": "GPL-2.0-or-later",
+        "Name": "Dual Screen & Display"
+    },
+    "X-KDE-Keywords": "v60,dual screen,display,hinge,wide view,touchpad"
+}

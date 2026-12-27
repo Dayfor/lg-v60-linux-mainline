@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System",
+        "Description": "Steam Game Mode, Gamescope FSR, MangoHud and Turnip/Box64 controls",
+        "Icon": "applications-games",
+        "Id": "kcm_v60_gaming",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Gaming & Emulation"
+    },
+    "X-KDE-Keywords": "v60,gaming,steam,gamescope,fsr,mangohud,turnip,box64"
+}

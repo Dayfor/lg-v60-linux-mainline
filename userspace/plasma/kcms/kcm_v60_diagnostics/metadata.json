@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Generic",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System",
+        "Description": "Live hardware subsystem matrix, dmesg/journalctl logs and report export",
+        "Icon": "utilities-system-monitor",
+        "Id": "kcm_v60_diagnostics",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Hardware Diagnostics"
+    },
+    "X-KDE-Keywords": "v60,diagnostics,dmesg,journalctl,logs,hardware,health"
+}
