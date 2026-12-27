@@ -365,7 +365,7 @@ class AudioHotplugRouter:
         except Exception:
             pass
 
-        if active_profile.startswith("VoiceCall") or "Mic2" in active_profile:
+        if active_profile.startswith(("VoiceCall", "Voice Call")) or "Mic2" in active_profile:
             return
 
         has_bt_or_usb = any(

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Modo Steam Deck
+Comment=Cierra Plasma y entra en Steam Deck puro (maxima RAM y FPS)
+Exec=sudo -n /usr/local/sbin/v60-session-switch gamemode
+Icon=v60-gamemode
+Type=Application
+Categories=Game;System;
+Terminal=false

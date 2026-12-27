@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Steam (V60)
+Comment=Valve ARM64 Steam en gamescope 720p SDR
+Exec=/usr/local/bin/v60-steam %U
+Icon=v60-steam
+Type=Application
+Categories=Game;
+Terminal=false

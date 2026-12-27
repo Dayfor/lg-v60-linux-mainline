@@ -1,0 +1,10 @@
+[Wallet]
+Enabled=false
+First Use=false
+Close When Idle=false
+Close on Screensaver=false
+Prompt on Open=false
+Use One Wallet=true
+
+[org.freedesktop.secrets]
+apiEnabled=false

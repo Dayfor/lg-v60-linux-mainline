@@ -1760,12 +1760,12 @@ if p.is_file():
             data = {}
     except Exception:
         data = {}
-data["assistant_key_toggle"] = False
+data["assistant_key_toggle"] = True
 p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 PY
 chown "${USER_NAME}:${USER_NAME}" "$MOUSE_CFG"
 if [ -f /usr/local/sbin/mouse_touch.py ]; then
-    sed -i 's/"assistant_key_toggle": True,/"assistant_key_toggle": False,/' /usr/local/sbin/mouse_touch.py
+    sed -i 's/"assistant_key_toggle": False,/"assistant_key_toggle": True,/' /usr/local/sbin/mouse_touch.py
 fi
 
 echo "=== 4. Install /usr/local/bin/v60-mouse-close-pill (mini top '🖱 ✕' button while Modo Raton is active) ==="

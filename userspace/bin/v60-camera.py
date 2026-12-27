@@ -86,9 +86,9 @@ CAMERAS = [
         "label_es": "0.5x Ultra 13MP",
         "label_en": "0.5x Ultra 13MP",
         "modes": [
-            (4208, 3120, "13MP 4:3"),
+            (4200, 3120, "13MP 4:3"),
             (3840, 2160, "4K 16:9"),
-            (2104, 1184, "HD 16:9"),
+            (2096, 1184, "HD 16:9"),
         ],
     },
     {
@@ -103,8 +103,8 @@ CAMERAS = [
         "label_es": "Frontal 10MP",
         "label_en": "Front 10MP",
         "modes": [
-            (3648, 2736, "10MP 4:3"),
-            (3648, 2052, "FHD+ 16:9"),
+            (3640, 2736, "10MP 4:3"),
+            (3640, 2052, "FHD+ 16:9"),
             (1920, 1080, "FHD 16:9"),
         ],
     },
@@ -365,10 +365,21 @@ def capture_still_jpeg(
         raise RuntimeError("pipeline failed to start")
 
     data = None
+    bus = pipe.get_bus()
     try:
         for idx in range(settle_frames + 10):
+            if bus is not None:
+                err_msg = bus.pop_filtered(Gst.MessageType.ERROR)
+                if err_msg is not None:
+                    err, dbg = err_msg.parse_error()
+                    raise RuntimeError(f"GStreamer error: {err.message} ({dbg})")
             sample = sink.emit("try-pull-sample", 3 * Gst.SECOND)
             if sample is None:
+                if bus is not None:
+                    err_msg = bus.pop_filtered(Gst.MessageType.ERROR)
+                    if err_msg is not None:
+                        err, dbg = err_msg.parse_error()
+                        raise RuntimeError(f"GStreamer error: {err.message} ({dbg})")
                 raise TimeoutError(f"timeout pulling frame {idx}")
             buf = sample.get_buffer()
             if idx >= settle_frames and buf is not None:
@@ -396,6 +407,7 @@ def build_video_record_pipeline(
     fps: int = 30,
     codec: str = "h264",
     with_meter: bool = False,
+    mirror: bool = False,
 ):
     """Build Venus HW video recording pipeline.
 
@@ -407,16 +419,19 @@ def build_video_record_pipeline(
         preview_branch = "fakesink sync=false"
     else:
         preview_branch = "videoconvert ! gtk4paintablesink name=sink"
+    mirror_el = "videoflip video-direction=horiz ! " if mirror else ""
     enc_chain = "v4l2h265enc ! h265parse" if codec == "h265" else "v4l2h264enc ! h264parse"
     lvl = "level name=audlvl post-messages=true interval=66000000 ! " if with_meter else ""
+    tag_el = 'taginject tags="image-orientation=rotate-270" ! '
     desc = (
         f'libcamerasrc camera-name="{camera_id}" ! '
         f"video/x-raw,width={width},height={height} ! tee name=t "
         f"t. ! queue leaky=downstream max-size-buffers=2 ! "
-        f"videoconvert ! videoflip video-direction={video_dir} ! {preview_branch} "
+        f"videoscale ! video/x-raw,width=1280,height=720 ! "
+        f"videoconvert ! videoflip video-direction={video_dir} ! {mirror_el}{preview_branch} "
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
         f"video/x-raw,format=NV12,framerate={fps}/1 ! "
-        f"{enc_chain} ! queue ! mux. "
+        f"{enc_chain} ! queue ! {tag_el}mux. "
         f"pulsesrc ! audioconvert ! audioresample ! {lvl}avenc_aac ! queue ! mux. "
         f'mp4mux name=mux ! filesink location="{out_path}"'
     )
@@ -565,7 +580,7 @@ class V60CameraApp(Gtk.Application):
 
         self._apply_css()
         self.win = Gtk.ApplicationWindow(application=self, title=t("title"))
-        self.win.set_default_size(420, 820)
+        self.win.set_default_size(390, 820)
         self.win.connect("close-request", self._on_close)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -616,6 +631,7 @@ class V60CameraApp(Gtk.Application):
         # Hidden alias labels kept updated cleanly
         self.sensor_lbl = Gtk.Label(label=self.current_cam()["chip_label"])
         self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
+        self.res_chip_btn.add_css_class("chip-btn")
         self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
 
         # Collapsible Settings drawer (floats as overlay at top of viewfinder so it never squishes)
@@ -625,48 +641,56 @@ class V60CameraApp(Gtk.Application):
         self.settings_box.set_halign(Gtk.Align.FILL)
         self.settings_box.set_visible(False)
 
-        srow1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        srow1.set_homogeneous(True)
+        srow1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        srow1.set_homogeneous(False)
+        self.res_chip_btn.set_hexpand(True)
         srow1.append(self.res_chip_btn)
 
         grid_btn = Gtk.ToggleButton(label="3×3")
         grid_btn.add_css_class("chip-btn")
+        grid_btn.set_hexpand(True)
         grid_btn.set_active(self.grid_visible)
         grid_btn.connect("toggled", self._on_grid_toggled)
         srow1.append(grid_btn)
 
         hist_btn = Gtk.ToggleButton(label="Hist")
         hist_btn.add_css_class("chip-btn")
+        hist_btn.set_hexpand(True)
         hist_btn.set_active(self.hist_visible)
         hist_btn.connect("toggled", self._on_hist_toggled)
         srow1.append(hist_btn)
 
-        ret_btn = Gtk.ToggleButton(label="Retícula")
+        ret_btn = Gtk.ToggleButton(label="Retíc.")
         ret_btn.add_css_class("chip-btn")
+        ret_btn.set_hexpand(True)
         ret_btn.set_active(self.reticle_visible)
         ret_btn.connect("toggled", self._on_reticle_toggled)
         srow1.append(ret_btn)
         self.settings_box.append(srow1)
 
-        srow2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        srow2.set_homogeneous(True)
+        srow2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        srow2.set_homogeneous(False)
         self.vres_btn = Gtk.Button(label=VIDEO_RES_OPTS[self.vres_idx][2])
         self.vres_btn.add_css_class("chip-btn")
+        self.vres_btn.set_hexpand(True)
         self.vres_btn.connect("clicked", self._on_vres_cycle)
         srow2.append(self.vres_btn)
 
         self.codec_btn = Gtk.Button(label=VIDEO_CODECS[self.codec_idx][1])
         self.codec_btn.add_css_class("chip-btn")
+        self.codec_btn.set_hexpand(True)
         self.codec_btn.connect("clicked", self._on_codec_cycle)
         srow2.append(self.codec_btn)
 
         self.vfps_btn = Gtk.Button(label=f"{self.vfps_opts[self.vfps_idx]} fps")
         self.vfps_btn.add_css_class("chip-btn")
+        self.vfps_btn.set_hexpand(True)
         self.vfps_btn.connect("clicked", self._on_vfps_cycle)
         srow2.append(self.vfps_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.add_css_class("chip-btn")
+        self.mic_btn.set_hexpand(True)
         self.mic_btn.connect("clicked", self._on_mic_toggle)
         srow2.append(self.mic_btn)
         self.settings_box.append(srow2)
@@ -689,7 +713,6 @@ class V60CameraApp(Gtk.Application):
         self.grid_area.set_visible(self.grid_visible)
         self.grid_area.set_draw_func(self._draw_grid, None)
         vf_overlay.add_overlay(self.grid_area)
-        vf_overlay.add_overlay(self.settings_box)
 
         # Center focus reticle (cyan ring + crosshair)
         self.reticle_area = Gtk.DrawingArea()
@@ -773,6 +796,8 @@ class V60CameraApp(Gtk.Application):
         self.status_lbl.set_visible(False)
         self.status_lbl.set_can_target(False)
         vf_overlay.add_overlay(self.status_lbl)
+        # Settings drawer added AFTER HUD overlays so it is never obscured (CAM-19)
+        vf_overlay.add_overlay(self.settings_box)
 
         # Signature LG V60 translucent bottom dock overlaid right on the viewfinder
         bottom_dock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -967,6 +992,7 @@ class V60CameraApp(Gtk.Application):
         .rec-badge { background-color: rgba(220,38,38,0.92); color: #ffffff; border-radius: 12px; padding: 3px 12px; font-weight: bold; font-size: 11px; }
         .status-toast { background-color: rgba(0,0,0,0.72); color: #ffffff; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 4px 12px; font-size: 11px; }
         .pro-strip { background-color: #0b0b0b; border-top: 1px solid #222222; border-bottom: 1px solid #181818; padding: 6px 4px 4px 4px; }
+        .lg-top-icon:disabled { opacity: 0.28; }
         .pro-tile { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 4px 2px; }
         .pro-tile-active { border-bottom: 2px solid #38bdf8; background-color: rgba(56,189,248,0.08); }
         .pro-tile-hdr { font-size: 9px; color: #9ca3af; font-weight: 700; }
@@ -1781,6 +1807,12 @@ class V60CameraApp(Gtk.Application):
         try:
             vw, vh, _ = VIDEO_RES_OPTS[self.vres_idx]
             vf = self._effective_fps()
+            # Front sensor max is 3640x2736 (<4K); ultrawide cannot sustain 4K60 safely (CAM-02)
+            if cam["key"] == "front" and vw > 1920:
+                vw, vh = 1920, 1080
+                self._show_status("Frontal limitada a 1080p", 2000)
+            if cam["key"] == "ultrawide" and vw >= 3840 and vf > 30:
+                vf = 30
             codec_id = VIDEO_CODECS[self.codec_idx][0]
             pipe = build_video_record_pipeline(
                 cam["camera_id"],
@@ -1792,10 +1824,12 @@ class V60CameraApp(Gtk.Application):
                 fps=vf,
                 codec=codec_id,
                 with_meter=True,
+                mirror=(cam["key"] == "front"),
             )
             bus = pipe.get_bus()
             bus.add_signal_watch()
             bus.connect("message::element", self._on_bus_level)
+            bus.connect("message::error", self._on_record_bus_error)
             sink = pipe.get_by_name("sink")
             if sink is not None:
                 self.picture.set_paintable(sink.get_property("paintable"))
@@ -1833,6 +1867,16 @@ class V60CameraApp(Gtk.Application):
         )
         return True
 
+    def _on_record_bus_error(self, _bus, msg):
+        err, dbg = msg.parse_error()
+        GLib.idle_add(self._abort_recording_on_error, f"{err.message}")
+
+    def _abort_recording_on_error(self, err_msg: str):
+        if self.recording:
+            self._stop_recording()
+        self._show_status(t("err_capture", err=err_msg), 3500)
+        return False
+
     def _stop_recording(self):
         if not self.recording:
             return
@@ -1849,32 +1893,42 @@ class V60CameraApp(Gtk.Application):
         self._start_preview()
         if self.capture_mode == "video":
             self._start_meter()
+        if self.rec_path and os.path.exists(self.rec_path) and os.path.getsize(self.rec_path) < 1024:
+            try:
+                os.remove(self.rec_path)
+            except OSError:
+                pass
+            self._show_status(t("err_capture", err="archivo de video vacío (0 B)"), 3500)
+            return
         self._show_status(t("saved_video", name=os.path.basename(self.rec_path)), 3000)
 
     def _lock_portrait_rotation(self):
+        def _parse_rot(text: str):
+            clean = re.sub(r"\x1b\[[0-9;]*m", "", text)
+            for line in clean.splitlines():
+                if "Rotation:" in line:
+                    return line.split(":", 1)[1].strip()
+            return None
+
         def _guard_loop():
             try:
                 out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=3, stderr=subprocess.DEVNULL)
-                for line in out.splitlines():
-                    if "Rotation:" in line:
-                        self._prev_rotation = line.split(":", 1)[1].strip()
-                        break
-                subprocess.run(
-                    ["kscreen-doctor", "output.DSI-1.rotation.none"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
-                )
+                self._prev_rotation = _parse_rot(out)
+                if self._prev_rotation != "1":
+                    subprocess.run(
+                        ["kscreen-doctor", "output.DSI-1.rotation.none"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                    )
             except Exception:
                 self._prev_rotation = None
             while not self._rot_stop.wait(2.5):
                 try:
                     out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=2, stderr=subprocess.DEVNULL)
-                    for line in out.splitlines():
-                        if "Rotation:" in line and line.split(":", 1)[1].strip() != "1":
-                            subprocess.run(
-                                ["kscreen-doctor", "output.DSI-1.rotation.none"],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
-                            )
-                            break
+                    if _parse_rot(out) not in (None, "1"):
+                        subprocess.run(
+                            ["kscreen-doctor", "output.DSI-1.rotation.none"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                        )
                 except Exception:
                     pass
 

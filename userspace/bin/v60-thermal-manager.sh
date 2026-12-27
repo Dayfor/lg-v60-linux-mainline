@@ -105,7 +105,11 @@ while true; do
             *"[DCP]"*|*"[CDP]"*)
                 CAP_I=2000000
                 ;;
-            *"[Unknown]"*|*"[SDP]"*)
+            *"[Unknown]"*)
+                # Wall chargers detected as FLOAT/Unknown should not be starved at 500 mA
+                CAP_I=1500000
+                ;;
+            *"[SDP]"*)
                 CAP_I=500000
                 ;;
         esac
@@ -123,7 +127,8 @@ while true; do
             CHG_TGT=1500000
         fi
         [ "$CHG_TGT" -gt "$CAP_I" ] && CHG_TGT="$CAP_I"
-        if [ "$CHG_TGT" -gt 0 ] && [ "$CUR_I" -ne "$CHG_TGT" ]; then
+        # Only override kernel ICL when thermal throttling is active or ICL collapsed below 500 mA
+        if [ "$CHG_TGT" -gt 0 ] && [ "$CUR_I" -ne "$CHG_TGT" ] && { [ "$BTEMP" -ge 420 ] || [ "$CUR_I" -lt 500000 ]; }; then
             echo "$CHG_TGT" > "$CHG_MAX" 2>/dev/null || true
         fi
     else
@@ -143,7 +148,7 @@ while true; do
         balanced)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
         performance)
-            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=670000000 ;;
+            S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=587000000 ;;
         turbo)
             S_TGT=1804800; G_TGT=2419200; P_TGT=2841600; GPU_TGT=800000000 ;;
         *)

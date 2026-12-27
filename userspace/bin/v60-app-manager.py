@@ -11,13 +11,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
-import urllib.request
 import v60_phoc_common as phoc
 from v60_i18n import bind_single_instance, get_lang, install_qt_translator, tr, try_raise_existing
 from PyQt6.QtCore import QEvent, QSize, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QIcon, QKeySequence, QShortcut
+from PyQt6.QtGui import QGuiApplication, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -74,14 +74,19 @@ SYSTEM_IDS = {
     "org.gnome.settings", "org.gnome.nautilus", "org.gnome.console", "org.gnome.terminal",
     "org.mobian.tweaks", "mobi.phosh.phosh", "org.freedesktop.fwupd", "org.kde.konsole",
     "org.kde.qmlkonsole", "org.kde.dolphin", "org.kde.plasma.settings", "org.kde.kinfocenter",
-    "org.kde.discover", "org.gnome.software", "v60-telemetry", "v60-nav-config", "v60-display-ctl", "v60-camera",
+    "org.kde.discover", "org.gnome.software", "org.kde.plasma.dialer", "org.kde.spacebar",
+    "org.kde.kclock", "org.kde.kalk", "org.kde.plasma.camera", "org.kde.plasma.keyboard",
+    "v60-telemetry", "v60-nav-config", "v60-display-ctl", "v60-camera",
+    "v60-mouse", "v60-float-hub", "v60-fsr-hub", "v60-core-engine", "v60-first-boot",
 }
 
 PROTECTED_PROCS = {
-    "kwin_wayland", "kwin_wayland_wrapper", "plasmashell", "systemd", "dbus-daemon",
+    "kwin_wayland", "kwin_wayland_wrapper", "plasmashell", "kded6", "systemd", "dbus-daemon",
     "pipewire", "wireplumber", "sddm", "v60-app-manager", "v60-nav-backd",
     "v60-autorotate", "v60-hdmi-dock", "v60-thermal-manager", "iio-sensor-proxy",
-    "v60-phoc-fitd",
+    "v60-phoc-fitd", "v60-mouse-close", "mouse_touch.py", "flatpak-portal",
+    "flatpak-session", "flatpak-dbus-pr", "xdg-desktop-por", "xdg-document-po",
+    "xdg-dbus-proxy", "plasma-keyboard", "maliit-keyboard", "bwrap",
 }
 
 QSS = """
@@ -228,6 +233,7 @@ def dir_size_mb(paths):
 
 def get_live_processes():
     procs = []
+    # Mapear procesos dentro de sandbox Flatpak por app_id real (lee /.flatpak-info del cgroup/scope o cmdline)
     for pid_dir in glob.glob("/proc/[0-9]*"):
         try:
             pid = os.path.basename(pid_dir)
@@ -241,38 +247,75 @@ def get_live_processes():
                     if line.startswith("VmRSS:"):
                         rss_kb = int(line.split()[1])
                         break
+            fp_app = ""
+            try:
+                with open(os.path.join(pid_dir, "cgroup"), "r", encoding="utf-8", errors="ignore") as f:
+                    cg = f.read()
+                if "app-flatpak-" in cg:
+                    seg = cg.split("app-flatpak-", 1)[1].split(".scope", 1)[0]
+                    if "-" in seg:
+                        fp_app = seg.rsplit("-", 1)[0].replace("\\x2d", "-").lower()
+            except Exception:
+                pass
             if rss_kb > 0 and (cmd or comm):
-                procs.append((pid, comm, cmd or comm, rss_kb / 1024.0))
+                procs.append((pid, comm, cmd or comm, rss_kb / 1024.0, fp_app))
         except Exception:
             pass
     return procs
 
 
 def get_app_tokens(info):
-    tokens = {info["id"].lower(), info["id"].split(".")[-1].lower(), info["name"].lower().replace(" ", "")}
+    aid_low = info["id"].lower()
+    tokens = {aid_low}
+    last_seg = aid_low.split(".")[-1]
+    if last_seg:
+        tokens.add(last_seg)
+    nm_tok = info["name"].lower().replace(" ", "")
+    if nm_tok:
+        tokens.add(nm_tok)
     if info.get("bin"):
         tokens.add(info["bin"].lower())
-    stop = {"org", "com", "net", "kde", "gnome", "app", "run", "sh", "bash", "python3", "env", "gtk", "qt", "files", "text", "clock"}
+    stop = {
+        "org", "com", "net", "kde", "gnome", "app", "run", "sh", "bash", "python", "python3",
+        "env", "gtk", "qt", "files", "text", "clock", "flatpak", "sudo", "pkexec",
+        "browser", "default", "window", "nuevaventana", "newwindow", "start.sh", "start",
+    }
     return {t for t in tokens if len(t) >= 4 and t not in stop}
 
 
 def calc_app_ram(info, procs):
-    tokens = get_app_tokens(info)
     total_mb = 0.0
     pids = []
     my_pid = str(os.getpid())
+    aid_low = info["id"].lower()
     bin_low = (info.get("bin") or "").lower()
     appid = info.get("appid") or ""
-    generic_bins = {"python", "python3", "bash", "sh", "dash", "java", "node", "env", "flatpak", "perl", "ruby"}
-    for pid, comm, cmd, mb in procs:
+    is_flatpak = info.get("base_kind") == "Flatpak"
+    tokens = get_app_tokens(info)
+    generic_bins = {
+        "python", "python3", "bash", "sh", "dash", "java", "node", "env",
+        "flatpak", "perl", "ruby", "sudo", "pkexec", "start.sh",
+    }
+    for proc in procs:
+        pid, comm, cmd, mb = proc[0], proc[1], proc[2], proc[3]
+        fp_app = proc[4] if len(proc) > 4 else ""
         if pid == my_pid or comm in PROTECTED_PROCS:
+            continue
+        if "v60-mouse-close-pill" in cmd or "mouse_touch.py" in cmd:
             continue
         matched = False
         if appid and f"appid={appid}" in cmd:
             matched = True
-        elif bin_low and len(bin_low) >= 4 and bin_low not in generic_bins and (comm == bin_low or f"/{bin_low} " in cmd or cmd.endswith(f"/{bin_low}") or cmd.startswith(bin_low + " ")):
-            matched = True
-        elif any(t in comm or f"/{t}" in cmd for t in tokens):
+        elif is_flatpak:
+            # Coincidencia exacta por scope Flatpak (evita falsos positivos con flatpak-portal/session-helper!)
+            if fp_app == aid_low:
+                matched = True
+            elif f"--app-id={aid_low}" in cmd or f" {aid_low}" in cmd:
+                matched = True
+        elif bin_low and len(bin_low) >= 4 and bin_low not in generic_bins:
+            if comm == bin_low[:15] or f"/{bin_low} " in cmd or cmd.endswith(f"/{bin_low}") or cmd.startswith(bin_low + " ") or cmd == bin_low:
+                matched = True
+        elif any(comm == t[:15] or f"/{t} " in cmd or cmd.endswith(f"/{t}") for t in tokens):
             matched = True
         if matched:
             total_mb += mb
@@ -286,7 +329,7 @@ def find_app_paths(info):
     # Apps gestionadas por otro programa (Steam, Heroic, Lutris, Bottles, Waydroid) no se tocan desde aqui
     if info.get("launcher"):
         return [], []
-    if info["kind"] == "Flatpak":
+    if info.get("base_kind") == "Flatpak":
         base = os.path.join(home, ".var/app", aid)
         return [os.path.join(base, "cache")], [os.path.join(base, "config"), os.path.join(base, "data")]
     tokens = get_app_tokens(info)
@@ -330,31 +373,55 @@ def scan_apps():
                     first_line = f.readline()
                     if first_line.strip() == phoc.OVERRIDE_MARKER and base_id in apps:
                         continue
+                    in_main = False
+                    icon_set = False
                     for line in [first_line] + list(f):
-                        if line.startswith(("NoDisplay=true", "Hidden=true")):
+                        s = line.strip()
+                        if s.startswith("[") and s.endswith("]"):
+                            if s == "[Desktop Entry]":
+                                in_main = True
+                                continue
+                            elif in_main:
+                                # Detener al entrar en [Desktop Action ...] para no pisar Name=Brave con "Nueva ventana"!
+                                break
+                            continue
+                        if not in_main:
+                            continue
+                        if s in ("NoDisplay=true", "Hidden=true"):
                             hidden = True
                             break
-                        if line.startswith(f"Name[{lang}]=") and not name_loc:
-                            name_loc = line.split("=", 1)[1].strip()
-                        elif line.startswith("Name=") and not name:
-                            name = line.split("=", 1)[1].strip()
-                        elif line.startswith("Icon="):
-                            icon = line.split("=", 1)[1].strip()
-                        elif line.startswith("Exec=") and not exec_cmd:
-                            exec_cmd = line.split("=", 1)[1].strip()
-                        elif line.startswith("Categories=") and not cats:
-                            cats = line.split("=", 1)[1].strip()
+                        if s.startswith(f"Name[{lang}]=") and not name_loc:
+                            name_loc = s.split("=", 1)[1].strip()
+                        elif s.startswith("Name=") and not name:
+                            name = s.split("=", 1)[1].strip()
+                        elif s.startswith("Icon=") and not icon_set:
+                            icon = s.split("=", 1)[1].strip()
+                            icon_set = True
+                        elif s.startswith("Exec=") and not exec_cmd:
+                            exec_cmd = s.split("=", 1)[1].strip()
+                        elif s.startswith("Categories=") and not cats:
+                            cats = s.split("=", 1)[1].strip()
                 name = name_loc or name
                 if hidden or not name:
                     continue
                 bin_name = ""
-                for part in exec_cmd.split():
-                    if not part.startswith(("%", "-")) and "=" not in part and part not in ("env", "flatpak", "run", "/bin/sh", "sh"):
-                        bin_name = os.path.basename(part).strip('"')
-                        break
+                try:
+                    parts = shlex.split(exec_cmd)
+                except ValueError:
+                    parts = exec_cmd.split()
+                skip_bins = {"env", "flatpak", "run", "sh", "bash", "sudo", "pkexec", "python", "python3"}
+                for part in parts:
+                    if part.startswith(("%", "-")) or "=" in part:
+                        continue
+                    bn = os.path.basename(part).strip("'\"")
+                    if bn.lower() in skip_bins:
+                        continue
+                    bin_name = bn
+                    break
                 launcher, appid = detect_launcher(exec_cmd, base_id)
                 manager_ids = {
                     "steam", "steam-bigpicture", "com.valvesoftware.steam",
+                    "v60-steam", "v60-gamemode", "v60-fsr-hub",
                     "heroic", "com.heroicgameslauncher.hgl",
                     "lutris", "net.lutris.lutris",
                     "bottles", "com.usebottles.bottles",
@@ -385,13 +452,41 @@ def open_in_terminal(shell_cmd):
     if shutil.which("kgx"):
         subprocess.Popen(["kgx", "--", "bash", "-c", shell_cmd], start_new_session=True)
     elif shutil.which("qmlkonsole"):
-        subprocess.Popen(["qmlkonsole", "-e", "bash", "-c", shell_cmd], start_new_session=True)
+        # qmlkonsole -e espera un solo comando ejecutable; usar script temporal evita perder argumentos
+        fd, tmp_sh = tempfile.mkstemp(prefix="v60-apm-", suffix=".sh")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(f"#!/usr/bin/env bash\n{shell_cmd}\nrm -f {shlex.quote(tmp_sh)}\n")
+        os.chmod(tmp_sh, 0o700)
+        subprocess.Popen(["qmlkonsole", "-e", tmp_sh], start_new_session=True)
     elif shutil.which("konsole"):
         subprocess.Popen(["konsole", "-e", "bash", "-c", shell_cmd], start_new_session=True)
     elif shutil.which("x-terminal-emulator"):
         subprocess.Popen(["x-terminal-emulator", "-e", "bash", "-c", shell_cmd], start_new_session=True)
     else:
         subprocess.Popen(["bash", "-c", shell_cmd], start_new_session=True)
+
+
+class _BackupWorker(QThread):
+    finished_res = pyqtSignal(bool, str)
+
+    def __init__(self, out_tgz, targets, parent=None):
+        super().__init__(parent)
+        self.out_tgz = out_tgz
+        self.targets = targets
+
+    def run(self):
+        try:
+            rel_targets = [os.path.relpath(p, "/") for p in self.targets]
+            r = subprocess.run(
+                ["tar", "-czf", self.out_tgz, "-C", "/", *rel_targets],
+                capture_output=True,
+                text=True,
+            )
+            ok = r.returncode == 0 and os.path.isfile(self.out_tgz) and os.path.getsize(self.out_tgz) > 0
+            msg = self.out_tgz if ok else (r.stderr.strip() or f"tar exit {r.returncode}")
+            self.finished_res.emit(ok, msg)
+        except Exception as e:
+            self.finished_res.emit(False, str(e))
 
 
 class AppDetailView(QWidget):
@@ -403,6 +498,17 @@ class AppDetailView(QWidget):
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(6)
+
+        # Botón visible "← Volver" (nav_bar se oculta en detalle)
+        back_bar = QHBoxLayout()
+        back_bar.setContentsMargins(10, 0, 10, 0)
+        btn_back = QPushButton(tr("← Volver"))
+        btn_back.setObjectName("ActionBtn")
+        btn_back.clicked.connect(self.go_back)
+        back_bar.addWidget(btn_back, 0)
+        back_bar.addStretch(1)
+        outer.addLayout(back_bar)
 
         body = QWidget()
         body.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -519,6 +625,8 @@ class AppDetailView(QWidget):
             btn_bkp = QPushButton(tr("Respaldar"))
             btn_bkp.setObjectName("OkBtn")
             btn_bkp.clicked.connect(self.backup_app_data)
+            self.btn_bkp = btn_bkp
+            self._bkp_worker = None
             grid_s.addWidget(btn_cache, 0, 0)
             grid_s.addWidget(btn_data, 0, 1)
             grid_s.addWidget(btn_dir, 1, 0)
@@ -789,9 +897,15 @@ class AppDetailView(QWidget):
         if self.log_box.isVisible():
             self.log_box.hide()
             return
-        token = self.info.get("bin") or self.info["id"]
-        out = subprocess.run(["journalctl", "--user", "-n", "40", "--no-pager", "-g", token], capture_output=True, text=True).stdout.strip()
-        self.log_box.setPlainText(out or tr("Sin registros recientes en journalctl --user para '{token}'.", token=token))
+        keys = {self.info["id"].lower(), self.info["id"].split(".")[-1].lower()}
+        if self.info.get("bin") and self.info["bin"].lower() not in ("flatpak", "sudo", "python3", "bash", "sh"):
+            keys.add(self.info["bin"].lower())
+        keys = {k for k in keys if len(k) >= 3}
+        raw = subprocess.run(["journalctl", "--user", "-n", "400", "--no-pager"], capture_output=True, text=True).stdout
+        matched = [ln for ln in raw.splitlines() if any(k in ln.lower() for k in keys)][-40:]
+        out = "\n".join(matched).strip()
+        tok_lbl = self.info["id"]
+        self.log_box.setPlainText(out or tr("Sin registros recientes en journalctl --user para '{token}'.", token=tok_lbl))
         self.log_box.show()
 
     def backup_app_data(self):
@@ -799,10 +913,27 @@ class AppDetailView(QWidget):
         if not targets:
             show_info(self, tr("Sin datos"), tr("No hay carpetas de datos para respaldar."))
             return
+        if getattr(self, "_bkp_worker", None) is not None and self._bkp_worker.isRunning():
+            return
         os.makedirs(BACKUP_DIR, exist_ok=True)
         out_tgz = os.path.join(BACKUP_DIR, f"{self.info['id']}-{int(time.time())}.tar.gz")
-        subprocess.run(["tar", "-czf", out_tgz] + targets, check=False)
-        show_info(self, tr("Respaldo creado"), tr("Guardado en:\n{out_tgz}", out_tgz=out_tgz))
+        if hasattr(self, "btn_bkp"):
+            self.btn_bkp.setEnabled(False)
+            self.btn_bkp.setText(tr("Respaldando..."))
+        worker = _BackupWorker(out_tgz, targets, self)
+        worker.finished_res.connect(self._on_backup_done)
+        self._bkp_worker = worker
+        worker.start()
+
+    def _on_backup_done(self, ok, msg):
+        if hasattr(self, "btn_bkp"):
+            self.btn_bkp.setEnabled(True)
+            self.btn_bkp.setText(tr("Respaldar"))
+        if ok:
+            sz_mb = os.path.getsize(msg) / (1024 * 1024)
+            show_info(self, tr("Respaldo creado"), tr("Guardado en:\n{out_tgz}\n({sz:.1f} MB)", out_tgz=msg, sz=sz_mb))
+        else:
+            show_info(self, tr("Error de respaldo"), msg)
 
     def go_back(self):
         self.timer.stop()
@@ -811,7 +942,7 @@ class AppDetailView(QWidget):
     @staticmethod
     def _launch_manager(launcher):
         cmd_map = {
-            "Steam": ["v60-steam"] if shutil.which("v60-steam") else ["gtk-launch", "v60-steam"],
+            "Steam": ["v60-steam"] if shutil.which("v60-steam") else (["steam"] if shutil.which("steam") else ["gtk-launch", "v60-steam"]),
             "Waydroid": ["waydroid", "show-full-ui"],
             "Heroic": ["gtk-launch", "heroic"],
             "Lutris": ["gtk-launch", "lutris"],
@@ -892,12 +1023,18 @@ class AppDetailView(QWidget):
         removed = 0
         home = os.path.realpath(os.path.expanduser("~"))
         for p in paths:
-            if not p or not os.path.exists(p):
+            if not p or not (os.path.exists(p) or os.path.islink(p)):
                 continue
             rp = os.path.realpath(p)
             if rp.startswith(home + os.sep) and rp != home:
-                shutil.rmtree(rp, ignore_errors=True)
-            if not os.path.exists(p):
+                try:
+                    if os.path.isfile(rp) or os.path.islink(rp):
+                        os.remove(rp)
+                    elif os.path.isdir(rp):
+                        shutil.rmtree(rp, ignore_errors=True)
+                except OSError:
+                    pass
+            if not (os.path.exists(p) or os.path.islink(p)):
                 removed += 1
         return removed
 
@@ -925,12 +1062,40 @@ class AppDetailView(QWidget):
         self.changed = True
         show_info(self, tr("Restablecida"), tr("{n} ruta(s) limpiadas.", n=n))
 
+    @staticmethod
+    def _parse_flatpak_context(raw: str) -> dict:
+        ctx = {"shared": set(), "sockets": set(), "devices": set(), "filesystems": set()}
+        in_ctx = False
+        for ln in raw.splitlines():
+            s = ln.strip()
+            if s.startswith("[") and s.endswith("]"):
+                in_ctx = (s == "[Context]")
+                continue
+            if in_ctx and "=" in s:
+                k, v = s.split("=", 1)
+                k = k.strip()
+                if k in ctx:
+                    ctx[k] = {x.strip() for x in v.split(";") if x.strip()}
+        return ctx
+
+    def _is_flatpak_perm_on(self, ctx: dict, perm: str) -> bool:
+        if perm == "network":
+            return "network" in ctx["shared"]
+        if perm == "host":
+            return any(f in ("host", "host:rw", "host:ro") for f in ctx["filesystems"])
+        if perm == "pulseaudio":
+            return "pulseaudio" in ctx["sockets"]
+        if perm == "device=all":
+            return "all" in ctx["devices"]
+        return False
+
     def refresh_flatpak_perms(self):
         if not shutil.which("flatpak"):
             return
         cur = subprocess.run(["flatpak", "info", "--show-permissions", self.info["id"]], capture_output=True, text=True, timeout=5).stdout
+        ctx = self._parse_flatpak_context(cur)
         for perm, btn in self.perm_btns.items():
-            on = perm in cur
+            on = self._is_flatpak_perm_on(ctx, perm)
             btn.setObjectName("OkBtn" if on else "ActionBtn")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
@@ -940,12 +1105,16 @@ class AppDetailView(QWidget):
             return
         aid = self.info["id"]
         cur = subprocess.run(["flatpak", "info", "--show-permissions", aid], capture_output=True, text=True, timeout=5).stdout
+        ctx = self._parse_flatpak_context(cur)
+        on = self._is_flatpak_perm_on(ctx, perm)
         if perm == "host":
-            flag = "--nofilesystem=host" if "host" in cur else "--filesystem=host"
-        elif perm.startswith("device"):
-            flag = "--nodevice=all" if "device=all" in cur else "--device=all"
+            flag = "--nofilesystem=host" if on else "--filesystem=host"
+        elif perm == "device=all":
+            flag = "--nodevice=all" if on else "--device=all"
+        elif perm == "pulseaudio":
+            flag = "--nosocket=pulseaudio" if on else "--socket=pulseaudio"
         else:
-            flag = f"--unshare={perm}" if perm in cur else f"--share={perm}"
+            flag = f"--unshare={perm}" if on else f"--share={perm}"
         subprocess.run(["flatpak", "override", "--user", flag, aid], stderr=subprocess.DEVNULL, timeout=5)
         self.refresh_flatpak_perms()
 
@@ -1117,6 +1286,9 @@ class AppManagerWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_live_badges)
         self.timer.start(2000)
+        app_inst = QGuiApplication.instance()
+        if app_inst:
+            app_inst.applicationStateChanged.connect(self._on_app_state_changed)
 
     def _build_ui(self):
         root = QWidget()
@@ -1425,7 +1597,9 @@ class AppManagerWindow(QMainWindow):
                             os.kill(int(pid), signal.SIGTERM)
                         except OSError:
                             pass
-                    QTimer.singleShot(450, lambda aid=app_id: subprocess.Popen(["gtk-launch", aid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
+                    desk = info.get("desktop", "")
+                    relaunch = ["kioclient", "exec", desk] if (shutil.which("kioclient") and desk) else ["gtk-launch", app_id]
+                    QTimer.singleShot(450, lambda cmd=relaunch: subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
 
     def reload_all(self):
         self.apps = scan_apps()
@@ -1536,8 +1710,7 @@ class AppManagerWindow(QMainWindow):
             tr("Se vaciarán {n} carpetas de caché ({mb:.1f} MB). ¿Continuar?", n=len(dirs), mb=mb),
         ):
             return
-        for rp in dirs:
-            shutil.rmtree(rp, ignore_errors=True)
+        AppDetailView._wipe_paths(dirs)
         self.lb_cache_est.setText(tr("Limpieza completada: {mb:.1f} MB liberados.", mb=mb))
         show_info(self, tr("Limpieza completada"), tr("Espacio liberado: {mb:.1f} MB", mb=mb))
 
@@ -1572,6 +1745,18 @@ class AppManagerWindow(QMainWindow):
         if changed:
             self.reload_all()
         else:
+            self.update_live_badges()
+
+    def _on_app_state_changed(self, state):
+        active = state == Qt.ApplicationState.ApplicationActive
+        if not active:
+            self.timer.stop()
+            if self.detail_view:
+                self.detail_view.timer.stop()
+        else:
+            self.timer.start(2000)
+            if self.detail_view:
+                self.detail_view.timer.start(2000)
             self.update_live_badges()
 
     def changeEvent(self, event):
