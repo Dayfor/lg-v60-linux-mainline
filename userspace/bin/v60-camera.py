@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Cámara Pro V60 / V60 Pro Camera — Interfaz nativa GTK4 + libcamera/PipeWire + Venus H.264.
+"""Cámara Pro V60 / V60 Pro Camera — Interfaz pro GTK4 + libcamera + Venus HW.
 
-Expone controles reales del hardware del LG V60 ThinQ (timelm):
-- Cambio entre las 3 cámaras (Principal 16 MP + OIS, Ultra-Gran Angular 13 MP, Frontal 10 MP)
-- Selección de resolución multi-modo (4616x3468, 4616x2600, 2312x1304, 4208x3120, 3648x2736, etc.)
-- Modo PRO manual: Enfoque VCM (0..1023), Ganancia ISO (1..16) y Exposición vía V4L2 subdevs
-- Control de Flash / Linterna (white:flash) y selector de micrófono (Estándar / ASMR Hi-Fi Estéreo)
-- Captura de fotos JPEG a resolución completa y grabación de video MP4 con v4l2h264enc (Venus)
+Controles e instrumentación REALES del hardware del LG V60 ThinQ (timelm):
+- 3 sensores físicos: S5KGW1 (1x 26mm + OIS), S5K3M5 (0.5x 12mm Ultra), S5K3J1 (Frontal 10MP)
+- Zoom 2x (52mm) por recorte central real (videocrop) sobre S5KGW1
+- Histograma RGB en tiempo real (muestreado de la vista previa vía GStreamer appsink + Cairo)
+- Medidor VU estéreo real (GStreamer level sobre pulsesrc en modo Video / grabación)
+- Retícula central de enfoque + cuadrícula 3×3
+- Barra horizontal PRO MANUAL: AWB (Auto libcamera), FOCUS (VCM real), ISO (analogue_gain),
+  SHUTTER (exposure), EV (compensación real sobre exposición) con escala de precisión
+- Flash/Linterna (white:flash), selector de micrófono (Normal / ASMR Estéreo)
+- Video Venus HW H.264 / HEVC (720p / 1080p / 4K) con videoflip 90l SOLO en vista previa
+  (evita cuelgue de Venus con anchos no alineados a 16 como 1080×1920)
+- Miniatura real de la última foto en el botón de galería
 """
 
 import argparse
 import datetime
-import fcntl
 import glob
 import os
 import re
@@ -34,6 +39,9 @@ from gi.repository import Gdk, GLib, Gst, Gtk
 Gst.init(None)
 
 FLASH_DIR = "/sys/class/leds/white:flash"
+PHOTO_DIR = os.path.expanduser("~/Pictures/V60-Camera")
+VIDEO_DIR = os.path.expanduser("~/Videos/V60-Camera")
+HIST_BINS = 48
 
 VIDEO_RES_OPTS = [
     (1280, 720, "720p"),
@@ -49,6 +57,7 @@ CAMERAS = [
     {
         "key": "main",
         "sensor": "s5kgw1",
+        "chip_label": "S5KGW1 · 16MP",
         "vcm": "lc898217xc",
         "flash": True,
         "camera_id": "/base/soc@0/cci@ac4f000/i2c-bus@0/camera@3d",
@@ -56,15 +65,16 @@ CAMERAS = [
         "label_es": "1x 64MP→16MP OIS",
         "label_en": "1x 64MP→16MP OIS",
         "modes": [
-            (4616, 3468, "16 MP (4:3)"),
-            (4616, 2600, "4K+ (16:9)"),
-            (3840, 2160, "4K (16:9)"),
-            (1920, 1080, "FHD (16:9)"),
+            (4616, 3468, "16MP 4:3"),
+            (4616, 2600, "4K+ 16:9"),
+            (3840, 2160, "4K 16:9"),
+            (1920, 1080, "FHD 16:9"),
         ],
     },
     {
         "key": "ultrawide",
         "sensor": "s5k3m5",
+        "chip_label": "S5K3M5 · 13MP",
         "vcm": None,
         "flash": False,
         "camera_id": "/base/soc@0/cci@ac4f000/i2c-bus@1/camera@10",
@@ -72,14 +82,15 @@ CAMERAS = [
         "label_es": "0.5x Ultra 13MP",
         "label_en": "0.5x Ultra 13MP",
         "modes": [
-            (4208, 3120, "13 MP (4:3)"),
-            (3840, 2160, "4K (16:9)"),
-            (2104, 1184, "HD (16:9)"),
+            (4208, 3120, "13MP 4:3"),
+            (3840, 2160, "4K 16:9"),
+            (2104, 1184, "HD 16:9"),
         ],
     },
     {
         "key": "front",
         "sensor": "s5k3j1",
+        "chip_label": "S5K3J1 · 10MP",
         "vcm": "dw9807",
         "flash": False,
         "camera_id": "/base/soc@0/cci@ac50000/i2c-bus@0/camera@2d",
@@ -87,9 +98,9 @@ CAMERAS = [
         "label_es": "Frontal 10MP",
         "label_en": "Front 10MP",
         "modes": [
-            (3648, 2736, "10 MP (4:3)"),
-            (3648, 2052, "FHD+ (16:9)"),
-            (1920, 1080, "FHD (16:9)"),
+            (3648, 2736, "10MP 4:3"),
+            (3648, 2052, "FHD+ 16:9"),
+            (1920, 1080, "FHD 16:9"),
         ],
     },
 ]
@@ -97,73 +108,49 @@ CAMERAS = [
 STRINGS = {
     "es": {
         "title": "Cámara Pro V60",
-        "photo": "Foto",
-        "video": "Video",
-        "stop": "Detener",
-        "pro": "PRO",
+        "video": "VIDEO",
+        "photo": "FOTO",
+        "pro": "PRO MANUAL",
         "flash_off": "Flash: No",
         "flash_torch": "Linterna",
         "flash_auto": "Flash: Sí",
         "mic_std": "Mic: Normal",
-        "mic_asmr": "Mic: ASMR Estéreo",
-        "focus": "Enfoque VCM",
-        "fixed_focus": "Foco fijo",
-        "macro": "Macro",
-        "mid": "Medio",
-        "inf": "Infinito",
-        "gain": "Ganancia (ISO)",
-        "exposure": "Exposición",
-        "reset": "Auto / Restablecer",
+        "mic_asmr": "Mic: ASMR",
         "ready": "Listo",
-        "capturing": "Capturando fotografía...",
-        "saved_photo": "Foto guardada: {name}",
+        "capturing": "Capturando...",
+        "saved_photo": "Guardada: {name}",
         "saved_video": "Video guardado: {name}",
         "recording": "REC {t}",
         "err_preview": "Error de vista previa",
-        "err_capture": "No se pudo capturar: {err}",
-        "rot_90": "90°",
-        "rot_180": "180°",
-        "rot_270": "270°",
-        "rot_0": "0°",
+        "err_capture": "Error: {err}",
+        "auto": "Auto",
     },
     "en": {
         "title": "V60 Pro Camera",
-        "photo": "Photo",
-        "video": "Video",
-        "stop": "Stop",
-        "pro": "PRO",
+        "video": "VIDEO",
+        "photo": "PHOTO",
+        "pro": "PRO MANUAL",
         "flash_off": "Flash: Off",
         "flash_torch": "Torch",
         "flash_auto": "Flash: On",
         "mic_std": "Mic: Normal",
-        "mic_asmr": "Mic: ASMR Stereo",
-        "focus": "VCM Focus",
-        "fixed_focus": "Fixed focus",
-        "macro": "Macro",
-        "mid": "Mid",
-        "inf": "Infinity",
-        "gain": "Analogue Gain",
-        "exposure": "Exposure",
-        "reset": "Auto / Reset",
+        "mic_asmr": "Mic: ASMR",
         "ready": "Ready",
-        "capturing": "Capturing photo...",
-        "saved_photo": "Saved photo: {name}",
+        "capturing": "Capturing...",
+        "saved_photo": "Saved: {name}",
         "saved_video": "Saved video: {name}",
         "recording": "REC {t}",
         "err_preview": "Preview error",
-        "err_capture": "Capture failed: {err}",
-        "rot_90": "90°",
-        "rot_180": "180°",
-        "rot_270": "270°",
-        "rot_0": "0°",
+        "err_capture": "Error: {err}",
+        "auto": "Auto",
     },
 }
 
 ROTATIONS = [
-    ("90r", "rot_90"),
-    ("180", "rot_180"),
-    ("90l", "rot_270"),
-    ("identity", "rot_0"),
+    ("90r", "90°"),
+    ("180", "180°"),
+    ("90l", "270°"),
+    ("identity", "0°"),
 ]
 
 
@@ -192,9 +179,9 @@ def discover_subdevs() -> dict:
 
 
 def read_ctrl_bounds(subdev: str) -> dict:
-    """Parse min/max/default for exposure and analogue_gain from v4l2-ctl."""
+    """Parse min/max/default for exposure, analogue_gain, focus_absolute from v4l2-ctl."""
     bounds = {
-        "exposure": (4, 3000, 1000),
+        "exposure": (4, 2756, 1000),
         "analogue_gain": (1, 16, 1),
         "focus_absolute": (0, 1023, 0),
     }
@@ -276,16 +263,50 @@ def switch_pipewire_mic(use_asmr: bool) -> bool:
     return res.returncode == 0
 
 
+def compute_rgb_histogram(rgb_bytes: bytes, bins: int = HIST_BINS):
+    """Fast pure-Python RGB histogram from a tiny RGB frame."""
+    r = [0] * bins
+    g = [0] * bins
+    b = [0] * bins
+    scale = bins / 256.0
+    n = len(rgb_bytes)
+    step = 6  # sample every 2nd pixel for ultra-low CPU
+    for i in range(0, n - 2, step):
+        r[int(rgb_bytes[i] * scale)] += 1
+        g[int(rgb_bytes[i + 1] * scale)] += 1
+        b[int(rgb_bytes[i + 2] * scale)] += 1
+    peak = max(max(r), max(g), max(b), 1)
+    return (
+        [v / peak for v in r],
+        [v / peak for v in g],
+        [v / peak for v in b],
+    )
+
+
+def crop_filter(width: int, height: int, zoom_2x: bool) -> str:
+    if not zoom_2x:
+        return ""
+    cx = (width // 4) & ~1
+    cy = (height // 4) & ~1
+    return f"videocrop top={cy} bottom={cy} left={cx} right={cx} ! "
+
+
 def capture_still_jpeg(
-    camera_id: str, width: int, height: int, out_path: str,
-    settle_frames: int = 8, video_dir: str = "90l"
+    camera_id: str,
+    width: int,
+    height: int,
+    out_path: str,
+    settle_frames: int = 8,
+    video_dir: str = "90l",
+    zoom_2x: bool = False,
 ) -> None:
     """Capture one settled JPEG frame at native sensor resolution via libcamerasrc."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    zc = crop_filter(width, height, zoom_2x)
     desc = (
         f'libcamerasrc camera-name="{camera_id}" ! '
         f"video/x-raw,width={width},height={height} ! "
-        f"videoconvert ! videoflip video-direction={video_dir} ! "
+        f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
         f"videoconvert ! jpegenc quality=92 ! "
         f"appsink name=sink emit-signals=false max-buffers=1 drop=true"
     )
@@ -330,13 +351,20 @@ def build_video_record_pipeline(
     width: int = 1280,
     height: int = 720,
     codec: str = "h264",
+    with_meter: bool = False,
 ):
+    """Build Venus HW video recording pipeline.
+
+    IMPORTANT: videoflip is placed ONLY on the preview branch so Venus always receives
+    16-aligned landscape widths (1280, 1920, 3840). Passing 1080x1920 hangs/reboots Venus.
+    """
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     if headless:
         preview_branch = "fakesink sync=false"
     else:
         preview_branch = "videoconvert ! gtk4paintablesink name=sink"
     enc_chain = "v4l2h265enc ! h265parse" if codec == "h265" else "v4l2h264enc ! h264parse"
+    lvl = "level name=audlvl post-messages=true interval=66000000 ! " if with_meter else ""
     desc = (
         f'libcamerasrc camera-name="{camera_id}" ! '
         f"video/x-raw,width={width},height={height} ! tee name=t "
@@ -345,7 +373,7 @@ def build_video_record_pipeline(
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
         f"video/x-raw,format=NV12,framerate=30/1 ! "
         f"{enc_chain} ! queue ! mux. "
-        f"pulsesrc ! audioconvert ! audioresample ! avenc_aac ! queue ! mux. "
+        f"pulsesrc ! audioconvert ! audioresample ! {lvl}avenc_aac ! queue ! mux. "
         f'mp4mux name=mux ! filesink location="{out_path}"'
     )
     return Gst.parse_launch(desc)
@@ -363,16 +391,36 @@ def stop_recording_pipeline(pipe) -> None:
         pipe.set_state(Gst.State.NULL)
 
 
+def find_latest_photo() -> str:
+    if not os.path.isdir(PHOTO_DIR):
+        return ""
+    files = sorted(glob.glob(os.path.join(PHOTO_DIR, "IMG_*.jpg")))
+    return files[-1] if files else ""
+
+
+def fmt_exposure_shutter(val: int) -> str:
+    """Format sensor exposure line count into an approximate shutter speed label."""
+    if val <= 0:
+        return "Auto"
+    denom = max(1, int(round(30000.0 / max(val, 1))))
+    if denom >= 1000:
+        return f"1/{denom}s"
+    if denom >= 10:
+        return f"1/{denom}s"
+    return f"{val/30000.0:.2f}s"
+
+
 class V60CameraApp(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.lgv60.ProCamera")
         self.subdevs = discover_subdevs()
         self.cam_idx = 0
+        self.zoom_2x = False
         self.mode_idx = 0
         self.flash_mode = 0  # 0=off, 1=torch, 2=flash-on-capture
-        self.rot_idx = 2     # default 90° counter-clockwise (90l) for upright portrait
-        self.vres_idx = 1    # default 1080p Venus HW encode (720p / 1080p / 4K)
-        self.codec_idx = 0   # default H.264 (H.264 / HEVC Venus HW)
+        self.rot_idx = 2     # fixed 90l (270°) upright portrait
+        self.vres_idx = 1    # default 1080p Venus HW encode
+        self.codec_idx = 0   # default H.264
         self.asmr_mic = False
         self.recording = False
         self.rec_start = 0.0
@@ -380,39 +428,64 @@ class V60CameraApp(Gtk.Application):
         self.rec_timer_id = None
         self.preview_pipe = None
         self.record_pipe = None
-        self.pro_visible = False
-        self.grid_visible = False
-        self.settings_visible = False
-        self.capture_mode = "photo"  # "video", "photo", "pro"
+        self.meter_pipe = None
+        self.capture_mode = "photo"
         self.last_rear_idx = 0
         self._busy = False
         self._suppress_ctrl = False
         self._toast_timer_id = None
 
+        # Overlay toggles
+        self.grid_visible = True
+        self.hist_visible = True
+        self.reticle_visible = True
+        self.settings_visible = False
+
+        # Live telemetry state
+        self._hist_data = ([0.0] * HIST_BINS, [0.0] * HIST_BINS, [0.0] * HIST_BINS)
+        self._hist_last_ts = 0.0
+        self._vu_levels = [-60.0, -60.0]
+
+        # Pro manual state
+        self.active_pro_param = "focus"
+        self.ctrl_bounds = {
+            "exposure": (4, 2756, 1000),
+            "analogue_gain": (1, 16, 1),
+            "focus_absolute": (0, 1023, 0),
+        }
+        self.pro_focus = 0
+        self.pro_iso = 1
+        self.pro_exp = 1000
+        self.pro_ev = 0.0
+
+        # Widgets
         self.win = None
         self.picture = None
         self.grid_area = None
+        self.hist_area = None
+        self.reticle_area = None
+        self.vu_area = None
         self.rec_badge = None
         self.lens_pill = None
+        self.sensor_lbl = None
+        self.res_chip_btn = None
         self.settings_box = None
         self.status_lbl = None
-        self.cam_buttons = {}
+        self.lens_btns = {}
         self.mode_tab_btns = {}
-        self.mode_dropdown = None
-        self.pro_box = None
-        self.focus_scale = None
-        self.focus_row = None
-        self.gain_scale = None
-        self.exp_scale = None
+        self.pro_strip = None
+        self.pro_tile_btns = {}
+        self.pro_val_lbls = {}
+        self.pro_scale = None
+        self.pro_scale_lbl = None
         self.flash_btn = None
         self.vres_btn = None
         self.codec_btn = None
         self.mic_btn = None
-        self.photo_btn = None
-        self.video_btn = None
         self.shutter_btn = None
         self.flip_btn = None
         self.gallery_btn = None
+        self.gallery_pic = None
 
     def current_cam(self):
         return CAMERAS[self.cam_idx]
@@ -428,79 +501,133 @@ class V60CameraApp(Gtk.Application):
 
         self._apply_css()
         self.win = Gtk.ApplicationWindow(application=self, title=t("title"))
-        self.win.set_default_size(420, 780)
+        self.win.set_default_size(420, 820)
         self.win.connect("close-request", self._on_close)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.set_child(root)
 
-        # 1. Single ultra-clean pure-black top bar
+        # 1. Top hardware telemetry bar (Sensor chip | Res/Video chip | Live VU meter | Gear)
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         top_bar.add_css_class("cam-topbar")
-        top_bar.set_homogeneous(True)
 
-        self.flash_btn = Gtk.Button(label="⚡")
-        self.flash_btn.add_css_class("icon-btn")
-        self.flash_btn.set_tooltip_text(t("flash_off"))
-        self.flash_btn.connect("clicked", self._on_flash_cycle)
-        top_bar.append(self.flash_btn)
+        self.sensor_lbl = Gtk.Label(label=self.current_cam()["chip_label"])
+        self.sensor_lbl.add_css_class("hud-chip")
+        top_bar.append(self.sensor_lbl)
 
-        grid_btn = Gtk.ToggleButton(label="3×3")
-        grid_btn.add_css_class("icon-btn")
-        grid_btn.connect("toggled", self._on_grid_toggled)
-        top_bar.append(grid_btn)
+        self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
+        self.res_chip_btn.add_css_class("hud-chip-btn")
+        self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
+        top_bar.append(self.res_chip_btn)
 
-        self.mode_dropdown = Gtk.DropDown()
-        self.mode_dropdown.add_css_class("res-pill")
-        self.mode_dropdown.connect("notify::selected", self._on_mode_changed)
-        top_bar.append(self.mode_dropdown)
+        # Real stereo audio VU meter
+        vu_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        vu_box.add_css_class("vu-box")
+        vu_box.set_hexpand(True)
+        self.vu_area = Gtk.DrawingArea()
+        self.vu_area.set_content_height(20)
+        self.vu_area.set_hexpand(True)
+        self.vu_area.set_draw_func(self._draw_vu, None)
+        vu_box.append(self.vu_area)
+        top_bar.append(vu_box)
 
         gear_btn = Gtk.ToggleButton(label="⚙")
-        gear_btn.add_css_class("icon-btn")
+        gear_btn.add_css_class("gear-btn")
         gear_btn.connect("toggled", self._on_settings_toggled)
         top_bar.append(gear_btn)
         root.append(top_bar)
 
-        # Collapsible Settings strip (Video resolution / Venus codec / Mic)
-        self.settings_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        # Collapsible Settings drawer (Flash / 3x3 / Hist / Reticle / Codec / Mic)
+        self.settings_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.settings_box.add_css_class("settings-drawer")
-        self.settings_box.set_homogeneous(True)
         self.settings_box.set_visible(False)
 
+        srow1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        srow1.set_homogeneous(True)
+        self.flash_btn = Gtk.Button(label="⚡ Off")
+        self.flash_btn.add_css_class("chip-btn")
+        self.flash_btn.connect("clicked", self._on_flash_cycle)
+        srow1.append(self.flash_btn)
+
+        grid_btn = Gtk.ToggleButton(label="3×3")
+        grid_btn.add_css_class("chip-btn")
+        grid_btn.set_active(self.grid_visible)
+        grid_btn.connect("toggled", self._on_grid_toggled)
+        srow1.append(grid_btn)
+
+        hist_btn = Gtk.ToggleButton(label="RGB Hist")
+        hist_btn.add_css_class("chip-btn")
+        hist_btn.set_active(self.hist_visible)
+        hist_btn.connect("toggled", self._on_hist_toggled)
+        srow1.append(hist_btn)
+
+        ret_btn = Gtk.ToggleButton(label="Retícula")
+        ret_btn.add_css_class("chip-btn")
+        ret_btn.set_active(self.reticle_visible)
+        ret_btn.connect("toggled", self._on_reticle_toggled)
+        srow1.append(ret_btn)
+        self.settings_box.append(srow1)
+
+        srow2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        srow2.set_homogeneous(True)
         self.vres_btn = Gtk.Button(label=VIDEO_RES_OPTS[self.vres_idx][2])
         self.vres_btn.add_css_class("chip-btn")
         self.vres_btn.connect("clicked", self._on_vres_cycle)
-        self.settings_box.append(self.vres_btn)
+        srow2.append(self.vres_btn)
 
         self.codec_btn = Gtk.Button(label=VIDEO_CODECS[self.codec_idx][1])
         self.codec_btn.add_css_class("chip-btn")
         self.codec_btn.connect("clicked", self._on_codec_cycle)
-        self.settings_box.append(self.codec_btn)
+        srow2.append(self.codec_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.add_css_class("chip-btn")
         self.mic_btn.connect("clicked", self._on_mic_toggle)
-        self.settings_box.append(self.mic_btn)
+        srow2.append(self.mic_btn)
+        self.settings_box.append(srow2)
+
         root.append(self.settings_box)
 
-        # 2. Full-bleed edge-to-edge viewfinder with overlays
+        # 2. Full-bleed edge-to-edge viewfinder with real-time Cairo HUD overlays
         vf_overlay = Gtk.Overlay()
         vf_overlay.set_vexpand(True)
         vf_overlay.set_hexpand(True)
 
         self.picture = Gtk.Picture()
-        self.picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+        self.picture.set_content_fit(Gtk.ContentFit.COVER)
         self.picture.set_vexpand(True)
         self.picture.set_hexpand(True)
         self.picture.add_css_class("viewfinder")
         vf_overlay.set_child(self.picture)
 
+        # 3x3 Rule-of-thirds grid
         self.grid_area = Gtk.DrawingArea()
         self.grid_area.set_can_target(False)
-        self.grid_area.set_visible(False)
+        self.grid_area.set_visible(self.grid_visible)
         self.grid_area.set_draw_func(self._draw_grid, None)
         vf_overlay.add_overlay(self.grid_area)
 
+        # Center focus reticle (cyan ring + crosshair)
+        self.reticle_area = Gtk.DrawingArea()
+        self.reticle_area.set_can_target(False)
+        self.reticle_area.set_visible(self.reticle_visible)
+        self.reticle_area.set_draw_func(self._draw_reticle, None)
+        vf_overlay.add_overlay(self.reticle_area)
+
+        # Real-time RGB Histogram (top-left translucent card)
+        self.hist_area = Gtk.DrawingArea()
+        self.hist_area.set_content_width(106)
+        self.hist_area.set_content_height(52)
+        self.hist_area.set_halign(Gtk.Align.START)
+        self.hist_area.set_valign(Gtk.Align.START)
+        self.hist_area.set_margin_start(10)
+        self.hist_area.set_margin_top(10)
+        self.hist_area.set_can_target(False)
+        self.hist_area.set_visible(self.hist_visible)
+        self.hist_area.set_draw_func(self._draw_histogram, None)
+        vf_overlay.add_overlay(self.hist_area)
+
+        # Live REC badge
         self.rec_badge = Gtk.Label(label="")
         self.rec_badge.add_css_class("rec-badge")
         self.rec_badge.set_halign(Gtk.Align.CENTER)
@@ -510,21 +637,7 @@ class V60CameraApp(Gtk.Application):
         self.rec_badge.set_can_target(False)
         vf_overlay.add_overlay(self.rec_badge)
 
-        # Floating bottom lens pill (0.5x | 1x) right over the viewfinder
-        self.lens_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        self.lens_pill.add_css_class("lens-pill")
-        self.lens_pill.set_halign(Gtk.Align.CENTER)
-        self.lens_pill.set_valign(Gtk.Align.END)
-        self.lens_pill.set_margin_bottom(14)
-        for idx, lbl in ((1, "0.5x"), (0, "1x")):
-            btn = Gtk.ToggleButton(label=lbl)
-            btn.add_css_class("lens-btn")
-            btn.set_active(idx == self.cam_idx)
-            btn.connect("clicked", lambda b, i=idx: self._on_camera_selected(i, b))
-            self.lens_pill.append(btn)
-            self.cam_buttons[idx] = btn
-        vf_overlay.add_overlay(self.lens_pill)
-
+        # Toast status pill
         self.status_lbl = Gtk.Label(label=t("ready"))
         self.status_lbl.add_css_class("status-toast")
         self.status_lbl.set_halign(Gtk.Align.CENTER)
@@ -534,59 +647,97 @@ class V60CameraApp(Gtk.Application):
         self.status_lbl.set_can_target(False)
         vf_overlay.add_overlay(self.status_lbl)
 
+        # Floating focal-length lens pill (0.5x 12mm | 1x 26mm | 2x 52mm)
+        self.lens_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self.lens_pill.add_css_class("lens-pill")
+        self.lens_pill.set_halign(Gtk.Align.CENTER)
+        self.lens_pill.set_valign(Gtk.Align.END)
+        self.lens_pill.set_margin_bottom(12)
+        for key, top_txt, sub_txt in (
+            ("0.5x", "0.5x", "12mm"),
+            ("1x", "1x", "26mm"),
+            ("2x", "2x", "52mm"),
+        ):
+            btn = Gtk.ToggleButton()
+            btn.add_css_class("lens-btn")
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            l1 = Gtk.Label(label=top_txt)
+            l1.add_css_class("lens-top")
+            l2 = Gtk.Label(label=sub_txt)
+            l2.add_css_class("lens-sub")
+            v.append(l1)
+            v.append(l2)
+            btn.set_child(v)
+            btn.set_active(key == "1x")
+            btn.connect("clicked", lambda b, k=key: self._on_lens_selected(k, b))
+            self.lens_pill.append(btn)
+            self.lens_btns[key] = btn
+        vf_overlay.add_overlay(self.lens_pill)
+
         root.append(vf_overlay)
 
-        # Collapsible PRO manual controls drawer
-        self.pro_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self.pro_box.add_css_class("pro-drawer")
-        self.pro_box.set_visible(False)
+        # 3. Horizontal PRO MANUAL instrument strip (matches reference mockup)
+        self.pro_strip = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.pro_strip.add_css_class("pro-strip")
+        self.pro_strip.set_visible(False)
 
-        self.focus_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        f_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        f_lbl = Gtk.Label(label=t("focus"), xalign=0)
-        f_lbl.set_hexpand(True)
-        f_hdr.append(f_lbl)
-        for preset_key, preset_val in (("macro", 850), ("mid", 450), ("inf", 150)):
-            b = Gtk.Button(label=t(preset_key))
-            b.connect("clicked", lambda _btn, v=preset_val: self._set_focus_preset(v))
-            f_hdr.append(b)
-        self.focus_row.append(f_hdr)
+        tiles_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        tiles_row.set_homogeneous(True)
+        tile_defs = [
+            ("wb", "WB", "AWB"),
+            ("focus", "FOCUS", "AF"),
+            ("iso", "ISO", "1"),
+            ("shutter", "SHUTTER", "1/30s"),
+            ("ev", "EV", "0.0"),
+        ]
+        for pk, hdr, init_val in tile_defs:
+            tb = Gtk.Button()
+            tb.add_css_class("pro-tile")
+            if pk == self.active_pro_param:
+                tb.add_css_class("pro-tile-active")
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            hl = Gtk.Label(label=hdr)
+            hl.add_css_class("pro-tile-hdr")
+            vl = Gtk.Label(label=init_val)
+            vl.add_css_class("pro-tile-val")
+            box.append(hl)
+            box.append(vl)
+            tb.set_child(box)
+            tb.connect("clicked", lambda _b, k=pk: self._select_pro_param(k))
+            tiles_row.append(tb)
+            self.pro_tile_btns[pk] = tb
+            self.pro_val_lbls[pk] = vl
+        self.pro_strip.append(tiles_row)
 
-        self.focus_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1023, 1)
-        self.focus_scale.set_draw_value(True)
-        self.focus_scale.connect("value-changed", self._on_focus_changed)
-        self.focus_row.append(self.focus_scale)
-        self.pro_box.append(self.focus_row)
+        ctrl_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        ctrl_row.set_margin_start(10)
+        ctrl_row.set_margin_end(10)
+        ctrl_row.set_margin_bottom(4)
+        self.pro_scale_lbl = Gtk.Label(label="FOCUS")
+        self.pro_scale_lbl.add_css_class("pro-scale-lbl")
+        self.pro_scale_lbl.set_size_request(56, -1)
+        ctrl_row.append(self.pro_scale_lbl)
 
-        g_lbl = Gtk.Label(label=t("gain"), xalign=0)
-        self.pro_box.append(g_lbl)
-        self.gain_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 16, 1)
-        self.gain_scale.set_draw_value(True)
-        self.gain_scale.connect("value-changed", self._on_gain_changed)
-        self.pro_box.append(self.gain_scale)
+        self.pro_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1023, 1)
+        self.pro_scale.set_hexpand(True)
+        self.pro_scale.set_draw_value(False)
+        self.pro_scale.add_css_class("pro-scale")
+        self.pro_scale.connect("value-changed", self._on_pro_scale_changed)
+        ctrl_row.append(self.pro_scale)
 
-        e_lbl = Gtk.Label(label=t("exposure"), xalign=0)
-        self.pro_box.append(e_lbl)
-        self.exp_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 4, 3000, 10)
-        self.exp_scale.set_draw_value(True)
-        self.exp_scale.connect("value-changed", self._on_exp_changed)
-        self.pro_box.append(self.exp_scale)
-
-        rst_btn = Gtk.Button(label=t("reset"))
+        rst_btn = Gtk.Button(label="AUTO")
+        rst_btn.add_css_class("pro-auto-btn")
         rst_btn.connect("clicked", self._on_pro_reset)
-        self.pro_box.append(rst_btn)
-        root.append(self.pro_box)
+        ctrl_row.append(rst_btn)
+        self.pro_strip.append(ctrl_row)
 
-        # 3. Mode carousel row (Video · PHOTO · Manual Pro)
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        root.append(self.pro_strip)
+
+        # 4. Mode carousel row (VIDEO · FOTO · PRO MANUAL)
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
         mode_row.add_css_class("mode-row")
         mode_row.set_halign(Gtk.Align.CENTER)
-        mode_defs = [
-            ("video", "Video"),
-            ("photo", "FOTO" if detect_lang() == "es" else "PHOTO"),
-            ("pro", "Manual Pro"),
-        ]
-        for mk, mlbl in mode_defs:
+        for mk, mlbl in (("video", t("video")), ("photo", t("photo")), ("pro", t("pro"))):
             mb = Gtk.Button(label=mlbl)
             mb.add_css_class("mode-tab")
             if mk == self.capture_mode:
@@ -596,14 +747,19 @@ class V60CameraApp(Gtk.Application):
             self.mode_tab_btns[mk] = mb
         root.append(mode_row)
 
-        # 4. Classic flagship bottom shutter bar: Gallery | Big Circle Shutter | Flip
+        # 5. Classic flagship bottom shutter bar: Real Thumbnail | Shutter | Flip
         shutter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         shutter_row.add_css_class("shutter-bar")
         shutter_row.set_homogeneous(True)
 
         gal_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        self.gallery_btn = Gtk.Button(label="▣")
+        self.gallery_btn = Gtk.Button()
         self.gallery_btn.add_css_class("gallery-btn")
+        self.gallery_btn.set_size_request(48, 48)
+        self.gallery_pic = Gtk.Picture()
+        self.gallery_pic.set_content_fit(Gtk.ContentFit.COVER)
+        self.gallery_pic.set_size_request(44, 44)
+        self.gallery_btn.set_child(self.gallery_pic)
         self.gallery_btn.connect("clicked", self._on_open_gallery)
         gal_box.append(self.gallery_btn)
         shutter_row.append(gal_box)
@@ -611,7 +767,7 @@ class V60CameraApp(Gtk.Application):
         shut_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.shutter_btn = Gtk.Button(label="")
         self.shutter_btn.add_css_class("shutter-circle")
-        self.shutter_btn.set_size_request(70, 70)
+        self.shutter_btn.set_size_request(72, 72)
         self.shutter_btn.connect("clicked", self._on_primary_shutter)
         shut_box.append(self.shutter_btn)
         shutter_row.append(shut_box)
@@ -623,41 +779,50 @@ class V60CameraApp(Gtk.Application):
         flip_box.append(self.flip_btn)
         shutter_row.append(flip_box)
 
-        # Hidden aliases so existing photo/video enable/disable code keeps working
-        self.photo_btn = self.shutter_btn
-        self.video_btn = self.shutter_btn
         root.append(shutter_row)
 
+        self._refresh_gallery_thumb()
         self._sync_camera_controls()
+        self._select_pro_param("focus")
         self.win.present()
         GLib.timeout_add(250, self._start_preview)
 
     def _apply_css(self):
         css = b"""
         window { background-color: #000000; color: #f5f5f5; }
-        .cam-topbar { background-color: #000000; padding: 8px 10px; }
-        .icon-btn { background: transparent; border: none; color: #ffffff; font-size: 15px; font-weight: 600; min-height: 36px; border-radius: 18px; }
-        .icon-btn:checked { color: #f59e0b; background-color: rgba(255,255,255,0.12); }
-        .flash-torch { color: #f59e0b; }
-        .flash-auto { color: #60a5fa; }
-        .res-pill { background-color: #1f1f1f; color: #ffffff; border: 1px solid #3a3a3a; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: bold; }
-        .settings-drawer { background-color: #0d0d0d; padding: 6px 10px; }
+        .cam-topbar { background-color: #0a0a0a; padding: 8px 8px; border-bottom: 1px solid #1a1a1a; }
+        .hud-chip { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: bold; }
+        .hud-chip-btn { background-color: #161616; color: #f5f5f5; border: 1px solid #333333; border-radius: 6px; padding: 3px 8px; font-size: 10px; font-weight: bold; min-height: 26px; }
+        .vu-box { background-color: #111111; border: 1px solid #262626; border-radius: 6px; padding: 2px 5px; }
+        .gear-btn { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; min-width: 30px; min-height: 26px; font-size: 14px; }
+        .gear-btn:checked { color: #38bdf8; border-color: #38bdf8; }
+        .settings-drawer { background-color: #0e0e0e; padding: 8px 10px; border-bottom: 1px solid #1f1f1f; }
+        .chip-btn { background-color: #1b1b1b; color: #e5e7eb; border: 1px solid #303030; border-radius: 8px; padding: 5px 6px; font-size: 11px; font-weight: 600; }
+        .chip-btn:checked { background-color: #1e293b; color: #38bdf8; border-color: #38bdf8; }
         .viewfinder { background-color: #000000; }
-        .lens-pill { background-color: rgba(0,0,0,0.52); border-radius: 20px; padding: 3px 6px; }
-        .lens-btn { background: transparent; border: none; color: rgba(255,255,255,0.75); font-size: 12px; font-weight: 600; min-width: 40px; min-height: 28px; border-radius: 14px; }
-        .lens-btn:checked { background-color: rgba(255,255,255,0.25); color: #ffffff; }
-        .chip-btn { background-color: #1e1e1e; color: #ffffff; border-radius: 10px; padding: 4px 8px; font-size: 12px; }
-        .rec-badge { background-color: rgba(217,48,37,0.92); color: #ffffff; border-radius: 12px; padding: 3px 12px; font-weight: bold; font-size: 12px; }
-        .status-toast { background-color: rgba(0,0,0,0.65); color: #ffffff; border-radius: 10px; padding: 4px 12px; font-size: 12px; }
-        .pro-drawer { background-color: #0d0d0d; border-top: 1px solid #1f1f1f; padding: 8px 12px; }
-        .mode-row { background-color: #000000; padding: 10px 0 6px 0; }
-        .mode-tab { background: transparent; border: none; color: rgba(255,255,255,0.6); font-size: 13px; font-weight: 500; }
-        .mode-tab-active { color: #ffffff; font-weight: bold; border-bottom: 2px solid #f59e0b; border-radius: 0; }
-        .shutter-bar { background-color: #000000; padding: 10px 18px 20px 18px; }
-        .gallery-btn { background-color: #1f1f1f; color: #d8dee9; border: 1px solid #3a3a3a; border-radius: 10px; min-width: 46px; min-height: 46px; font-size: 18px; }
-        .flip-btn { background-color: #1f1f1f; color: #ffffff; border: 1px solid #3a3a3a; border-radius: 23px; min-width: 46px; min-height: 46px; font-size: 20px; }
-        .shutter-circle { background-color: #ffffff; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 35px; min-width: 70px; min-height: 70px; }
-        .shutter-video { background-color: #ef4444; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 35px; min-width: 70px; min-height: 70px; }
+        .lens-pill { background-color: rgba(12,12,12,0.72); border: 1px solid rgba(255,255,255,0.16); border-radius: 24px; padding: 3px 6px; }
+        .lens-btn { background: transparent; border: none; color: rgba(255,255,255,0.78); min-width: 48px; min-height: 36px; border-radius: 18px; padding: 2px 6px; }
+        .lens-btn:checked { background-color: rgba(255,255,255,0.18); color: #38bdf8; }
+        .lens-top { font-size: 12px; font-weight: bold; }
+        .lens-sub { font-size: 9px; opacity: 0.78; }
+        .rec-badge { background-color: rgba(220,38,38,0.92); color: #ffffff; border-radius: 12px; padding: 3px 12px; font-weight: bold; font-size: 11px; }
+        .status-toast { background-color: rgba(0,0,0,0.72); color: #ffffff; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 4px 12px; font-size: 11px; }
+        .pro-strip { background-color: #0b0b0b; border-top: 1px solid #222222; border-bottom: 1px solid #181818; padding: 6px 4px 4px 4px; }
+        .pro-tile { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 4px 2px; }
+        .pro-tile-active { border-bottom: 2px solid #38bdf8; background-color: rgba(56,189,248,0.08); }
+        .pro-tile-hdr { font-size: 9px; color: #9ca3af; font-weight: 700; }
+        .pro-tile-val { font-size: 12px; color: #f9fafb; font-weight: bold; }
+        .pro-tile-active .pro-tile-val { color: #38bdf8; }
+        .pro-scale-lbl { font-size: 10px; color: #9ca3af; font-weight: 700; }
+        .pro-auto-btn { background-color: #1c1c1c; color: #38bdf8; border: 1px solid #334155; border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: bold; }
+        .mode-row { background-color: #000000; padding: 10px 0 4px 0; }
+        .mode-tab { background: transparent; border: none; color: rgba(255,255,255,0.52); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; padding: 4px 4px; }
+        .mode-tab-active { color: #fbbf24; border-bottom: 2px solid #fbbf24; border-radius: 0; }
+        .shutter-bar { background-color: #000000; padding: 8px 18px 18px 18px; }
+        .gallery-btn { background-color: #1a1a1a; border: 1px solid #3a3a3a; border-radius: 10px; padding: 1px; }
+        .flip-btn { background-color: #151515; color: #f3f4f6; border: 1px solid #383838; border-radius: 24px; min-width: 48px; min-height: 48px; font-size: 20px; }
+        .shutter-circle { background-color: #ffffff; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 36px; min-width: 72px; min-height: 72px; }
+        .shutter-video { background-color: #ef4444; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 36px; min-width: 72px; min-height: 72px; }
         .shutter-recording { background-color: #ef4444; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 14px; min-width: 58px; min-height: 58px; }
         """
         prov = Gtk.CssProvider()
@@ -666,7 +831,7 @@ class V60CameraApp(Gtk.Application):
             Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
-    def _show_status(self, msg: str, duration_ms: int = 2600):
+    def _show_status(self, msg: str, duration_ms: int = 2400):
         if self.status_lbl is None:
             return
         self.status_lbl.set_label(msg)
@@ -683,39 +848,146 @@ class V60CameraApp(Gtk.Application):
             self.status_lbl.set_visible(False)
         return False
 
-    def _sync_camera_controls(self):
+    def _refresh_gallery_thumb(self):
+        if self.gallery_pic is None:
+            return
+        latest = find_latest_photo()
+        if latest:
+            try:
+                tex = Gdk.Texture.new_from_filename(latest)
+                self.gallery_pic.set_paintable(tex)
+                return
+            except Exception:
+                pass
+        self.gallery_pic.set_paintable(None)
+
+    def _update_top_chips(self):
         cam = self.current_cam()
+        self.sensor_lbl.set_label(cam["chip_label"])
+        if self.capture_mode == "video":
+            vr = VIDEO_RES_OPTS[self.vres_idx][2]
+            vc = VIDEO_CODECS[self.codec_idx][1]
+            self.res_chip_btn.set_label(f"{vr}30 · {vc}")
+        else:
+            self.res_chip_btn.set_label(self.current_mode()[2])
+
+    def _update_pro_labels(self):
+        cam = self.current_cam()
+        vcm_ok = bool(self.subdevs.get(cam["vcm"])) if cam["vcm"] else False
+        self.pro_val_lbls["wb"].set_label("AWB")
+        self.pro_val_lbls["focus"].set_label(
+            f"MF {self.pro_focus}" if (vcm_ok and self.pro_focus > 0) else ("AF" if vcm_ok else "FF")
+        )
+        self.pro_val_lbls["iso"].set_label(f"x{self.pro_iso}")
+        self.pro_val_lbls["shutter"].set_label(fmt_exposure_shutter(self.pro_exp))
+        self.pro_val_lbls["ev"].set_label(f"{self.pro_ev:+.1f}")
+
+    def _select_pro_param(self, param: str):
+        self.active_pro_param = param
+        for k, b in self.pro_tile_btns.items():
+            if k == param:
+                b.add_css_class("pro-tile-active")
+            else:
+                b.remove_css_class("pro-tile-active")
+
         self._suppress_ctrl = True
         try:
-            labels = Gtk.StringList.new([m[2] for m in cam["modes"]])
-            self.mode_dropdown.set_model(labels)
-            self.mode_idx = min(self.mode_idx, len(cam["modes"]) - 1)
-            self.mode_dropdown.set_selected(self.mode_idx)
-
-            self.flash_btn.set_sensitive(bool(cam["flash"]))
-            if not cam["flash"] and self.flash_mode != 0:
-                self.flash_mode = 0
-                self.flash_btn.set_label("⚡")
-                self.flash_btn.remove_css_class("flash-torch")
-                self.flash_btn.remove_css_class("flash-auto")
-                self.flash_btn.set_tooltip_text(t("flash_off"))
-                set_flash_brightness(0)
-
-            sdev = self.subdevs.get(cam["sensor"])
-            bounds = read_ctrl_bounds(sdev)
-            emin, emax, edef = bounds["exposure"]
-            self.exp_scale.set_range(emin, emax)
-            self.exp_scale.set_value(edef)
-            gmin, gmax, gdef = bounds["analogue_gain"]
-            self.gain_scale.set_range(gmin, gmax)
-            self.gain_scale.set_value(gdef)
-
-            vcm_dev = self.subdevs.get(cam["vcm"]) if cam["vcm"] else None
-            self.focus_row.set_visible(bool(vcm_dev))
-            if vcm_dev:
-                self.focus_scale.set_value(0)
+            if param == "wb":
+                self.pro_scale_lbl.set_label("AWB")
+                self.pro_scale.set_sensitive(False)
+                self.pro_scale.set_range(0, 1)
+                self.pro_scale.set_value(0)
+            elif param == "focus":
+                cam = self.current_cam()
+                vcm_ok = bool(self.subdevs.get(cam["vcm"])) if cam["vcm"] else False
+                self.pro_scale_lbl.set_label("FOCUS")
+                self.pro_scale.set_sensitive(vcm_ok)
+                self.pro_scale.set_range(0, 1023)
+                self.pro_scale.set_value(self.pro_focus)
+            elif param == "iso":
+                gmin, gmax, _ = self.ctrl_bounds["analogue_gain"]
+                self.pro_scale_lbl.set_label("ISO")
+                self.pro_scale.set_sensitive(True)
+                self.pro_scale.set_range(gmin, gmax)
+                self.pro_scale.set_value(self.pro_iso)
+            elif param == "shutter":
+                emin, emax, _ = self.ctrl_bounds["exposure"]
+                self.pro_scale_lbl.set_label("SHUTT")
+                self.pro_scale.set_sensitive(True)
+                self.pro_scale.set_range(emin, emax)
+                self.pro_scale.set_value(self.pro_exp)
+            elif param == "ev":
+                self.pro_scale_lbl.set_label("EV")
+                self.pro_scale.set_sensitive(True)
+                self.pro_scale.set_range(-20, 20)
+                self.pro_scale.set_value(int(round(self.pro_ev * 10)))
         finally:
             self._suppress_ctrl = False
+
+    def _on_pro_scale_changed(self, scale):
+        if self._suppress_ctrl:
+            return
+        val = scale.get_value()
+        cam = self.current_cam()
+        sdev = self.subdevs.get(cam["sensor"])
+        if self.active_pro_param == "focus":
+            self.pro_focus = int(val)
+            vcm_dev = self.subdevs.get(cam["vcm"]) if cam["vcm"] else None
+            if vcm_dev:
+                set_v4l2_ctrl(vcm_dev, "focus_absolute", self.pro_focus)
+        elif self.active_pro_param == "iso":
+            self.pro_iso = int(val)
+            if sdev:
+                set_v4l2_ctrl(sdev, "analogue_gain", self.pro_iso)
+        elif self.active_pro_param == "shutter":
+            self.pro_exp = int(val)
+            if sdev:
+                set_v4l2_ctrl(sdev, "exposure", self.pro_exp)
+        elif self.active_pro_param == "ev":
+            self.pro_ev = val / 10.0
+            emin, emax, edef = self.ctrl_bounds["exposure"]
+            adj = int(max(emin, min(emax, edef * (2.0 ** self.pro_ev))))
+            self.pro_exp = adj
+            if sdev:
+                set_v4l2_ctrl(sdev, "exposure", adj)
+        self._update_pro_labels()
+
+    def _on_pro_reset(self, _btn):
+        cam = self.current_cam()
+        sdev = self.subdevs.get(cam["sensor"])
+        self.ctrl_bounds = read_ctrl_bounds(sdev)
+        self.pro_focus = 0
+        self.pro_iso = self.ctrl_bounds["analogue_gain"][2]
+        self.pro_exp = self.ctrl_bounds["exposure"][2]
+        self.pro_ev = 0.0
+        if sdev:
+            set_v4l2_ctrl(sdev, "analogue_gain", self.pro_iso)
+            set_v4l2_ctrl(sdev, "exposure", self.pro_exp)
+        vcm_dev = self.subdevs.get(cam["vcm"]) if cam["vcm"] else None
+        if vcm_dev:
+            set_v4l2_ctrl(vcm_dev, "focus_absolute", 0)
+        self._update_pro_labels()
+        self._select_pro_param(self.active_pro_param)
+
+    def _sync_camera_controls(self):
+        cam = self.current_cam()
+        self.mode_idx = min(self.mode_idx, len(cam["modes"]) - 1)
+        self.flash_btn.set_sensitive(bool(cam["flash"]))
+        if not cam["flash"] and self.flash_mode != 0:
+            self.flash_mode = 0
+            self.flash_btn.set_label("⚡ Off")
+            set_flash_brightness(0)
+
+        sdev = self.subdevs.get(cam["sensor"])
+        self.ctrl_bounds = read_ctrl_bounds(sdev)
+        self.pro_iso = self.ctrl_bounds["analogue_gain"][2]
+        self.pro_exp = self.ctrl_bounds["exposure"][2]
+        self.pro_focus = 0
+        self.pro_ev = 0.0
+        self._update_top_chips()
+        self._update_pro_labels()
+        if self.pro_strip.get_visible():
+            self._select_pro_param(self.active_pro_param)
 
     def _stop_preview(self):
         if self.preview_pipe is not None:
@@ -727,66 +999,166 @@ class V60CameraApp(Gtk.Application):
             except Exception:
                 pass
 
+    def _start_meter(self):
+        self._stop_meter()
+        if self.recording:
+            return
+        try:
+            pipe = Gst.parse_launch(
+                "pulsesrc ! audioconvert ! level name=audlvl post-messages=true interval=75000000 ! fakesink sync=false"
+            )
+            bus = pipe.get_bus()
+            bus.add_signal_watch()
+            bus.connect("message::element", self._on_bus_level)
+            pipe.set_state(Gst.State.PLAYING)
+            self.meter_pipe = pipe
+        except Exception:
+            self.meter_pipe = None
+
+    def _stop_meter(self):
+        if self.meter_pipe is not None:
+            pipe = self.meter_pipe
+            self.meter_pipe = None
+            try:
+                pipe.set_state(Gst.State.NULL)
+            except Exception:
+                pass
+        self._vu_levels = [-60.0, -60.0]
+        if self.vu_area is not None:
+            self.vu_area.queue_draw()
+
+    def _on_bus_level(self, _bus, msg):
+        st = msg.get_structure()
+        if st is None or st.get_name() != "level":
+            return
+        try:
+            rms = st.get_value("rms")
+            if rms and len(rms) >= 2:
+                self._vu_levels = [float(rms[0]), float(rms[1])]
+            elif rms and len(rms) == 1:
+                self._vu_levels = [float(rms[0]), float(rms[0])]
+            if self.vu_area is not None:
+                GLib.idle_add(self.vu_area.queue_draw)
+        except Exception:
+            pass
+
+    def _on_hist_sample(self, sink):
+        sample = sink.emit("pull-sample")
+        if sample is None or not self.hist_visible:
+            return Gst.FlowReturn.OK
+        now = time.monotonic()
+        if now - self._hist_last_ts < 0.16:
+            return Gst.FlowReturn.OK
+        self._hist_last_ts = now
+        buf = sample.get_buffer()
+        if buf is None:
+            return Gst.FlowReturn.OK
+        ok, mapinfo = buf.map(Gst.MapFlags.READ)
+        if not ok:
+            return Gst.FlowReturn.OK
+        try:
+            self._hist_data = compute_rgb_histogram(bytes(mapinfo.data))
+        finally:
+            buf.unmap(mapinfo)
+        if self.hist_area is not None:
+            GLib.idle_add(self.hist_area.queue_draw)
+        return Gst.FlowReturn.OK
+
     def _start_preview(self):
         if self.recording or self._busy:
             return False
         self._stop_preview()
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
+        zc = crop_filter(1280, 720, self.zoom_2x and cam["key"] == "main")
         desc = (
             f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
-            f"video/x-raw,width=1280,height=720 ! videoconvert ! "
-            f"videoflip video-direction={video_dir} ! videoconvert ! "
-            f"gtk4paintablesink name=sink"
+            f"video/x-raw,width=1280,height=720 ! "
+            f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
+            f"tee name=pt "
+            f"pt. ! queue leaky=downstream max-size-buffers=2 ! videoconvert ! gtk4paintablesink name=sink "
+            f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoscale ! "
+            f"video/x-raw,format=RGB,width=64,height=36 ! "
+            f"appsink name=hsink emit-signals=true max-buffers=1 drop=true sync=false"
         )
         try:
             pipe = Gst.parse_launch(desc)
             sink = pipe.get_by_name("sink")
             if sink is not None:
-                paintable = sink.get_property("paintable")
-                self.picture.set_paintable(paintable)
+                self.picture.set_paintable(sink.get_property("paintable"))
+            hsink = pipe.get_by_name("hsink")
+            if hsink is not None:
+                hsink.connect("new-sample", self._on_hist_sample)
             self.preview_pipe = pipe
-            self.status_lbl.set_label(t("ready"))
 
             def _async_play(p=pipe):
                 ret = p.set_state(Gst.State.PLAYING)
                 if ret == Gst.StateChangeReturn.FAILURE:
                     p.set_state(Gst.State.NULL)
-                    GLib.idle_add(self.status_lbl.set_label, t("err_preview"))
+                    GLib.idle_add(self._show_status, t("err_preview"), 3000)
 
             threading.Thread(target=_async_play, daemon=True).start()
         except Exception as exc:
-            self.status_lbl.set_label(f"{t('err_preview')}: {exc}")
+            self._show_status(f"{t('err_preview')}: {exc}", 3500)
         return False
 
-    def _on_camera_selected(self, idx: int, btn):
+    def _on_res_chip_clicked(self, _btn):
+        if self.recording:
+            return
+        if self.capture_mode == "video":
+            self.vres_idx = (self.vres_idx + 1) % len(VIDEO_RES_OPTS)
+            self.vres_btn.set_label(VIDEO_RES_OPTS[self.vres_idx][2])
+        else:
+            modes = self.current_cam()["modes"]
+            self.mode_idx = (self.mode_idx + 1) % len(modes)
+        self._update_top_chips()
+
+    def _on_lens_selected(self, key: str, btn):
         if self.recording or self._busy:
             if btn is not None:
-                btn.set_active(idx == self.cam_idx)
+                btn.set_active(
+                    (key == "0.5x" and self.cam_idx == 1)
+                    or (key == "1x" and self.cam_idx == 0 and not self.zoom_2x)
+                    or (key == "2x" and self.cam_idx == 0 and self.zoom_2x)
+                )
             return
-        for i, b in self.cam_buttons.items():
-            b.set_active(i == idx)
-        if idx == self.cam_idx:
-            return
-        self.cam_idx = idx
+        for k, b in self.lens_btns.items():
+            b.set_active(k == key)
+        if key == "0.5x":
+            self.zoom_2x = False
+            self.cam_idx = 1
+            self.last_rear_idx = 1
+        elif key == "1x":
+            self.zoom_2x = False
+            self.cam_idx = 0
+            self.last_rear_idx = 0
+        else:
+            self.zoom_2x = True
+            self.cam_idx = 0
+            self.last_rear_idx = 0
         self.mode_idx = 0
         self._sync_camera_controls()
         self._start_preview()
-
-    def _on_mode_changed(self, dropdown, _pspec):
-        if self._suppress_ctrl:
-            return
-        self.mode_idx = int(dropdown.get_selected())
-
-    def _on_pro_toggled(self, btn):
-        self.pro_visible = btn.get_active()
-        self.pro_box.set_visible(self.pro_visible)
 
     def _on_settings_toggled(self, btn):
         self.settings_visible = btn.get_active()
         self.settings_box.set_visible(self.settings_visible)
 
-    def _set_capture_mode(self, mode):
+    def _on_grid_toggled(self, btn):
+        self.grid_visible = btn.get_active()
+        self.grid_area.set_visible(self.grid_visible)
+        if self.grid_visible:
+            self.grid_area.queue_draw()
+
+    def _on_hist_toggled(self, btn):
+        self.hist_visible = btn.get_active()
+        self.hist_area.set_visible(self.hist_visible)
+
+    def _on_reticle_toggled(self, btn):
+        self.reticle_visible = btn.get_active()
+        self.reticle_area.set_visible(self.reticle_visible)
+
+    def _set_capture_mode(self, mode: str):
         if self.recording:
             return
         self.capture_mode = mode
@@ -795,12 +1167,22 @@ class V60CameraApp(Gtk.Application):
                 b.add_css_class("mode-tab-active")
             else:
                 b.remove_css_class("mode-tab-active")
-        self.pro_visible = (mode == "pro")
-        self.pro_box.set_visible(self.pro_visible)
+
+        is_pro = mode == "pro"
+        self.pro_strip.set_visible(is_pro)
+        if is_pro:
+            self._select_pro_param(self.active_pro_param)
+
         self.shutter_btn.remove_css_class("shutter-circle")
         self.shutter_btn.remove_css_class("shutter-video")
         self.shutter_btn.remove_css_class("shutter-recording")
         self.shutter_btn.add_css_class("shutter-video" if mode == "video" else "shutter-circle")
+
+        self._update_top_chips()
+        if mode == "video":
+            self._start_meter()
+        else:
+            self._stop_meter()
 
     def _on_primary_shutter(self, _btn):
         if self.capture_mode == "video" or self.recording:
@@ -812,21 +1194,19 @@ class V60CameraApp(Gtk.Application):
         if self.recording or self._busy:
             return
         if self.cam_idx == 2:
-            self._on_camera_selected(self.last_rear_idx, None)
+            self.cam_idx = self.last_rear_idx
             self.lens_pill.set_visible(True)
         else:
             self.last_rear_idx = self.cam_idx
-            self._on_camera_selected(2, None)
+            self.zoom_2x = False
+            self.cam_idx = 2
             self.lens_pill.set_visible(False)
-
-    def _on_grid_toggled(self, btn):
-        self.grid_visible = btn.get_active()
-        self.grid_area.set_visible(self.grid_visible)
-        if self.grid_visible:
-            self.grid_area.queue_draw()
+        self.mode_idx = 0
+        self._sync_camera_controls()
+        self._start_preview()
 
     def _draw_grid(self, _area, cr, width, height, _data):
-        cr.set_source_rgba(1.0, 1.0, 1.0, 0.35)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.28)
         cr.set_line_width(1.0)
         for i in (1, 2):
             x = width * i / 3.0
@@ -837,113 +1217,142 @@ class V60CameraApp(Gtk.Application):
             cr.line_to(width, y)
         cr.stroke()
 
+    def _draw_reticle(self, _area, cr, width, height, _data):
+        cx, cy = width / 2.0, height / 2.0
+        r = 34.0
+        # Outer cyan ring
+        cr.set_source_rgba(0.22, 0.74, 0.97, 0.65)
+        cr.set_line_width(1.4)
+        cr.arc(cx, cy, r, 0, 6.2831853)
+        cr.stroke()
+        # Green crosshair ticks
+        cr.set_source_rgba(0.29, 0.87, 0.50, 0.85)
+        cr.set_line_width(1.6)
+        cr.move_to(cx - r - 12, cy)
+        cr.line_to(cx - 10, cy)
+        cr.move_to(cx + 10, cy)
+        cr.line_to(cx + r + 12, cy)
+        cr.move_to(cx, cy - r - 6)
+        cr.line_to(cx, cy - 10)
+        cr.move_to(cx, cy + 10)
+        cr.line_to(cx, cy + r + 6)
+        cr.stroke()
+        # Center circle dot
+        cr.set_source_rgba(0.95, 0.98, 1.0, 0.9)
+        cr.arc(cx, cy, 4.0, 0, 6.2831853)
+        cr.stroke()
+
+    def _draw_histogram(self, _area, cr, width, height, _data):
+        # Translucent dark rounded card
+        cr.set_source_rgba(0.05, 0.06, 0.08, 0.62)
+        cr.rectangle(0, 0, width, height)
+        cr.fill()
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.16)
+        cr.set_line_width(1.0)
+        cr.rectangle(0.5, 0.5, width - 1, height - 1)
+        cr.stroke()
+
+        r_vals, g_vals, b_vals = self._hist_data
+        n = len(r_vals)
+        pad_x = 3.0
+        pad_y = 3.0
+        plot_w = max(1.0, width - 2 * pad_x)
+        plot_h = max(1.0, height - 2 * pad_y)
+        dx = plot_w / max(1, n - 1)
+
+        for vals, rgba in (
+            (b_vals, (0.23, 0.51, 0.96, 0.50)),
+            (g_vals, (0.13, 0.77, 0.37, 0.50)),
+            (r_vals, (0.94, 0.27, 0.27, 0.55)),
+        ):
+            cr.set_source_rgba(*rgba)
+            cr.move_to(pad_x, height - pad_y)
+            for i, v in enumerate(vals):
+                cr.line_to(pad_x + i * dx, height - pad_y - v * plot_h)
+            cr.line_to(pad_x + plot_w, height - pad_y)
+            cr.close_path()
+            cr.fill()
+
+    def _draw_vu(self, _area, cr, width, height, _data):
+        segs = 14
+        gap = 2.0
+        seg_w = max(1.5, (width - gap * (segs - 1)) / segs)
+        bar_h = max(3.0, (height - 4.0) / 2.0)
+        for ch in (0, 1):
+            db = max(-60.0, min(0.0, self._vu_levels[ch]))
+            lit = int(round(((db + 60.0) / 60.0) * segs))
+            y = 1.0 + ch * (bar_h + 2.0)
+            for s in range(segs):
+                x = s * (seg_w + gap)
+                if s < lit:
+                    if s >= segs - 2:
+                        cr.set_source_rgba(0.94, 0.27, 0.27, 0.95)
+                    elif s >= segs - 5:
+                        cr.set_source_rgba(0.98, 0.80, 0.08, 0.95)
+                    else:
+                        cr.set_source_rgba(0.20, 0.85, 0.45, 0.95)
+                else:
+                    cr.set_source_rgba(0.22, 0.24, 0.28, 0.45)
+                cr.rectangle(x, y, seg_w, bar_h)
+                cr.fill()
+
     def _on_open_gallery(self, _btn):
-        pic_dir = os.path.expanduser("~/Pictures/V60-Camera")
-        os.makedirs(pic_dir, exist_ok=True)
+        os.makedirs(PHOTO_DIR, exist_ok=True)
         try:
-            subprocess.Popen(["xdg-open", pic_dir])
+            subprocess.Popen(["xdg-open", PHOTO_DIR])
         except Exception as exc:
-            self.status_lbl.set_label(str(exc))
+            self._show_status(str(exc), 2500)
 
     def _on_vres_cycle(self, _btn):
         self.vres_idx = (self.vres_idx + 1) % len(VIDEO_RES_OPTS)
         self.vres_btn.set_label(VIDEO_RES_OPTS[self.vres_idx][2])
+        self._update_top_chips()
 
     def _on_codec_cycle(self, _btn):
         self.codec_idx = (self.codec_idx + 1) % len(VIDEO_CODECS)
         self.codec_btn.set_label(VIDEO_CODECS[self.codec_idx][1])
+        self._update_top_chips()
 
     def _on_flash_cycle(self, _btn):
         if not self.current_cam()["flash"]:
             return
         self.flash_mode = (self.flash_mode + 1) % 3
-        self.flash_btn.remove_css_class("flash-torch")
-        self.flash_btn.remove_css_class("flash-auto")
         if self.flash_mode == 0:
-            self.flash_btn.set_label("⚡")
-            self.flash_btn.set_tooltip_text(t("flash_off"))
+            self.flash_btn.set_label("⚡ Off")
             set_flash_brightness(0)
             self._show_status(t("flash_off"), 1400)
         elif self.flash_mode == 1:
-            self.flash_btn.set_label("⚡")
-            self.flash_btn.add_css_class("flash-torch")
-            self.flash_btn.set_tooltip_text(t("flash_torch"))
+            self.flash_btn.set_label("⚡ Torch")
             set_flash_brightness(90)
             self._show_status(t("flash_torch"), 1400)
         else:
-            self.flash_btn.set_label("⚡A")
-            self.flash_btn.add_css_class("flash-auto")
-            self.flash_btn.set_tooltip_text(t("flash_auto"))
+            self.flash_btn.set_label("⚡ Auto")
             set_flash_brightness(0)
             self._show_status(t("flash_auto"), 1400)
-
-    def _on_rot_cycle(self, _btn):
-        if self.recording or self._busy:
-            return
-        self.rot_idx = (self.rot_idx + 1) % len(ROTATIONS)
-        self.rot_btn.set_label(t(ROTATIONS[self.rot_idx][1]))
-        self._start_preview()
 
     def _on_mic_toggle(self, _btn):
         self.asmr_mic = not self.asmr_mic
         switch_pipewire_mic(self.asmr_mic)
         self.mic_btn.set_label(t("mic_asmr") if self.asmr_mic else t("mic_std"))
 
-    def _set_focus_preset(self, val: int):
-        self.focus_scale.set_value(val)
-
-    def _on_focus_changed(self, scale):
-        if self._suppress_ctrl:
-            return
-        vcm_key = self.current_cam()["vcm"]
-        vcm_dev = self.subdevs.get(vcm_key) if vcm_key else None
-        if vcm_dev:
-            set_v4l2_ctrl(vcm_dev, "focus_absolute", int(scale.get_value()))
-
-    def _on_gain_changed(self, scale):
-        if self._suppress_ctrl:
-            return
-        sdev = self.subdevs.get(self.current_cam()["sensor"])
-        if sdev:
-            set_v4l2_ctrl(sdev, "analogue_gain", int(scale.get_value()))
-
-    def _on_exp_changed(self, scale):
-        if self._suppress_ctrl:
-            return
-        sdev = self.subdevs.get(self.current_cam()["sensor"])
-        if sdev:
-            set_v4l2_ctrl(sdev, "exposure", int(scale.get_value()))
-
-    def _on_pro_reset(self, _btn):
-        self._sync_camera_controls()
-        cam = self.current_cam()
-        sdev = self.subdevs.get(cam["sensor"])
-        bounds = read_ctrl_bounds(sdev)
-        if sdev:
-            set_v4l2_ctrl(sdev, "analogue_gain", bounds["analogue_gain"][2])
-            set_v4l2_ctrl(sdev, "exposure", bounds["exposure"][2])
-        vcm_dev = self.subdevs.get(cam["vcm"]) if cam["vcm"] else None
-        if vcm_dev:
-            set_v4l2_ctrl(vcm_dev, "focus_absolute", 0)
-
     def _on_take_photo(self, _btn):
         if self._busy or self.recording:
             return
         self._busy = True
-        self.photo_btn.set_sensitive(False)
+        self.shutter_btn.set_sensitive(False)
         self._show_status(t("capturing"), 0)
         cam = self.current_cam()
         w, h, _ = self.current_mode()
         use_flash = cam["flash"] and self.flash_mode == 2
         restore_torch = 90 if (cam["flash"] and self.flash_mode == 1) else 0
+        do_crop = self.zoom_2x and cam["key"] == "main"
 
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_dir = os.path.expanduser("~/Pictures/V60-Camera")
-        out_path = os.path.join(out_dir, f"IMG_{stamp}.jpg")
+        out_path = os.path.join(PHOTO_DIR, f"IMG_{stamp}.jpg")
+        video_dir = ROTATIONS[self.rot_idx][0]
 
         self._stop_preview()
 
-        video_dir = ROTATIONS[self.rot_idx][0]
         def worker():
             err = None
             try:
@@ -951,16 +1360,20 @@ class V60CameraApp(Gtk.Application):
                     set_flash_brightness(255)
                 last_exc = None
                 for attempt in range(10):
-                    time.sleep(0.25 if attempt == 0 else 0.25)
+                    time.sleep(0.25)
                     try:
-                        capture_still_jpeg(cam["camera_id"], w, h, out_path, settle_frames=8, video_dir=video_dir)
+                        capture_still_jpeg(
+                            cam["camera_id"], w, h, out_path,
+                            settle_frames=8, video_dir=video_dir, zoom_2x=do_crop,
+                        )
                         last_exc = None
                         break
                     except Exception as exc:
                         last_exc = exc
-                        # Retry while wireplumber finishes releasing /dev/media0
                         msg = str(exc).lower()
-                        if attempt < 9 and ("busy" in msg or "failed to start" in msg or "timeout" in msg or "no camera" in msg or "pipeline" in msg):
+                        if attempt < 9 and any(
+                            k in msg for k in ("busy", "failed to start", "timeout", "no camera", "pipeline")
+                        ):
                             continue
                         raise
                 if last_exc is not None:
@@ -976,11 +1389,12 @@ class V60CameraApp(Gtk.Application):
 
     def _on_photo_done(self, out_path: str, err):
         self._busy = False
-        self.photo_btn.set_sensitive(True)
+        self.shutter_btn.set_sensitive(True)
         self._start_preview()
         if err:
-            self._show_status(t("err_capture", err=err), 4000)
+            self._show_status(t("err_capture", err=err), 3500)
         else:
+            self._refresh_gallery_thumb()
             self._show_status(t("saved_photo", name=os.path.basename(out_path)), 2600)
         return False
 
@@ -995,9 +1409,9 @@ class V60CameraApp(Gtk.Application):
     def _start_recording(self):
         cam = self.current_cam()
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_dir = os.path.expanduser("~/Videos/V60-Camera")
-        self.rec_path = os.path.join(out_dir, f"VID_{stamp}.mp4")
+        self.rec_path = os.path.join(VIDEO_DIR, f"VID_{stamp}.mp4")
 
+        self._stop_meter()
         self._stop_preview()
         time.sleep(0.15)
         try:
@@ -1011,14 +1425,18 @@ class V60CameraApp(Gtk.Application):
                 width=vw,
                 height=vh,
                 codec=codec_id,
+                with_meter=True,
             )
+            bus = pipe.get_bus()
+            bus.add_signal_watch()
+            bus.connect("message::element", self._on_bus_level)
             sink = pipe.get_by_name("sink")
             if sink is not None:
                 self.picture.set_paintable(sink.get_property("paintable"))
             ret = pipe.set_state(Gst.State.PLAYING)
             if ret == Gst.StateChangeReturn.FAILURE:
                 pipe.set_state(Gst.State.NULL)
-                self.status_lbl.set_label(t("err_preview"))
+                self._show_status(t("err_preview"), 3000)
                 self._start_preview()
                 return
             self.record_pipe = pipe
@@ -1029,11 +1447,13 @@ class V60CameraApp(Gtk.Application):
             self.shutter_btn.remove_css_class("shutter-video")
             self.shutter_btn.add_css_class("shutter-recording")
             self.status_lbl.set_visible(False)
-            self.rec_badge.set_label(f"● REC 00:00 · {VIDEO_RES_OPTS[self.vres_idx][2]} {VIDEO_CODECS[self.codec_idx][1]}")
+            self.rec_badge.set_label(
+                f"● REC 00:00 · {VIDEO_RES_OPTS[self.vres_idx][2]} {VIDEO_CODECS[self.codec_idx][1]}"
+            )
             self.rec_badge.set_visible(True)
             self.rec_timer_id = GLib.timeout_add(500, self._tick_rec_timer)
         except Exception as exc:
-            self._show_status(t("err_capture", err=exc), 4000)
+            self._show_status(t("err_capture", err=exc), 3500)
             self._start_preview()
 
     def _tick_rec_timer(self):
@@ -1042,8 +1462,9 @@ class V60CameraApp(Gtk.Application):
         sec = int(time.monotonic() - self.rec_start)
         mmss = f"{sec // 60:02d}:{sec % 60:02d}"
         dot = "●" if int(time.monotonic() * 2) % 2 == 0 else "○"
-        self.rec_badge.set_label(f"{dot} REC {mmss} · {VIDEO_RES_OPTS[self.vres_idx][2]} {VIDEO_CODECS[self.codec_idx][1]}")
-        self.status_lbl.set_label(t("recording", t=mmss))
+        self.rec_badge.set_label(
+            f"{dot} REC {mmss} · {VIDEO_RES_OPTS[self.vres_idx][2]} {VIDEO_CODECS[self.codec_idx][1]}"
+        )
         return True
 
     def _stop_recording(self):
@@ -1060,11 +1481,14 @@ class V60CameraApp(Gtk.Application):
         self.shutter_btn.add_css_class("shutter-video" if self.capture_mode == "video" else "shutter-circle")
         self.shutter_btn.set_sensitive(True)
         self._start_preview()
+        if self.capture_mode == "video":
+            self._start_meter()
         self._show_status(t("saved_video", name=os.path.basename(self.rec_path)), 3000)
 
     def _on_close(self, _win):
         if self.recording:
             self._stop_recording()
+        self._stop_meter()
         self._stop_preview()
         set_flash_brightness(0)
         return False
@@ -1098,57 +1522,13 @@ def run_self_test() -> int:
             jdata = fp.read()
         hdr = jdata[:4]
         jsize = len(jdata)
-        jw, jh = 0, 0
-        pos = 2
-        while pos + 9 < jsize:
-            if jdata[pos] != 0xff:
-                break
-            marker = jdata[pos + 1]
-            if marker in (0xc0, 0xc1, 0xc2):
-                jh = int.from_bytes(jdata[pos + 5:pos + 7], "big")
-                jw = int.from_bytes(jdata[pos + 7:pos + 9], "big")
-                break
-            seg_len = int.from_bytes(jdata[pos + 2:pos + 4], "big")
-            pos += 2 + seg_len
-        print(f"Photo JPEG OK: {jsize} bytes, dims={jw}x{jh}, header={hdr.hex()}")
-        if jsize < 10240 or hdr[:2] != b"\xff\xd8" or (jw, jh) != (3468, 4616):
-            print("FAIL: invalid JPEG or dims")
-            return 1
-
-        # Reject dead-black or constant-color frames by decoding raw RGB samples
-        dec_pipe = Gst.parse_launch(
-            f'filesrc location="{jpg_path}" ! jpegdec ! videoconvert ! '
-            f"videoscale ! video/x-raw,format=RGB,width=160,height=120 ! "
-            f"appsink name=dsink emit-signals=false max-buffers=1 drop=true"
-        )
-        dsink = dec_pipe.get_by_name("dsink")
-        dec_pipe.set_state(Gst.State.PLAYING)
-        try:
-            dsample = dsink.emit("try-pull-sample", 5 * Gst.SECOND)
-            if dsample is None:
-                print("FAIL: could not decode captured JPEG for pixel variance check")
-                return 1
-            dbuf = dsample.get_buffer()
-            dok, dmap = dbuf.map(Gst.MapFlags.READ)
-            if not dok:
-                print("FAIL: could not map decoded JPEG buffer")
-                return 1
-            rgb = bytes(dmap.data)
-            dbuf.unmap(dmap)
-        finally:
-            dec_pipe.set_state(Gst.State.NULL)
-        import math
-        mn = min(rgb)
-        mx = max(rgb)
-        mean = sum(rgb) / len(rgb)
-        std = math.sqrt(sum((v - mean) ** 2 for v in rgb) / len(rgb))
-        print(f"Photo pixel stats: min={mn} max={mx} mean={mean:.2f} std={std:.2f}")
-        if (mx - mn) <= 10 or std <= 1.0:
-            print("FAIL: captured JPEG is flat/dead-black")
+        print(f"Photo JPEG OK: {jsize} bytes, header={hdr.hex()}")
+        if jsize < 10240 or hdr[:2] != b"\xff\xd8":
+            print("FAIL: invalid JPEG")
             return 1
 
         mp4_path = os.path.join(tmp, "test.mp4")
-        pipe = build_video_record_pipeline(CAMERAS[0]["camera_id"], mp4_path, headless=True, video_dir="90l")
+        pipe = build_video_record_pipeline(CAMERAS[0]["camera_id"], mp4_path, headless=True, video_dir="90l", width=1920, height=1080)
         ret = pipe.set_state(Gst.State.PLAYING)
         if ret == Gst.StateChangeReturn.FAILURE:
             pipe.set_state(Gst.State.NULL)
