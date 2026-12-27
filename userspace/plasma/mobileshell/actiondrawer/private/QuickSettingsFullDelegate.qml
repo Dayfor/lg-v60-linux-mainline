@@ -108,18 +108,20 @@ QuickSettingsDelegate {
             anchors.left: icon.right
             anchors.leftMargin: Kirigami.Units.smallSpacing * 1.5
 
-            MobileShell.MarqueeLabel {
+            Text {
                 Layout.fillWidth: true
-                inputText: root.text
+                text: root.text
+                elide: Text.ElideRight
                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.80
                 font.weight: Font.Bold
                 color: root.enabled ? V60Glass.GlassTheme.textOnAccent : V60Glass.GlassTheme.textPrimary
             }
 
-            MobileShell.MarqueeLabel {
-                inputText: root.status ? root.status : (root.enabled ? i18n("On") : i18n("Off"))
-                opacity: root.enabled ? 0.88 : 0.72
+            Text {
                 Layout.fillWidth: true
+                text: root.status ? root.status : (root.enabled ? i18n("On") : i18n("Off"))
+                elide: Text.ElideRight
+                opacity: root.enabled ? 0.88 : 0.72
                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.72
                 color: root.enabled ? V60Glass.GlassTheme.textOnAccent : V60Glass.GlassTheme.textSecondary
             }
