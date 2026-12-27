@@ -33,10 +33,11 @@ copy_if() {
 P1="$STAGE/lg-v60-userspace"
 mkdir -p "$P1/DEBIAN"
 
-for f in v60-thermal-manager.sh v60-perf v60-scale v60-dp-mode v60-hdmi-dock v60-audio-ctl v60-jack-switch; do
+for f in v60-thermal-manager.sh v60-perf v60-scale v60-dp-mode v60-hdmi-dock v60-audio-ctl v60-jack-switch v60-lte-data.sh v60-nfc-ctl; do
     copy_if "$REPO_ROOT/userspace/bin/$f" "$P1/usr/local/bin/$f" 755
 done
 copy_if "$REPO_ROOT/scripts/v60-verify-live.sh" "$P1/usr/local/bin/v60-verify-live.sh" 755
+copy_if "$REPO_ROOT/scripts/v60-verify-boot.sh" "$P1/usr/local/bin/v60-verify-boot.sh" 755
 
 for f in v60-power-tune v60-power-profile; do
     copy_if "$REPO_ROOT/userspace/sbin/$f" "$P1/usr/local/sbin/$f" 755
@@ -117,9 +118,11 @@ mkdir -p "$P2/DEBIAN"
 
 copy_if "$REPO_ROOT/userspace/bin/v60-first-boot-wizard.py" "$P2/usr/local/bin/v60-first-boot-wizard.py" 755
 copy_if "$REPO_ROOT/userspace/applications/system/v60-first-boot.desktop" "$P2/usr/share/applications/v60-first-boot.desktop" 644
-if [ -d "$REPO_ROOT/userspace/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale" ]; then
+if [ -d "$REPO_ROOT/userspace/plasma/quicksettings" ]; then
     mkdir -p "$P2/usr/share/plasma/quicksettings"
-    cp -a "$REPO_ROOT/userspace/plasma/quicksettings/org.kde.plasma.quicksetting.v60scale" "$P2/usr/share/plasma/quicksettings/"
+    for qs in "$REPO_ROOT"/userspace/plasma/quicksettings/org.kde.plasma.quicksetting.*; do
+        [ -d "$qs" ] && cp -a "$qs" "$P2/usr/share/plasma/quicksettings/"
+    done
 fi
 
 cat > "$P2/DEBIAN/control" <<EOF
