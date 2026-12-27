@@ -573,7 +573,8 @@ class V60CameraApp(Gtk.Application):
 
         # Lock portrait rotation while camera app is active (restore on close)
         self._prev_rotation = None
-        self._rot_guard_id = None
+        self._rot_stop = threading.Event()
+        self._rot_thread = None
         self._lock_portrait_rotation()
 
         # 1. LG V60 stock pure-black top bar: Gear | (16:9)/(4:3) oval | HDR | Flash | Timer
@@ -1231,16 +1232,25 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
-        zc = crop_filter(1280, 720, self.zoom_2x and cam["key"] == "main")
-        if self.hist_visible or self.capture_mode == "pro":
+        if self.zoom_2x and cam["key"] == "main":
+            zc = crop_filter(1280, 720, True)
             desc = (
                 f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
                 f"video/x-raw,width=1280,height=720 ! "
                 f"queue leaky=downstream max-size-buffers=1 ! "
                 f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
+                f"videoconvert ! gtk4paintablesink name=sink sync=false"
+            )
+        elif self.hist_visible or self.capture_mode == "pro":
+            desc = (
+                f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
+                f"video/x-raw,width=1280,height=720 ! "
+                f"queue leaky=downstream max-size-buffers=1 ! "
                 f"tee name=pt "
-                f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoconvert ! gtk4paintablesink name=sink "
-                f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoscale ! "
+                f"pt. ! queue leaky=downstream max-size-buffers=1 ! "
+                f"glupload ! glcolorconvert ! glvideoflip video-direction={video_dir} ! "
+                f"gtk4paintablesink name=sink sync=false "
+                f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoconvert ! videoscale ! "
                 f"video/x-raw,format=RGB,width=64,height=36 ! "
                 f"appsink name=hsink emit-signals=true max-buffers=1 drop=true sync=false"
             )
@@ -1249,8 +1259,8 @@ class V60CameraApp(Gtk.Application):
                 f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
                 f"video/x-raw,width=1280,height=720 ! "
                 f"queue leaky=downstream max-size-buffers=1 ! "
-                f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
-                f"videoconvert ! gtk4paintablesink name=sink"
+                f"glupload ! glcolorconvert ! glvideoflip video-direction={video_dir} ! "
+                f"gtk4paintablesink name=sink sync=false"
             )
         try:
             pipe = Gst.parse_launch(desc)
@@ -1324,6 +1334,8 @@ class V60CameraApp(Gtk.Application):
     def _on_hist_toggled(self, btn):
         self.hist_visible = btn.get_active()
         self.hist_area.set_visible(self.hist_visible)
+        if not self.recording and not self._busy:
+            self._start_preview()
 
     def _on_reticle_toggled(self, btn):
         self.reticle_visible = btn.get_active()
@@ -1832,41 +1844,38 @@ class V60CameraApp(Gtk.Application):
         self._show_status(t("saved_video", name=os.path.basename(self.rec_path)), 3000)
 
     def _lock_portrait_rotation(self):
-        try:
-            out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=3, stderr=subprocess.DEVNULL)
-            for line in out.splitlines():
-                if "Rotation:" in line:
-                    self._prev_rotation = line.split(":", 1)[1].strip()
-                    break
-            subprocess.run(
-                ["kscreen-doctor", "output.DSI-1.rotation.none"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
-            )
-            if self._rot_guard_id is None:
-                self._rot_guard_id = GLib.timeout_add(900, self._enforce_portrait_tick)
-        except Exception:
-            self._prev_rotation = None
+        def _guard_loop():
+            try:
+                out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=3, stderr=subprocess.DEVNULL)
+                for line in out.splitlines():
+                    if "Rotation:" in line:
+                        self._prev_rotation = line.split(":", 1)[1].strip()
+                        break
+                subprocess.run(
+                    ["kscreen-doctor", "output.DSI-1.rotation.none"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+            except Exception:
+                self._prev_rotation = None
+            while not self._rot_stop.wait(2.5):
+                try:
+                    out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=2, stderr=subprocess.DEVNULL)
+                    for line in out.splitlines():
+                        if "Rotation:" in line and line.split(":", 1)[1].strip() != "1":
+                            subprocess.run(
+                                ["kscreen-doctor", "output.DSI-1.rotation.none"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                            )
+                            break
+                except Exception:
+                    pass
 
-    def _enforce_portrait_tick(self):
-        try:
-            out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=2, stderr=subprocess.DEVNULL)
-            for line in out.splitlines():
-                if "Rotation:" in line:
-                    rot = line.split(":", 1)[1].strip()
-                    if rot != "1":
-                        subprocess.run(
-                            ["kscreen-doctor", "output.DSI-1.rotation.none"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
-                        )
-                    break
-        except Exception:
-            pass
-        return True
+        self._rot_stop.clear()
+        self._rot_thread = threading.Thread(target=_guard_loop, daemon=True)
+        self._rot_thread.start()
 
     def _restore_rotation(self):
-        if self._rot_guard_id is not None:
-            GLib.source_remove(self._rot_guard_id)
-            self._rot_guard_id = None
+        self._rot_stop.set()
         if not self._prev_rotation or self._prev_rotation == "1":
             return
         rot_map = {"1": "none", "2": "left", "4": "inverted", "8": "right"}
