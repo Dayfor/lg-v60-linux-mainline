@@ -33,3 +33,18 @@
 1. **ToF (`irs2381c`):** add `cam_cci1` (`0x7a`) DTS node, three fixed GPIO regulators (`3.3 V`, `3.6 V`, `1.8 V`), and a V4L2 subdev driver / `pmd` calibration loader.
 2. **Closed-loop OIS:** complete firmware/gyro stabilization hookup on `s5kgw1` / `lc898217xc`.
 3. **4K/60 fps & 3A tuning:** tune `libcamera` SoftISP/GPUISP pipelines and verify `v4l2h264enc`/`v4l2h265enc` throughput via `/dev/video14` and `/dev/video15`.
+
+## Verificación en vivo — ToF 3D `irs2381c` (`24-003d`)
+
+- **Causa raíz resuelta en `boot-v60-114.img`:** `pm8150b_gpios 10` (`vreg_cam_tof_vdd`, 3.3 V) estaba en `func1` + `open-drain` en lugar de `normal` + `push-pull`, por lo que el sensor no recibía alimentación al habilitar el regulador.
+- **Fix DTS (`sm8250-lge-timelm.dts`):** añadido pinctrl `cam_tof_vdd_en` (`pins = "gpio10"`, `function = "normal"`, `drive-push-pull`, `output-low`, `bias-disable`) en `vreg_cam_tof_vdd`, junto con la secuencia exacta de encendido extraída de `com.qti.sensormodule.irs2381c_4e.bin` (`VIO`/`VANA`/`VDIG`, `10 ms`, `MCLK 19.2 MHz`, `1 ms`, `RESET` release, `100 ms`).
+- **Resultado (`v60_irs2381c.ko` en `mobian@192.168.1.28`, `boot-v60-114.img` SHA-256 `714575443ac6bf166e537634c36dfb080dc519424cb6afed3760521ccc469ab9`):**
+  ```
+  gpio10: out  low  normal  vin-0 no pull  push-pull  low
+  v60-irs2381c 24-003d: irs2381c ACK addr=0x3d reg=0x0000 -> 0x0300
+  v60-irs2381c 24-003d: irs2381c ACK addr=0x3d reg=0x0001 -> 0x1000
+  v60-irs2381c 24-003d: irs2381c ACK addr=0x3d reg=0x0002 -> 0xa7da
+  v60-irs2381c 24-003d: irs2381c ACK addr=0x3d reg=0xa000 -> 0x0001
+  v60-irs2381c 24-003d: irs2381c ACK addr=0x3d reg=0xa024 -> 0x0000
+  ```
+- **Los 4 sensores de cámara físicos del LG V60 responden en hardware sobre Linux 7.2:** `s5kgw1`, `s5k3m5`, `s5k3j1` y ToF 3D `irs2381c` (`0x3d`).
