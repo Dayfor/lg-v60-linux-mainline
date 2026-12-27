@@ -1,6 +1,6 @@
 /*
- * V60Glass QuickSettings tile delegate for LG V60 ThinQ 5G (timelm)
- * Based on org.kde.plasma.private.mobileshell QuickSettingsFullDelegate.qml
+ * V60Glass QuickSettings tile delegate (pill style, mockup 05)
+ * LG V60 ThinQ 5G (timelm)
  */
 
 import QtQuick
@@ -12,12 +12,13 @@ import org.kde.v60.glass as V60Glass
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.private.mobileshell as MobileShell
 import org.kde.plasma.private.mobileshell.shellsettingsplugin as ShellSettings
-import org.kde.plasma.components 3.0 as PlasmaComponents
 
 QuickSettingsDelegate {
     id: root
 
-    padding: Kirigami.Units.smallSpacing * 2.2
+    padding: 0
+    leftPadding: 16
+    rightPadding: 14
     iconItem: icon
 
     // Semantic V60 accent palette per QuickSetting tile (mockup 05)
@@ -27,50 +28,34 @@ QuickSettingsDelegate {
             return V60Glass.GlassTheme.accentCyan
         if (key.indexOf("bluetooth") >= 0)
             return V60Glass.GlassTheme.accentViolet
-        if (key.indexOf("audio") >= 0 || key.indexOf("dac") >= 0 || key.indexOf("flash") >= 0 || key.indexOf("torch") >= 0 || key.indexOf("record") >= 0)
+        if (key.indexOf("audio") >= 0 || key.indexOf("sonido") >= 0 || key.indexOf("dac") >= 0 || key.indexOf("flash") >= 0 || key.indexOf("linterna") >= 0 || key.indexOf("record") >= 0)
             return V60Glass.GlassTheme.accentCoral
-        if (key.indexOf("power") >= 0 || key.indexOf("perf") >= 0 || key.indexOf("battery") >= 0 || key.indexOf("caffeine") >= 0 || key.indexOf("awake") >= 0)
+        if (key.indexOf("power") >= 0 || key.indexOf("perf") >= 0 || key.indexOf("bater") >= 0 || key.indexOf("battery") >= 0 || key.indexOf("molestar") >= 0 || key.indexOf("noctur") >= 0)
             return V60Glass.GlassTheme.accentOrange
-        if (key.indexOf("lte") >= 0 || key.indexOf("mobile") >= 0 || key.indexOf("data") >= 0 || key.indexOf("nfc") >= 0 || key.indexOf("hub") >= 0)
+        if (key.indexOf("lte") >= 0 || key.indexOf("datos") >= 0 || key.indexOf("mobile") >= 0 || key.indexOf("nfc") >= 0 || key.indexOf("hub") >= 0)
             return V60Glass.GlassTheme.accentGreen
         return V60Glass.GlassTheme.accentBlue
     }
 
-    zoomScale: (ShellSettings.Settings.animationsEnabled && mouseArea.pressed) ? 0.955 : 1
+    zoomScale: (ShellSettings.Settings.animationsEnabled && mouseArea.pressed) ? 0.96 : 1
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            radius: V60Glass.GlassTheme.tileRadius
-            border.pixelAligned: false
-            border.width: V60Glass.GlassTheme.borderWidth
-            border.color: root.enabled
-                ? Qt.lighter(root.v60Accent, 1.22)
-                : V60Glass.GlassTheme.specularBorder
-            color: {
-                if (root.enabled) {
-                    return mouseArea.pressed ? Qt.darker(root.v60Accent, 1.12) : root.v60Accent
-                }
-                return mouseArea.pressed
-                    ? V60Glass.GlassTheme.glassFillStrong
-                    : V60Glass.GlassTheme.glassFill
+    background: Rectangle {
+        anchors.fill: parent
+        radius: height / 2
+        border.pixelAligned: false
+        border.width: 1
+        border.color: root.enabled
+            ? Qt.lighter(root.v60Accent, 1.25)
+            : Qt.rgba(1.0, 1.0, 1.0, 0.24)
+        color: {
+            if (root.enabled) {
+                return mouseArea.pressed ? Qt.darker(root.v60Accent, 1.12) : root.v60Accent
             }
-            Behavior on color { ColorAnimation { duration: 150 } }
+            return mouseArea.pressed
+                ? Qt.rgba(1.0, 1.0, 1.0, 0.24)
+                : Qt.rgba(1.0, 1.0, 1.0, 0.14)
         }
-
-        // Subtle top specular highlight (zero per-tile GPU blur overhead)
-        Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: Math.min(parent.height * 0.45, 28)
-            radius: V60Glass.GlassTheme.tileRadius
-            visible: !root.enabled && !V60Glass.GlassTheme.highContrast
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: V60Glass.GlassTheme.innerHighlight }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
+        Behavior on color { ColorAnimation { duration: 150 } }
     }
 
     MobileShell.HapticsEffect {
@@ -93,11 +78,11 @@ QuickSettingsDelegate {
             id: icon
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            implicitWidth: Kirigami.Units.iconSizes.smallMedium
-            implicitHeight: width
+            implicitWidth: 22
+            implicitHeight: 22
             source: root.icon
             isMask: true
-            color: root.enabled ? V60Glass.GlassTheme.textOnAccent : V60Glass.GlassTheme.textPrimary
+            color: "#FFFFFF"
         }
 
         ColumnLayout {
@@ -106,24 +91,23 @@ QuickSettingsDelegate {
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.left: icon.right
-            anchors.leftMargin: Kirigami.Units.smallSpacing * 1.5
+            anchors.leftMargin: 12
 
             Text {
                 Layout.fillWidth: true
                 text: root.text
                 elide: Text.ElideRight
-                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.80
+                font.pixelSize: 13
                 font.weight: Font.Bold
-                color: root.enabled ? V60Glass.GlassTheme.textOnAccent : V60Glass.GlassTheme.textPrimary
+                color: "#FFFFFF"
             }
 
             Text {
                 Layout.fillWidth: true
                 text: root.status ? root.status : (root.enabled ? i18n("On") : i18n("Off"))
                 elide: Text.ElideRight
-                opacity: root.enabled ? 0.88 : 0.72
-                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.72
-                color: root.enabled ? V60Glass.GlassTheme.textOnAccent : V60Glass.GlassTheme.textSecondary
+                font.pixelSize: 11
+                color: root.enabled ? Qt.rgba(1, 1, 1, 0.90) : Qt.rgba(1, 1, 1, 0.68)
             }
         }
     }
