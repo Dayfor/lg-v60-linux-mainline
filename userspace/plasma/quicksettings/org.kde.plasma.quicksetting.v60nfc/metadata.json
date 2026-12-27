@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "V60 Mobian"
+            }
+        ],
+        "Description": "Toggle LG V60 NXP NFC controller (nfc0 / neard)",
+        "Icon": "nfc",
+        "Id": "org.kde.plasma.quicksetting.v60nfc",
+        "License": "GPL",
+        "Name": "V60 NFC"
+    }
+}

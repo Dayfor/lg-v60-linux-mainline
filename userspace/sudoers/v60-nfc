@@ -1,0 +1,5 @@
+# Allow sudo group members to toggle NFC (nfc0) without password
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-nfc-ctl is-active
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-nfc-ctl start
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-nfc-ctl stop
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-nfc-ctl toggle

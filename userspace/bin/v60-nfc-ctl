@@ -1,0 +1,57 @@
+#!/bin/bash
+# LG V60 ThinQ 5G (NXP NCI nfc0) — Safe NFC toggle helper for Plasma QuickSetting
+set -u
+
+NFC_DEV="nfc0"
+RFKILL="/usr/sbin/rfkill"
+NFCTOOL="/usr/bin/nfctool"
+[ -x "$RFKILL" ] || RFKILL="$(command -v rfkill || echo rfkill)"
+[ -x "$NFCTOOL" ] || NFCTOOL="$(command -v nfctool || echo nfctool)"
+
+cmd_is_active() {
+    if [ ! -d "/sys/class/nfc/$NFC_DEV" ]; then
+        echo "0"
+        return 0
+    fi
+    if "$NFCTOOL" -d "$NFC_DEV" -l 2>/dev/null | grep -qi "Powered: Yes"; then
+        echo "1"
+    else
+        echo "0"
+    fi
+}
+
+cmd_start() {
+    "$RFKILL" unblock nfc >/dev/null 2>&1 || true
+    sleep 0.2
+    "$NFCTOOL" -d "$NFC_DEV" -1 >/dev/null 2>&1
+}
+
+cmd_stop() {
+    "$NFCTOOL" -d "$NFC_DEV" -0 >/dev/null 2>&1 || true
+    "$RFKILL" block nfc >/dev/null 2>&1 || true
+}
+
+case "${1:-is-active}" in
+    is-active)
+        cmd_is_active
+        ;;
+    start)
+        cmd_start && echo "1" || echo "0"
+        ;;
+    stop)
+        cmd_stop
+        echo "0"
+        ;;
+    toggle)
+        if [ "$(cmd_is_active)" = "1" ]; then
+            cmd_stop
+            echo "0"
+        else
+            cmd_start && echo "1" || echo "0"
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {is-active|start|stop|toggle}" >&2
+        exit 1
+        ;;
+esac
