@@ -7,7 +7,7 @@
             }
         ],
         "Description": "Toggle LG V60 NXP NFC controller (nfc0 / neard)",
-        "Icon": "nfc",
+        "Icon": "network-wireless-hotspot-symbolic",
         "Id": "org.kde.plasma.quicksetting.v60nfc",
         "License": "GPL",
         "Name": "V60 NFC"

@@ -13,7 +13,7 @@ QS.QuickSetting {
     readonly property string statusCmd: "sudo -n /usr/local/bin/v60-nfc-ctl is-active"
 
     text: "NFC"
-    icon: "nfc"
+    icon: "network-wireless-hotspot-symbolic"
     status: activeState ? (isSpanish ? "Activo" : "On") : (isSpanish ? "Apagado" : "Off")
     enabled: activeState
     available: true
