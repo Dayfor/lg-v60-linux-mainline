@@ -1133,18 +1133,10 @@ class V60CameraApp(Gtk.Application):
 
         sdev = self.subdevs.get(cam["sensor"])
         self.ctrl_bounds = read_ctrl_bounds(sdev)
-        # Keep initial analogue_gain sane (avoid libcamera SoftISP slamming gain=16 -> R/G/B hot pixels)
-        gmin, gmax, _gdef = self.ctrl_bounds["analogue_gain"]
-        emin, emax, edef = self.ctrl_bounds["exposure"]
-        safe_gain = max(gmin, min(gmax, 2))
-        safe_exp = max(emin, min(emax, min(edef, 1800)))
-        self.pro_iso = safe_gain
-        self.pro_exp = safe_exp
+        self.pro_iso = self.ctrl_bounds["analogue_gain"][2]
+        self.pro_exp = self.ctrl_bounds["exposure"][2]
         self.pro_focus = 0
         self.pro_ev = 0.0
-        if sdev:
-            set_v4l2_ctrl(sdev, "analogue_gain", safe_gain)
-            set_v4l2_ctrl(sdev, "exposure", safe_exp)
         self._update_top_chips()
         self._update_pro_labels()
         if self.pro_strip.get_visible():
