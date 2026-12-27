@@ -779,20 +779,17 @@ class V60CameraApp(Gtk.Application):
         bottom_dock.set_valign(Gtk.Align.END)
         bottom_dock.set_halign(Gtk.Align.FILL)
 
-        # Row 1: Grid | centered circular x1.0 lens pill | Histogram
-        lens_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        lens_row.set_margin_start(22)
-        lens_row.set_margin_end(22)
+        # Row 1: Grid | centered circular lens pill | Histogram (Gtk.CenterBox -> never overflows 408px!)
+        lens_row = Gtk.CenterBox()
+        lens_row.set_margin_start(16)
+        lens_row.set_margin_end(16)
         lens_row.set_margin_top(6)
-        lens_row.set_homogeneous(True)
 
-        quick_grid_box = Gtk.Box(halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
         q_grid = Gtk.ToggleButton(label="▦")
         q_grid.add_css_class("lg-circle-icon")
         q_grid.set_active(self.grid_visible)
         q_grid.connect("toggled", self._on_grid_toggled)
-        quick_grid_box.append(q_grid)
-        lens_row.append(quick_grid_box)
+        lens_row.set_start_widget(q_grid)
 
         self.lens_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self.lens_pill.add_css_class("lens-pill")
@@ -809,15 +806,13 @@ class V60CameraApp(Gtk.Application):
             btn.connect("clicked", lambda b, k=key: self._on_lens_selected(k, b))
             self.lens_pill.append(btn)
             self.lens_btns[key] = btn
-        lens_row.append(self.lens_pill)
+        lens_row.set_center_widget(self.lens_pill)
 
-        quick_hist_box = Gtk.Box(halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
         q_hist = Gtk.ToggleButton(label="◔")
         q_hist.add_css_class("lg-circle-icon")
         q_hist.set_active(self.hist_visible)
         q_hist.connect("toggled", self._on_hist_toggled)
-        quick_hist_box.append(q_hist)
-        lens_row.append(quick_hist_box)
+        lens_row.set_end_widget(q_hist)
         bottom_dock.append(lens_row)
 
         # Collapsible PRO MANUAL strip sits cleanly inside dock above modes
@@ -877,7 +872,7 @@ class V60CameraApp(Gtk.Application):
         bottom_dock.append(self.pro_strip)
 
         # Row 2: Signature LG V60 mode row (active mode inside solid WHITE pill!)
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         mode_row.add_css_class("mode-row")
         mode_row.set_halign(Gtk.Align.CENTER)
         for mk, mlbl in (
@@ -896,49 +891,38 @@ class V60CameraApp(Gtk.Application):
         bottom_dock.append(mode_row)
 
         # Row 3: Circular gallery thumb | LG translucent shutter ring | Circular flip button
-        shutter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        shutter_row = Gtk.CenterBox()
         shutter_row.add_css_class("shutter-bar")
-        shutter_row.set_homogeneous(True)
+        shutter_row.set_margin_start(28)
+        shutter_row.set_margin_end(28)
 
-        gal_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.gallery_btn = Gtk.Button()
         self.gallery_btn.add_css_class("gallery-btn")
         self.gallery_btn.set_size_request(48, 48)
         self.gallery_btn.set_halign(Gtk.Align.CENTER)
         self.gallery_btn.set_valign(Gtk.Align.CENTER)
-        self.gallery_btn.set_hexpand(False)
-        self.gallery_btn.set_vexpand(False)
         self.gallery_pic = Gtk.Picture()
         self.gallery_pic.set_content_fit(Gtk.ContentFit.COVER)
         self.gallery_pic.set_size_request(42, 42)
         self.gallery_btn.set_child(self.gallery_pic)
         self.gallery_btn.connect("clicked", self._on_open_gallery)
-        gal_box.append(self.gallery_btn)
-        shutter_row.append(gal_box)
+        shutter_row.set_start_widget(self.gallery_btn)
 
-        shut_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.shutter_btn = Gtk.Button(label="")
         self.shutter_btn.add_css_class("shutter-circle")
         self.shutter_btn.set_size_request(74, 74)
         self.shutter_btn.set_halign(Gtk.Align.CENTER)
         self.shutter_btn.set_valign(Gtk.Align.CENTER)
-        self.shutter_btn.set_hexpand(False)
-        self.shutter_btn.set_vexpand(False)
         self.shutter_btn.connect("clicked", self._on_primary_shutter)
-        shut_box.append(self.shutter_btn)
-        shutter_row.append(shut_box)
+        shutter_row.set_center_widget(self.shutter_btn)
 
-        flip_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.flip_btn = Gtk.Button(label="↻")
         self.flip_btn.add_css_class("flip-btn")
         self.flip_btn.set_size_request(48, 48)
         self.flip_btn.set_halign(Gtk.Align.CENTER)
         self.flip_btn.set_valign(Gtk.Align.CENTER)
-        self.flip_btn.set_hexpand(False)
-        self.flip_btn.set_vexpand(False)
         self.flip_btn.connect("clicked", self._on_flip_camera)
-        flip_box.append(self.flip_btn)
-        shutter_row.append(flip_box)
+        shutter_row.set_end_widget(self.flip_btn)
 
         bottom_dock.append(shutter_row)
         vf_overlay.add_overlay(bottom_dock)
@@ -990,9 +974,9 @@ class V60CameraApp(Gtk.Application):
         .pro-scale-lbl { font-size: 10px; color: #9ca3af; font-weight: 700; }
         .pro-auto-btn { background-color: #1c1c1c; color: #38bdf8; border: 1px solid #334155; border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: bold; }
         .mode-row { background-color: transparent; padding: 4px 0 4px 0; }
-        .mode-tab { background: transparent; background-image: none; border: none; color: rgba(255,255,255,0.88); font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 9999px; }
+        .mode-tab { background: transparent; background-image: none; border: none; color: rgba(255,255,255,0.88); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 9999px; }
         .mode-tab-active { background-color: #ffffff; color: #000000; font-weight: 800; border-radius: 9999px; }
-        .shutter-bar { background-color: transparent; padding: 6px 20px 14px 20px; }
+        .shutter-bar { background-color: transparent; padding: 6px 0 14px 0; }
         .gallery-btn { background-color: rgba(0,0,0,0.45); background-image: none; border: 2px solid rgba(255,255,255,0.85); border-radius: 9999px; padding: 1px; }
         .flip-btn { background-color: rgba(0,0,0,0.38); background-image: none; color: #ffffff; border: 1px solid rgba(255,255,255,0.28); border-radius: 9999px; min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; }
         .shutter-circle { background-color: rgba(25,25,25,0.45); background-image: none; border: 3.5px solid #ffffff; border-radius: 9999px; min-width: 74px; min-height: 74px; padding: 0; }
