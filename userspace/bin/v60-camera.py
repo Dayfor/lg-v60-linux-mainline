@@ -393,6 +393,7 @@ def build_video_record_pipeline(
     video_dir: str = "90l",
     width: int = 1280,
     height: int = 720,
+    fps: int = 30,
     codec: str = "h264",
     with_meter: bool = False,
 ):
@@ -414,7 +415,7 @@ def build_video_record_pipeline(
         f"t. ! queue leaky=downstream max-size-buffers=2 ! "
         f"videoconvert ! videoflip video-direction={video_dir} ! {preview_branch} "
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
-        f"video/x-raw,format=NV12,framerate=30/1 ! "
+        f"video/x-raw,format=NV12,framerate={fps}/1 ! "
         f"{enc_chain} ! queue ! mux. "
         f"pulsesrc ! audioconvert ! audioresample ! {lvl}avenc_aac ! queue ! mux. "
         f'mp4mux name=mux ! filesink location="{out_path}"'
@@ -466,6 +467,8 @@ class V60CameraApp(Gtk.Application):
         self.flash_mode = 0  # 0=off, 1=torch, 2=flash-on-capture
         self.rot_idx = 2     # fixed 90l (270°) upright portrait
         self.vres_idx = 1    # default 1080p Venus HW encode
+        self.vfps_opts = [30, 60]
+        self.vfps_idx = 1    # default 60 fps (verified live via s5kgw1 M[8]!)
         self.codec_idx = 0   # default H.264
         self.asmr_mic = False
         self.recording = False
@@ -650,6 +653,11 @@ class V60CameraApp(Gtk.Application):
         self.codec_btn.add_css_class("chip-btn")
         self.codec_btn.connect("clicked", self._on_codec_cycle)
         srow2.append(self.codec_btn)
+
+        self.vfps_btn = Gtk.Button(label=f"{self.vfps_opts[self.vfps_idx]} fps")
+        self.vfps_btn.add_css_class("chip-btn")
+        self.vfps_btn.connect("clicked", self._on_vfps_cycle)
+        srow2.append(self.vfps_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.add_css_class("chip-btn")
@@ -1010,7 +1018,8 @@ class V60CameraApp(Gtk.Application):
         if self.capture_mode == "video":
             vr = VIDEO_RES_OPTS[self.vres_idx][2]
             vc = VIDEO_CODECS[self.codec_idx][1]
-            self.res_chip_btn.set_label(f"{vr}30 · {vc}")
+            vf = self._effective_fps()
+            self.res_chip_btn.set_label(f"{vr}{vf} · {vc}")
         else:
             self.res_chip_btn.set_label(self.current_mode()[2])
 
@@ -1563,6 +1572,17 @@ class V60CameraApp(Gtk.Application):
         self.vres_btn.set_label(VIDEO_RES_OPTS[self.vres_idx][2])
         self._update_top_chips()
 
+    def _effective_fps(self) -> int:
+        # 4K stays at 30 fps until M[7] (53.4 fps) is wired; 720p/1080p verified live at 60 fps
+        if VIDEO_RES_OPTS[self.vres_idx][0] >= 3840:
+            return 30
+        return self.vfps_opts[self.vfps_idx]
+
+    def _on_vfps_cycle(self, _btn):
+        self.vfps_idx = (self.vfps_idx + 1) % len(self.vfps_opts)
+        self.vfps_btn.set_label(f"{self.vfps_opts[self.vfps_idx]} fps")
+        self._update_top_chips()
+
     def _on_codec_cycle(self, _btn):
         self.codec_idx = (self.codec_idx + 1) % len(VIDEO_CODECS)
         self.codec_btn.set_label(VIDEO_CODECS[self.codec_idx][1])
@@ -1723,6 +1743,7 @@ class V60CameraApp(Gtk.Application):
         time.sleep(0.15)
         try:
             vw, vh, _ = VIDEO_RES_OPTS[self.vres_idx]
+            vf = self._effective_fps()
             codec_id = VIDEO_CODECS[self.codec_idx][0]
             pipe = build_video_record_pipeline(
                 cam["camera_id"],
@@ -1731,6 +1752,7 @@ class V60CameraApp(Gtk.Application):
                 video_dir=ROTATIONS[self.rot_idx][0],
                 width=vw,
                 height=vh,
+                fps=vf,
                 codec=codec_id,
                 with_meter=True,
             )
