@@ -1573,9 +1573,7 @@ class V60CameraApp(Gtk.Application):
         self._update_top_chips()
 
     def _effective_fps(self) -> int:
-        # 4K stays at 30 fps until M[7] (53.4 fps) is wired; 720p/1080p verified live at 60 fps
-        if VIDEO_RES_OPTS[self.vres_idx][0] >= 3840:
-            return 30
+        # 720p, 1080p (M[8]) and 4K (M[7]) all verified live at 60 fps via Venus HW
         return self.vfps_opts[self.vfps_idx]
 
     def _on_vfps_cycle(self, _btn):
