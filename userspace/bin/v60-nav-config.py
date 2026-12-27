@@ -851,12 +851,16 @@ class NavConfigApp(QMainWindow):
         if want:
             kwrite_mobile("General", "navigationPanelEnabled", "false")
             kwrite_mobile("General", "gesturePanelEnabled", "false")
+            subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run(["systemctl", "--user", "enable", "--now", "v60-android-navbar.service"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
             subprocess.run(["systemctl", "--user", "disable", "--now", "v60-android-navbar.service"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             kwrite_mobile("General", "navigationPanelEnabled", "true")
+            subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._refresh_system_controls()
 
     def _set_haptic_ms(self, ms):
