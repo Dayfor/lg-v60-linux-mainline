@@ -17,10 +17,15 @@
 | **Front VCM / AF** | `qcom,actuator1` | `dw9807 23-000c` (`v4l-subdev28`, runtime PM fixed) | Working |
 | **Rear Flash** | `qcom,camera-flash` | `white:flash` (`v4l-subdev26`) | Working |
 | **Rear ToF (Depth)** | **`irs2381c`** (Infineon REAL3 / pmd, `cci1` master `1`, addr `0x7a`, `csiphy3`, `mclk3` 19.2 MHz, `tlmm 97`/`109`, `camera_tof_vdd_ldo` 3.3 V, `camera_tof_illu_vdd_ldo` 3.6 V, `camera_rear_wide_tof_io_ldo` 1.8 V) | Not yet enabled | WIP |
-| **HW Video Decoder** | Qualcomm Venus | `qcom-venus-decoder` (`/dev/video14`) | Active |
-| **HW Video Encoder** | Qualcomm Venus | `qcom-venus-encoder` (`/dev/video15`) | Active |
+| **HW Video Decoder** | Qualcomm Venus | `qcom-venus-decoder` (`/dev/video14`, `H264`/`VP80`/`HEVC`, up to `8192×8192`) | **Working** |
+| **HW Video Encoder** | Qualcomm Venus | `qcom-venus-encoder` (`/dev/video15`, `NV12`/`Q08C`, up to `8192×8192`) | **Working** |
 
-> **Audit correction:** The rear Time-of-Flight sensor in stock `kona-timelm-camera_revb.dtsi` is **`irs2381c`** (`0x7a`, `cam_cci1`, Infineon REAL3), not `IMX518`.
+> **Verified live Venus HW encode + decode (`7.2.0 #107`, GStreamer V4L2):**
+> - `v4l2h264enc` + `v4l2h264dec` (`1080p` & **`4K 3840×2160@30`**): **`PASS`**
+> - `v4l2h265enc` + `v4l2h265dec` (**`4K 3840×2160@30`**): **`PASS`**
+> - All four GStreamer plugins (`v4l2h264enc`, `v4l2h265enc`, `v4l2h264dec`, `v4l2h265dec`) present and verified.
+
+> **Audit correction:** The rear Time-of-Flight sensor in stock `kona-timelm-camera_revb.dtsi` is **`irs2381c`** (`0x7a`, `cam_cci1`, Infineon REAL3), not `IMX518`. Note: the 1.8 V IO regulator (`vreg_cam_rear_w_io`, `tlmm 98`) is already present in `sm8250-lge-timelm.dts`; only `camera_tof_vdd_ldo` (`3.3 V`, `pm8150b_gpios 10`, `vin-supply = <&vreg_bob>`) and `camera_tof_illu_vdd_ldo` (`3.6 V`, `pm8150l_gpios 1`) remain to be added.
 
 ---
 
