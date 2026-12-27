@@ -576,7 +576,7 @@ class V60CameraApp(Gtk.Application):
         self._rot_guard_id = None
         self._lock_portrait_rotation()
 
-        # 1. Minimal pure-black LG stock top bar: Gear | 4:3 | HDR | Flash | Timer
+        # 1. LG V60 stock pure-black top bar: Gear | (16:9)/(4:3) oval | HDR | Flash | Timer
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         top_bar.add_css_class("cam-topbar")
         top_bar.set_homogeneous(True)
@@ -587,12 +587,16 @@ class V60CameraApp(Gtk.Application):
         top_bar.append(gear_btn)
 
         self.aspect_btn = Gtk.Button(label="4:3")
-        self.aspect_btn.add_css_class("lg-top-chip")
+        self.aspect_btn.add_css_class("lg-oval-pill")
+        self.aspect_btn.set_halign(Gtk.Align.CENTER)
+        self.aspect_btn.set_valign(Gtk.Align.CENTER)
         self.aspect_btn.connect("clicked", self._on_aspect_toggle)
         top_bar.append(self.aspect_btn)
 
         self.hdr_btn = Gtk.ToggleButton(label="HDR")
-        self.hdr_btn.add_css_class("lg-top-toggle")
+        self.hdr_btn.add_css_class("lg-oval-toggle")
+        self.hdr_btn.set_halign(Gtk.Align.CENTER)
+        self.hdr_btn.set_valign(Gtk.Align.CENTER)
         self.hdr_btn.connect("toggled", self._on_hdr_toggled)
         top_bar.append(self.hdr_btn)
 
@@ -769,36 +773,54 @@ class V60CameraApp(Gtk.Application):
         self.status_lbl.set_can_target(False)
         vf_overlay.add_overlay(self.status_lbl)
 
-        # Floating focal-length lens pill (0.5x 12mm | 1x 26mm | 2x 52mm)
-        self.lens_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        # Signature LG V60 translucent bottom dock overlaid right on the viewfinder
+        bottom_dock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        bottom_dock.add_css_class("lg-bottom-scrim")
+        bottom_dock.set_valign(Gtk.Align.END)
+        bottom_dock.set_halign(Gtk.Align.FILL)
+
+        # Row 1: Grid | centered circular x1.0 lens pill | Histogram
+        lens_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        lens_row.set_margin_start(22)
+        lens_row.set_margin_end(22)
+        lens_row.set_margin_top(6)
+        lens_row.set_homogeneous(True)
+
+        quick_grid_box = Gtk.Box(halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
+        q_grid = Gtk.ToggleButton(label="▦")
+        q_grid.add_css_class("lg-circle-icon")
+        q_grid.set_active(self.grid_visible)
+        q_grid.connect("toggled", self._on_grid_toggled)
+        quick_grid_box.append(q_grid)
+        lens_row.append(quick_grid_box)
+
+        self.lens_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self.lens_pill.add_css_class("lens-pill")
         self.lens_pill.set_halign(Gtk.Align.CENTER)
-        self.lens_pill.set_valign(Gtk.Align.END)
-        self.lens_pill.set_margin_bottom(12)
-        for key, top_txt, sub_txt in (
-            ("0.5x", "0.5x", "12mm"),
-            ("1x", "1x", "26mm"),
-            ("2x", "2x", "52mm"),
+        self.lens_pill.set_valign(Gtk.Align.CENTER)
+        for key, top_txt in (
+            ("0.5x", "0.5x"),
+            ("1x", "x1.0"),
+            ("2x", "2x"),
         ):
-            btn = Gtk.ToggleButton()
+            btn = Gtk.ToggleButton(label=top_txt)
             btn.add_css_class("lens-btn")
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-            l1 = Gtk.Label(label=top_txt)
-            l1.add_css_class("lens-top")
-            l2 = Gtk.Label(label=sub_txt)
-            l2.add_css_class("lens-sub")
-            v.append(l1)
-            v.append(l2)
-            btn.set_child(v)
             btn.set_active(key == "1x")
             btn.connect("clicked", lambda b, k=key: self._on_lens_selected(k, b))
             self.lens_pill.append(btn)
             self.lens_btns[key] = btn
-        vf_overlay.add_overlay(self.lens_pill)
+        lens_row.append(self.lens_pill)
 
-        root.append(vf_overlay)
+        quick_hist_box = Gtk.Box(halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
+        q_hist = Gtk.ToggleButton(label="◔")
+        q_hist.add_css_class("lg-circle-icon")
+        q_hist.set_active(self.hist_visible)
+        q_hist.connect("toggled", self._on_hist_toggled)
+        quick_hist_box.append(q_hist)
+        lens_row.append(quick_hist_box)
+        bottom_dock.append(lens_row)
 
-        # 3. Horizontal PRO MANUAL instrument strip (matches reference mockup)
+        # Collapsible PRO MANUAL strip sits cleanly inside dock above modes
         self.pro_strip = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.pro_strip.add_css_class("pro-strip")
         self.pro_strip.set_visible(False)
@@ -852,18 +874,17 @@ class V60CameraApp(Gtk.Application):
         rst_btn.connect("clicked", self._on_pro_reset)
         ctrl_row.append(rst_btn)
         self.pro_strip.append(ctrl_row)
+        bottom_dock.append(self.pro_strip)
 
-        root.append(self.pro_strip)
-
-        # 4. Mode carousel row (NOCHE · VIDEO · FOTO · PRO MANUAL)
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        # Row 2: Signature LG V60 mode row (active mode inside solid WHITE pill!)
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         mode_row.add_css_class("mode-row")
         mode_row.set_halign(Gtk.Align.CENTER)
         for mk, mlbl in (
-            ("night", t("night")),
-            ("video", t("video")),
-            ("photo", t("photo")),
-            ("pro", t("pro")),
+            ("night", "Noche"),
+            ("video", "Video"),
+            ("photo", "Foto"),
+            ("pro", "Manual"),
         ):
             mb = Gtk.Button(label=mlbl)
             mb.add_css_class("mode-tab")
@@ -872,9 +893,9 @@ class V60CameraApp(Gtk.Application):
             mb.connect("clicked", lambda _b, k=mk: self._set_capture_mode(k))
             mode_row.append(mb)
             self.mode_tab_btns[mk] = mb
-        root.append(mode_row)
+        bottom_dock.append(mode_row)
 
-        # 5. Classic flagship bottom shutter bar: Real Thumbnail | Shutter | Flip
+        # Row 3: Circular gallery thumb | LG translucent shutter ring | Circular flip button
         shutter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         shutter_row.add_css_class("shutter-bar")
         shutter_row.set_homogeneous(True)
@@ -889,7 +910,7 @@ class V60CameraApp(Gtk.Application):
         self.gallery_btn.set_vexpand(False)
         self.gallery_pic = Gtk.Picture()
         self.gallery_pic.set_content_fit(Gtk.ContentFit.COVER)
-        self.gallery_pic.set_size_request(44, 44)
+        self.gallery_pic.set_size_request(42, 42)
         self.gallery_btn.set_child(self.gallery_pic)
         self.gallery_btn.connect("clicked", self._on_open_gallery)
         gal_box.append(self.gallery_btn)
@@ -898,7 +919,7 @@ class V60CameraApp(Gtk.Application):
         shut_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.shutter_btn = Gtk.Button(label="")
         self.shutter_btn.add_css_class("shutter-circle")
-        self.shutter_btn.set_size_request(72, 72)
+        self.shutter_btn.set_size_request(74, 74)
         self.shutter_btn.set_halign(Gtk.Align.CENTER)
         self.shutter_btn.set_valign(Gtk.Align.CENTER)
         self.shutter_btn.set_hexpand(False)
@@ -919,7 +940,9 @@ class V60CameraApp(Gtk.Application):
         flip_box.append(self.flip_btn)
         shutter_row.append(flip_box)
 
-        root.append(shutter_row)
+        bottom_dock.append(shutter_row)
+        vf_overlay.add_overlay(bottom_dock)
+        root.append(vf_overlay)
 
         self._refresh_gallery_thumb()
         self._sync_camera_controls()
@@ -931,11 +954,14 @@ class V60CameraApp(Gtk.Application):
         css = b"""
         window { background-color: #000000; color: #f5f5f5; }
         .cam-topbar { background-color: #000000; padding: 6px 6px; }
-        .lg-top-icon { background: transparent; border: none; color: #f3f4f6; font-size: 16px; min-height: 36px; border-radius: 18px; }
+        .lg-top-icon { background: transparent; background-image: none; border: none; color: #f3f4f6; font-size: 16px; min-height: 36px; border-radius: 18px; }
         .lg-top-icon:checked { color: #fbbf24; }
-        .lg-top-chip { background: transparent; border: 1px solid rgba(255,255,255,0.45); color: #f3f4f6; border-radius: 6px; padding: 0 6px; margin: 6px 6px; font-size: 11px; font-weight: bold; }
-        .lg-top-toggle { background: transparent; border: 1px solid rgba(255,255,255,0.28); color: rgba(255,255,255,0.72); border-radius: 6px; padding: 0 6px; margin: 6px 4px; font-size: 11px; font-weight: bold; }
-        .lg-top-toggle:checked { color: #fbbf24; border-color: #fbbf24; background-color: rgba(251,191,36,0.14); }
+        .lg-oval-pill { background: transparent; background-image: none; border: 1.5px solid rgba(255,255,255,0.75); color: #ffffff; border-radius: 9999px; padding: 1px 8px; min-height: 22px; font-size: 10px; font-weight: bold; }
+        .lg-oval-toggle { background: transparent; background-image: none; border: 1.5px solid rgba(255,255,255,0.45); color: rgba(255,255,255,0.82); border-radius: 9999px; padding: 1px 8px; min-height: 22px; font-size: 10px; font-weight: bold; }
+        .lg-oval-toggle:checked { background-color: #ffffff; color: #000000; border-color: #ffffff; }
+        .lg-bottom-scrim { background-color: rgba(0,0,0,0.42); padding: 4px 0 8px 0; }
+        .lg-circle-icon { background-color: rgba(0,0,0,0.38); background-image: none; border: 1px solid rgba(255,255,255,0.28); color: #ffffff; border-radius: 9999px; min-width: 34px; min-height: 34px; padding: 0; font-size: 14px; }
+        .lg-circle-icon:checked { background-color: rgba(255,255,255,0.92); color: #000000; }
         .vu-overlay { background-color: rgba(0,0,0,0.58); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 4px 6px; }
         .aperture-badge { background-color: rgba(0,0,0,0.58); color: #f9fafb; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 3px 8px; font-size: 10px; font-weight: bold; }
         .countdown-lbl { color: #ffffff; font-size: 72px; font-weight: bold; text-shadow: 0 2px 12px rgba(0,0,0,0.85); }
@@ -950,11 +976,9 @@ class V60CameraApp(Gtk.Application):
         .chip-btn { background-color: #1b1b1b; color: #e5e7eb; border: 1px solid #303030; border-radius: 8px; padding: 5px 6px; font-size: 11px; font-weight: 600; }
         .chip-btn:checked { background-color: #1e293b; color: #38bdf8; border-color: #38bdf8; }
         .viewfinder { background-color: #000000; }
-        .lens-pill { background-color: rgba(12,12,12,0.72); border: 1px solid rgba(255,255,255,0.16); border-radius: 24px; padding: 3px 6px; }
-        .lens-btn { background: transparent; border: none; color: rgba(255,255,255,0.78); min-width: 48px; min-height: 36px; border-radius: 18px; padding: 2px 6px; }
-        .lens-btn:checked { background-color: rgba(255,255,255,0.18); color: #38bdf8; }
-        .lens-top { font-size: 12px; font-weight: bold; }
-        .lens-sub { font-size: 9px; opacity: 0.78; }
+        .lens-pill { background-color: rgba(0,0,0,0.38); border: 1px solid rgba(255,255,255,0.28); border-radius: 9999px; padding: 2px 4px; }
+        .lens-btn { background: transparent; background-image: none; border: none; color: rgba(255,255,255,0.78); min-width: 38px; min-height: 28px; border-radius: 9999px; padding: 0 8px; font-size: 11px; font-weight: 700; }
+        .lens-btn:checked { background-color: rgba(255,255,255,0.92); color: #000000; }
         .rec-badge { background-color: rgba(220,38,38,0.92); color: #ffffff; border-radius: 12px; padding: 3px 12px; font-weight: bold; font-size: 11px; }
         .status-toast { background-color: rgba(0,0,0,0.72); color: #ffffff; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 4px 12px; font-size: 11px; }
         .pro-strip { background-color: #0b0b0b; border-top: 1px solid #222222; border-bottom: 1px solid #181818; padding: 6px 4px 4px 4px; }
@@ -965,15 +989,15 @@ class V60CameraApp(Gtk.Application):
         .pro-tile-active .pro-tile-val { color: #38bdf8; }
         .pro-scale-lbl { font-size: 10px; color: #9ca3af; font-weight: 700; }
         .pro-auto-btn { background-color: #1c1c1c; color: #38bdf8; border: 1px solid #334155; border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: bold; }
-        .mode-row { background-color: #000000; padding: 10px 0 4px 0; }
-        .mode-tab { background: transparent; border: none; color: rgba(255,255,255,0.52); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; padding: 4px 4px; }
-        .mode-tab-active { color: #fbbf24; border-bottom: 2px solid #fbbf24; border-radius: 0; }
-        .shutter-bar { background-color: #000000; padding: 8px 18px 18px 18px; }
-        .gallery-btn { background-color: #1a1a1a; background-image: none; border: 1px solid #3a3a3a; border-radius: 10px; padding: 1px; }
-        .flip-btn { background-color: #151515; background-image: none; color: #f3f4f6; border: 1px solid #383838; border-radius: 24px; min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; }
-        .shutter-circle { background-color: #ffffff; background-image: none; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 9999px; min-width: 72px; min-height: 72px; padding: 0; }
-        .shutter-video { background-color: #ef4444; background-image: none; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 9999px; min-width: 72px; min-height: 72px; padding: 0; }
-        .shutter-recording { background-color: #ef4444; background-image: none; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 14px; min-width: 58px; min-height: 58px; padding: 0; }
+        .mode-row { background-color: transparent; padding: 4px 0 4px 0; }
+        .mode-tab { background: transparent; background-image: none; border: none; color: rgba(255,255,255,0.88); font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 9999px; }
+        .mode-tab-active { background-color: #ffffff; color: #000000; font-weight: 800; border-radius: 9999px; }
+        .shutter-bar { background-color: transparent; padding: 6px 20px 14px 20px; }
+        .gallery-btn { background-color: rgba(0,0,0,0.45); background-image: none; border: 2px solid rgba(255,255,255,0.85); border-radius: 9999px; padding: 1px; }
+        .flip-btn { background-color: rgba(0,0,0,0.38); background-image: none; color: #ffffff; border: 1px solid rgba(255,255,255,0.28); border-radius: 9999px; min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; }
+        .shutter-circle { background-color: rgba(25,25,25,0.45); background-image: none; border: 3.5px solid #ffffff; border-radius: 9999px; min-width: 74px; min-height: 74px; padding: 0; }
+        .shutter-video { background-color: #ef4444; background-image: none; border: 3.5px solid #ffffff; border-radius: 9999px; min-width: 74px; min-height: 74px; padding: 0; }
+        .shutter-recording { background-color: #ef4444; background-image: none; border: 3.5px solid #ffffff; border-radius: 16px; min-width: 60px; min-height: 60px; padding: 0; }
         """
         prov = Gtk.CssProvider()
         prov.load_from_data(css)
