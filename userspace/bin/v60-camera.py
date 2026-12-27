@@ -27,6 +27,8 @@ import tempfile
 import threading
 import time
 
+from PIL import Image, ImageChops, ImageOps
+
 from v60_i18n import detect_lang
 
 import gi
@@ -108,6 +110,7 @@ CAMERAS = [
 STRINGS = {
     "es": {
         "title": "Cámara Pro V60",
+        "night": "NOCHE",
         "video": "VIDEO",
         "photo": "FOTO",
         "pro": "PRO MANUAL",
@@ -118,7 +121,11 @@ STRINGS = {
         "mic_asmr": "Mic: ASMR",
         "ready": "Listo",
         "capturing": "Capturando...",
+        "capturing_hdr": "HDR (3 exposiciones)...",
+        "capturing_night": "Noche (apilando 3 frames)...",
         "saved_photo": "Guardada: {name}",
+        "saved_hdr": "HDR guardado: {name}",
+        "saved_night": "Noche guardada: {name}",
         "saved_video": "Video guardado: {name}",
         "recording": "REC {t}",
         "err_preview": "Error de vista previa",
@@ -127,6 +134,7 @@ STRINGS = {
     },
     "en": {
         "title": "V60 Pro Camera",
+        "night": "NIGHT",
         "video": "VIDEO",
         "photo": "PHOTO",
         "pro": "PRO MANUAL",
@@ -137,7 +145,11 @@ STRINGS = {
         "mic_asmr": "Mic: ASMR",
         "ready": "Ready",
         "capturing": "Capturing...",
+        "capturing_hdr": "HDR (3 exposures)...",
+        "capturing_night": "Night (stacking 3 frames)...",
         "saved_photo": "Saved: {name}",
+        "saved_hdr": "HDR saved: {name}",
+        "saved_night": "Night saved: {name}",
         "saved_video": "Saved video: {name}",
         "recording": "REC {t}",
         "err_preview": "Preview error",
@@ -261,6 +273,34 @@ def switch_pipewire_mic(use_asmr: bool) -> bool:
         timeout=3,
     )
     return res.returncode == 0
+
+
+def fuse_hdr_images(paths: list, out_path: str) -> None:
+    """Real 3-frame exposure-bracketed HDR blend using Pillow (shadows + mid + highlights)."""
+    imgs = [Image.open(p).convert("RGB") for p in paths]
+    if len(imgs) < 3:
+        imgs[0].save(out_path, "JPEG", quality=93)
+        return
+    under, mid, over = imgs[0], imgs[1], imgs[2]
+    # Luminance mask from mid frame: dark regions pull from overexposed, bright from underexposed
+    luma = mid.convert("L")
+    hi_mask = luma.point(lambda v: max(0, min(255, int((v - 135) * 2.2))))
+    lo_mask = luma.point(lambda v: max(0, min(255, int((110 - v) * 2.2))))
+    merged = Image.composite(over, mid, lo_mask)
+    merged = Image.composite(under, merged, hi_mask)
+    # Gentle local contrast polish
+    merged = ImageOps.autocontrast(merged, cutoff=0.5)
+    merged.save(out_path, "JPEG", quality=93)
+
+
+def stack_night_images(paths: list, out_path: str) -> None:
+    """Real multi-frame averaging stack to reduce sensor noise in low-light Night mode."""
+    imgs = [Image.open(p).convert("RGB") for p in paths]
+    acc = imgs[0]
+    for i, im in enumerate(imgs[1:], start=2):
+        acc = Image.blend(acc, im, 1.0 / i)
+    acc = ImageOps.autocontrast(acc, cutoff=0.4)
+    acc.save(out_path, "JPEG", quality=93)
 
 
 def compute_rgb_histogram(rgb_bytes: bytes, bins: int = HIST_BINS):
@@ -394,8 +434,11 @@ def stop_recording_pipeline(pipe) -> None:
 def find_latest_photo() -> str:
     if not os.path.isdir(PHOTO_DIR):
         return ""
-    files = sorted(glob.glob(os.path.join(PHOTO_DIR, "IMG_*.jpg")))
-    return files[-1] if files else ""
+    files = glob.glob(os.path.join(PHOTO_DIR, "*.jpg"))
+    if not files:
+        return ""
+    files.sort(key=lambda p: os.path.getmtime(p))
+    return files[-1]
 
 
 def fmt_exposure_shutter(val: int) -> str:
@@ -435,11 +478,16 @@ class V60CameraApp(Gtk.Application):
         self._suppress_ctrl = False
         self._toast_timer_id = None
 
-        # Overlay toggles
+        # Overlay & capture feature toggles
         self.grid_visible = True
         self.hist_visible = True
-        self.reticle_visible = True
+        self.hist_rgb_mode = True   # True=RGB, False=Luma (click histogram to toggle)
+        self.reticle_visible = False
+        self.hdr_enabled = False
+        self.aspect_16_9 = False
         self.settings_visible = False
+        self._tap_focus_xy = None   # (x, y) while tap-to-focus box is visible
+        self._tap_focus_timer = None
 
         # Live telemetry state
         self._hist_data = ([0.0] * HIST_BINS, [0.0] * HIST_BINS, [0.0] * HIST_BINS)
@@ -469,6 +517,8 @@ class V60CameraApp(Gtk.Application):
         self.lens_pill = None
         self.sensor_lbl = None
         self.res_chip_btn = None
+        self.hdr_btn = None
+        self.aspect_btn = None
         self.settings_box = None
         self.status_lbl = None
         self.lens_btns = {}
@@ -507,25 +557,35 @@ class V60CameraApp(Gtk.Application):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.set_child(root)
 
-        # 1. Top hardware telemetry bar (Sensor chip | Res/Video chip | Live VU meter | Gear)
-        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        # 1. Clean top bar: Sensor | HDR | Aspect (4:3/16:9) | Res/Codec | Live VU | Gear
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         top_bar.add_css_class("cam-topbar")
 
         self.sensor_lbl = Gtk.Label(label=self.current_cam()["chip_label"])
         self.sensor_lbl.add_css_class("hud-chip")
         top_bar.append(self.sensor_lbl)
 
+        self.hdr_btn = Gtk.ToggleButton(label="HDR")
+        self.hdr_btn.add_css_class("hud-toggle-btn")
+        self.hdr_btn.connect("toggled", self._on_hdr_toggled)
+        top_bar.append(self.hdr_btn)
+
+        self.aspect_btn = Gtk.Button(label="4:3")
+        self.aspect_btn.add_css_class("hud-chip-btn")
+        self.aspect_btn.connect("clicked", self._on_aspect_toggle)
+        top_bar.append(self.aspect_btn)
+
         self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
         self.res_chip_btn.add_css_class("hud-chip-btn")
         self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
         top_bar.append(self.res_chip_btn)
 
-        # Real stereo audio VU meter
-        vu_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        # Real stereo audio VU meter (active in Video/recording)
+        vu_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
         vu_box.add_css_class("vu-box")
         vu_box.set_hexpand(True)
         self.vu_area = Gtk.DrawingArea()
-        self.vu_area.set_content_height(20)
+        self.vu_area.set_content_height(18)
         self.vu_area.set_hexpand(True)
         self.vu_area.set_draw_func(self._draw_vu, None)
         vu_box.append(self.vu_area)
@@ -614,18 +674,25 @@ class V60CameraApp(Gtk.Application):
         self.reticle_area.set_draw_func(self._draw_reticle, None)
         vf_overlay.add_overlay(self.reticle_area)
 
-        # Real-time RGB Histogram (top-left translucent card)
+        # Real-time RGB/Luma Histogram (top-left translucent card — tap to switch RGB/Luma)
         self.hist_area = Gtk.DrawingArea()
-        self.hist_area.set_content_width(106)
-        self.hist_area.set_content_height(52)
+        self.hist_area.set_content_width(102)
+        self.hist_area.set_content_height(48)
         self.hist_area.set_halign(Gtk.Align.START)
         self.hist_area.set_valign(Gtk.Align.START)
         self.hist_area.set_margin_start(10)
         self.hist_area.set_margin_top(10)
-        self.hist_area.set_can_target(False)
         self.hist_area.set_visible(self.hist_visible)
         self.hist_area.set_draw_func(self._draw_histogram, None)
+        hist_click = Gtk.GestureClick()
+        hist_click.connect("pressed", self._on_hist_clicked)
+        self.hist_area.add_controller(hist_click)
         vf_overlay.add_overlay(self.hist_area)
+
+        # Tap-to-focus gesture on viewfinder
+        tap_click = Gtk.GestureClick()
+        tap_click.connect("pressed", self._on_viewfinder_tap)
+        self.picture.add_controller(tap_click)
 
         # Live REC badge
         self.rec_badge = Gtk.Label(label="")
@@ -733,11 +800,16 @@ class V60CameraApp(Gtk.Application):
 
         root.append(self.pro_strip)
 
-        # 4. Mode carousel row (VIDEO · FOTO · PRO MANUAL)
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+        # 4. Mode carousel row (NOCHE · VIDEO · FOTO · PRO MANUAL)
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         mode_row.add_css_class("mode-row")
         mode_row.set_halign(Gtk.Align.CENTER)
-        for mk, mlbl in (("video", t("video")), ("photo", t("photo")), ("pro", t("pro"))):
+        for mk, mlbl in (
+            ("night", t("night")),
+            ("video", t("video")),
+            ("photo", t("photo")),
+            ("pro", t("pro")),
+        ):
             mb = Gtk.Button(label=mlbl)
             mb.add_css_class("mode-tab")
             if mk == self.capture_mode:
@@ -792,7 +864,9 @@ class V60CameraApp(Gtk.Application):
         window { background-color: #000000; color: #f5f5f5; }
         .cam-topbar { background-color: #0a0a0a; padding: 8px 8px; border-bottom: 1px solid #1a1a1a; }
         .hud-chip { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: bold; }
-        .hud-chip-btn { background-color: #161616; color: #f5f5f5; border: 1px solid #333333; border-radius: 6px; padding: 3px 8px; font-size: 10px; font-weight: bold; min-height: 26px; }
+        .hud-chip-btn { background-color: #161616; color: #f5f5f5; border: 1px solid #333333; border-radius: 6px; padding: 3px 7px; font-size: 10px; font-weight: bold; min-height: 26px; }
+        .hud-toggle-btn { background-color: #161616; color: #a1a1aa; border: 1px solid #333333; border-radius: 6px; padding: 3px 7px; font-size: 10px; font-weight: bold; min-height: 26px; }
+        .hud-toggle-btn:checked { background-color: rgba(251,191,36,0.18); color: #fbbf24; border-color: #fbbf24; }
         .vu-box { background-color: #111111; border: 1px solid #262626; border-radius: 6px; padding: 2px 5px; }
         .gear-btn { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; min-width: 30px; min-height: 26px; font-size: 14px; }
         .gear-btn:checked { color: #38bdf8; border-color: #38bdf8; }
@@ -1217,7 +1291,74 @@ class V60CameraApp(Gtk.Application):
             cr.line_to(width, y)
         cr.stroke()
 
+    def _on_hdr_toggled(self, btn):
+        self.hdr_enabled = btn.get_active()
+        self._show_status("HDR ON (3 exp)" if self.hdr_enabled else "HDR OFF", 1200)
+
+    def _on_aspect_toggle(self, _btn):
+        if self.recording:
+            return
+        self.aspect_16_9 = not self.aspect_16_9
+        self.aspect_btn.set_label("16:9" if self.aspect_16_9 else "4:3")
+        modes = self.current_cam()["modes"]
+        target = "16:9" if self.aspect_16_9 else "4:3"
+        for i, (_w, _h, lbl) in enumerate(modes):
+            if target in lbl:
+                self.mode_idx = i
+                break
+        self._update_top_chips()
+
+    def _on_hist_clicked(self, _gesture, _n_press, _x, _y):
+        self.hist_rgb_mode = not self.hist_rgb_mode
+        self.hist_area.queue_draw()
+        self._show_status("Histograma: RGB" if self.hist_rgb_mode else "Histograma: Luma", 1100)
+
+    def _on_viewfinder_tap(self, _gesture, _n_press, x, y):
+        if self.recording:
+            return
+        self._tap_focus_xy = (x, y)
+        self.reticle_area.set_visible(True)
+        self.reticle_area.queue_draw()
+        if self._tap_focus_timer is not None:
+            GLib.source_remove(self._tap_focus_timer)
+        self._tap_focus_timer = GLib.timeout_add(2000, self._clear_tap_focus)
+        # Gentle real VCM focus nudge on tap when camera has actuator
+        cam = self.current_cam()
+        vcm_dev = self.subdevs.get(cam["vcm"]) if cam["vcm"] else None
+        if vcm_dev:
+            # Map vertical tap ratio roughly to close-mid-far VCM step
+            h = max(1.0, self.picture.get_height())
+            pos = int(max(80, min(900, 120 + (y / h) * 700)))
+            self.pro_focus = pos
+            set_v4l2_ctrl(vcm_dev, "focus_absolute", pos)
+            self._update_pro_labels()
+
+    def _clear_tap_focus(self):
+        self._tap_focus_timer = None
+        self._tap_focus_xy = None
+        self.reticle_area.set_visible(self.reticle_visible)
+        self.reticle_area.queue_draw()
+        return False
+
     def _draw_reticle(self, _area, cr, width, height, _data):
+        if self._tap_focus_xy is not None:
+            tx, ty = self._tap_focus_xy
+            half = 28.0
+            corner = 10.0
+            cr.set_source_rgba(0.98, 0.80, 0.08, 0.92)
+            cr.set_line_width(1.8)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    px, py = tx + sx * half, ty + sy * half
+                    cr.move_to(px, py)
+                    cr.line_to(px - sx * corner, py)
+                    cr.move_to(px, py)
+                    cr.line_to(px, py - sy * corner)
+            cr.stroke()
+            cr.arc(tx, ty, 2.5, 0, 6.2831853)
+            cr.fill()
+        if not self.reticle_visible:
+            return
         cx, cy = width / 2.0, height / 2.0
         r = 34.0
         # Outer cyan ring
@@ -1243,7 +1384,7 @@ class V60CameraApp(Gtk.Application):
         cr.stroke()
 
     def _draw_histogram(self, _area, cr, width, height, _data):
-        # Translucent dark rounded card
+        # Translucent dark card
         cr.set_source_rgba(0.05, 0.06, 0.08, 0.62)
         cr.rectangle(0, 0, width, height)
         cr.fill()
@@ -1260,11 +1401,17 @@ class V60CameraApp(Gtk.Application):
         plot_h = max(1.0, height - 2 * pad_y)
         dx = plot_w / max(1, n - 1)
 
-        for vals, rgba in (
-            (b_vals, (0.23, 0.51, 0.96, 0.50)),
-            (g_vals, (0.13, 0.77, 0.37, 0.50)),
-            (r_vals, (0.94, 0.27, 0.27, 0.55)),
-        ):
+        if self.hist_rgb_mode:
+            series = (
+                (b_vals, (0.23, 0.51, 0.96, 0.50)),
+                (g_vals, (0.13, 0.77, 0.37, 0.50)),
+                (r_vals, (0.94, 0.27, 0.27, 0.55)),
+            )
+        else:
+            luma = [(r_vals[i] + g_vals[i] + b_vals[i]) / 3.0 for i in range(n)]
+            series = ((luma, (0.92, 0.94, 0.96, 0.75)),)
+
+        for vals, rgba in series:
             cr.set_source_rgba(*rgba)
             cr.move_to(pad_x, height - pad_y)
             for i, v in enumerate(vals):
@@ -1340,15 +1487,28 @@ class V60CameraApp(Gtk.Application):
             return
         self._busy = True
         self.shutter_btn.set_sensitive(False)
-        self._show_status(t("capturing"), 0)
+        is_night = self.capture_mode == "night"
+        is_hdr = self.hdr_enabled and not is_night
+        if is_night:
+            self._show_status(t("capturing_night"), 0)
+        elif is_hdr:
+            self._show_status(t("capturing_hdr"), 0)
+        else:
+            self._show_status(t("capturing"), 0)
+
         cam = self.current_cam()
+        sdev = self.subdevs.get(cam["sensor"])
+        bounds = read_ctrl_bounds(sdev)
+        emin, emax, edef = bounds["exposure"]
+        gmin, gmax, gdef = bounds["analogue_gain"]
         w, h, _ = self.current_mode()
-        use_flash = cam["flash"] and self.flash_mode == 2
+        use_flash = cam["flash"] and self.flash_mode == 2 and not is_night
         restore_torch = 90 if (cam["flash"] and self.flash_mode == 1) else 0
         do_crop = self.zoom_2x and cam["key"] == "main"
 
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_path = os.path.join(PHOTO_DIR, f"IMG_{stamp}.jpg")
+        prefix = "NIGHT" if is_night else ("HDR" if is_hdr else "IMG")
+        out_path = os.path.join(PHOTO_DIR, f"{prefix}_{stamp}.jpg")
         video_dir = ROTATIONS[self.rot_idx][0]
 
         self._stop_preview()
@@ -1358,36 +1518,74 @@ class V60CameraApp(Gtk.Application):
             try:
                 if use_flash:
                     set_flash_brightness(255)
-                last_exc = None
-                for attempt in range(10):
-                    time.sleep(0.25)
-                    try:
-                        capture_still_jpeg(
-                            cam["camera_id"], w, h, out_path,
-                            settle_frames=8, video_dir=video_dir, zoom_2x=do_crop,
-                        )
-                        last_exc = None
-                        break
-                    except Exception as exc:
-                        last_exc = exc
-                        msg = str(exc).lower()
-                        if attempt < 9 and any(
-                            k in msg for k in ("busy", "failed to start", "timeout", "no camera", "pipeline")
-                        ):
-                            continue
-                        raise
-                if last_exc is not None:
-                    raise last_exc
+                if is_hdr or is_night:
+                    os.makedirs(PHOTO_DIR, exist_ok=True)
+                    with tempfile.TemporaryDirectory() as td:
+                        frames = []
+                        if is_hdr:
+                            exps = [
+                                max(emin, int(edef * 0.45)),
+                                edef,
+                                min(emax, int(edef * 2.1)),
+                            ]
+                            for idx, ev_exp in enumerate(exps):
+                                if sdev:
+                                    set_v4l2_ctrl(sdev, "exposure", ev_exp)
+                                fp = os.path.join(td, f"h{idx}.jpg")
+                                time.sleep(0.22)
+                                capture_still_jpeg(
+                                    cam["camera_id"], w, h, fp,
+                                    settle_frames=4, video_dir=video_dir, zoom_2x=do_crop,
+                                )
+                                frames.append(fp)
+                            fuse_hdr_images(frames, out_path)
+                        else:
+                            if sdev:
+                                set_v4l2_ctrl(sdev, "exposure", emax)
+                                set_v4l2_ctrl(sdev, "analogue_gain", min(gmax, max(8, gdef)))
+                            for idx in range(3):
+                                fp = os.path.join(td, f"n{idx}.jpg")
+                                time.sleep(0.22)
+                                capture_still_jpeg(
+                                    cam["camera_id"], w, h, fp,
+                                    settle_frames=4, video_dir=video_dir, zoom_2x=do_crop,
+                                )
+                                frames.append(fp)
+                            stack_night_images(frames, out_path)
+                    if sdev:
+                        set_v4l2_ctrl(sdev, "exposure", edef)
+                        set_v4l2_ctrl(sdev, "analogue_gain", gdef)
+                else:
+                    last_exc = None
+                    for attempt in range(10):
+                        time.sleep(0.25)
+                        try:
+                            capture_still_jpeg(
+                                cam["camera_id"], w, h, out_path,
+                                settle_frames=8, video_dir=video_dir, zoom_2x=do_crop,
+                            )
+                            last_exc = None
+                            break
+                        except Exception as exc:
+                            last_exc = exc
+                            msg = str(exc).lower()
+                            if attempt < 9 and any(
+                                k in msg for k in ("busy", "failed to start", "timeout", "no camera", "pipeline")
+                            ):
+                                continue
+                            raise
+                    if last_exc is not None:
+                        raise last_exc
             except Exception as exc:
                 err = str(exc)
             finally:
                 if use_flash:
                     set_flash_brightness(restore_torch)
-                GLib.idle_add(self._on_photo_done, out_path, err)
+                GLib.idle_add(self._on_photo_done, out_path, err, prefix)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_photo_done(self, out_path: str, err):
+    def _on_photo_done(self, out_path: str, err, prefix: str = "IMG"):
         self._busy = False
         self.shutter_btn.set_sensitive(True)
         self._start_preview()
@@ -1395,7 +1593,8 @@ class V60CameraApp(Gtk.Application):
             self._show_status(t("err_capture", err=err), 3500)
         else:
             self._refresh_gallery_thumb()
-            self._show_status(t("saved_photo", name=os.path.basename(out_path)), 2600)
+            key = "saved_hdr" if prefix == "HDR" else ("saved_night" if prefix == "NIGHT" else "saved_photo")
+            self._show_status(t(key, name=os.path.basename(out_path)), 2600)
         return False
 
     def _on_toggle_video(self, _btn):
