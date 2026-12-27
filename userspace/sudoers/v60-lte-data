@@ -1,0 +1,6 @@
+# Allow sudo group members to toggle the LG V60 SDX55M LTE data helper without password
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-lte-data.sh is-active
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-lte-data.sh status
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-lte-data.sh toggle
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-lte-data.sh stop
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/v60-lte-data.sh start *

@@ -56,8 +56,12 @@ cmd_start() {
     local NODE="${2:-3}"
     local DEV="qrtr://${NODE}"
 
+    if [ -z "$APN" ] && [ -r /etc/v60-lte-apn ]; then
+        APN=$(head -n 1 /etc/v60-lte-apn | tr -d '[:space:]')
+    fi
+
     if [ -z "$APN" ]; then
-        echo "Usage: $0 start <apn> [qrtr_node]" >&2
+        echo "Usage: $0 start <apn> [qrtr_node]  (or set /etc/v60-lte-apn)" >&2
         exit 1
     fi
 
@@ -163,9 +167,28 @@ cmd_status() {
     fi
 }
 
+cmd_is_active() {
+    if [ -f "$STATE_FILE" ] && ip link show "$RMNET_IF" >/dev/null 2>&1; then
+        echo "1"
+    else
+        echo "0"
+    fi
+}
+
+cmd_toggle() {
+    if [ "$(cmd_is_active)" = "1" ]; then
+        cmd_stop >/dev/null 2>&1 || cmd_stop
+        echo "0"
+    else
+        cmd_start "${1:-}" "${2:-3}" >/dev/null 2>&1 && echo "1" || echo "0"
+    fi
+}
+
 case "${1:-status}" in
-    start)  shift; cmd_start "$@" ;;
-    stop)   cmd_stop ;;
-    status) cmd_status ;;
-    *)      echo "Usage: $0 {start <apn> [qrtr_node]|stop|status}" >&2; exit 1 ;;
+    start)     shift; cmd_start "$@" ;;
+    stop)      cmd_stop ;;
+    status)    cmd_status ;;
+    is-active) cmd_is_active ;;
+    toggle)    shift; cmd_toggle "$@" ;;
+    *)         echo "Usage: $0 {start <apn> [qrtr_node]|stop|status|is-active|toggle [apn]}" >&2; exit 1 ;;
 esac

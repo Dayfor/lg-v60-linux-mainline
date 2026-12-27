@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KPackage/GenericQML",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "V60 Mobian"
+            }
+        ],
+        "Description": "Toggle LG V60 SDX55M 4G LTE IPv6 mobile data (rmnet0/QMAP)",
+        "Icon": "network-mobile-100",
+        "Id": "org.kde.plasma.quicksetting.v60lte",
+        "License": "GPL",
+        "Name": "V60 LTE Data"
+    }
+}
