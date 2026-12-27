@@ -7,18 +7,18 @@
 
 ## Verified Hardware Map (Stock DTS vs. Mainline Live)
 
-| Component | Stock (`kona-timelm-camera_revb.dtsi`) | Mainline Live (`7.2.0`) | Status |
-|---|---|---|---|
-| **Rear Main (64 MP)** | `qcom,cam-sensor` on `cam_cci0` (`s5kgw1`) | `s5kgw1 21-003d` (`v4l-subdev24`) | Working |
-| **Rear Main VCM / AF** | `qcom,actuator0` (`cam_vaf` 3.0 V) | `lc898217xc 21-0072` (`v4l-subdev25`) | Working |
-| **Rear Main OIS** | `qcom,ois0` (`cam_vaf` + `cam_v_custom1` 3.0 V) | `s5kgw1_ois_fw.h` present in repo | Partial / WIP |
-| **Rear Ultrawide (13 MP)** | `qcom,cam-sensor` (`eeprom_wide`) | `s5k3m5 22-0010` (`v4l-subdev29`) | Working |
-| **Front Selfie (10 MP)** | `qcom,cam-sensor` (`actuator_vt`) | `s5k3j1 23-002d` (`v4l-subdev27`) | Working |
-| **Front VCM / AF** | `qcom,actuator1` | `dw9807 23-000c` (`v4l-subdev28`, runtime PM fixed) | Working |
-| **Rear Flash** | `qcom,camera-flash` | `white:flash` (`v4l-subdev26`) | Working |
-| **Rear ToF (Depth)** | **`irs2381c`** (Infineon REAL3 / pmd, `cci1` master `1`, addr `0x7a`, `csiphy3`, `mclk3` 19.2 MHz, `tlmm 97`/`109`, `camera_tof_vdd_ldo` 3.3 V, `camera_tof_illu_vdd_ldo` 3.6 V, `camera_rear_wide_tof_io_ldo` 1.8 V) | Not yet enabled | WIP |
-| **HW Video Decoder** | Qualcomm Venus | `qcom-venus-decoder` (`/dev/video14`, `H264`/`VP80`/`HEVC`, up to `8192×8192`) | **Working** |
-| **HW Video Encoder** | Qualcomm Venus | `qcom-venus-encoder` (`/dev/video15`, `NV12`/`Q08C`, up to `8192×8192`) | **Working** |
+| Component | Stock (`kona-timelm-camera_revb.dtsi`) | Specs (Optics) | Mainline Live (`7.2.0`) | Status |
+|---|---|---|---|---|
+| **Rear Main (64 MP)** | `qcom,cam-sensor` on `cam_cci0` (`s5kgw1`) | `9248×6936`, `1/1.72"`, `0.8 µm` (`1.6 µm` 4-in-1), `f/1.8`, `26–27 mm`, `78°`, Dual Pixel PDAF, OIS+EIS | `s5kgw1 21-003d` (`v4l-subdev24`) | Working |
+| **Rear Main VCM / AF** | `qcom,actuator0` (`cam_vaf` 3.0 V) | AF actuator | `lc898217xc 21-0072` (`v4l-subdev25`) | Working |
+| **Rear Main OIS** | `qcom,ois0` (`cam_vaf` + `cam_v_custom1` 3.0 V) | Optical stabilization | `s5kgw1_ois_fw.h` present in repo | Partial / WIP |
+| **Rear Ultrawide (13 MP)** | `qcom,cam-sensor` (`eeprom_wide`) | `4160×3120`, `1/3.4"`, `1.00 µm`, `f/1.9`, `12 mm`, `117°`, Fixed Focus | `s5k3m5 22-0010` (`v4l-subdev29`) | Working |
+| **Front Selfie (10 MP)** | `qcom,cam-sensor` (`actuator_vt`) | `3648×2736`, `1/3.1"`, `1.22 µm`, `f/1.9`, `30 mm`, `72.5°` | `s5k3j1 23-002d` (`v4l-subdev27`) | Working |
+| **Front VCM / AF** | `qcom,actuator1` | AF actuator | `dw9807 23-000c` (`v4l-subdev28`, runtime PM fixed) | Working |
+| **Rear Flash** | `qcom,camera-flash` | LED flash | `white:flash` (`v4l-subdev26`) | Working |
+| **Rear ToF 3D / Z-Cam** | **`irs2381c`** (Infineon REAL3 / pmd, `cci1` master `1`, `0x7a`→`0x3d`, `csiphy3`, `mclk3` 19.2 MHz, `tlmm 97`/`109`) | `0.3 MP` (`240×160` HQVGA), `1/4"`, `14 µm`, `f/1.4`, `80°`, IR depth | `24-003d` + 3 regulators live (`v60_irs2381c.ko` probe) | Bringing up |
+| **HW Video Decoder** | Qualcomm Venus | Up to `8192×8192` (`H264`/`VP80`/`HEVC`) | `qcom-venus-decoder` (`/dev/video14`) | **Working** |
+| **HW Video Encoder** | Qualcomm Venus | Up to `8192×8192` (`NV12`/`Q08C`) | `qcom-venus-encoder` (`/dev/video15`) | **Working** |
 
 > **Verified live Venus HW encode + decode (`7.2.0 #107`, GStreamer V4L2):**
 > - `v4l2h264enc` + `v4l2h264dec` (`1080p` & **`4K 3840×2160@30`**): **`PASS`**
