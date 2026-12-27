@@ -1247,17 +1247,27 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         cam = self.current_cam()
         video_dir = ROTATIONS[self.rot_idx][0]
-        zc = crop_filter(1920, 1080, self.zoom_2x and cam["key"] == "main")
-        desc = (
-            f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
-            f"video/x-raw,width=1920,height=1080 ! "
-            f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
-            f"tee name=pt "
-            f"pt. ! queue leaky=downstream max-size-buffers=2 ! videoconvert ! gtk4paintablesink name=sink "
-            f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoscale ! "
-            f"video/x-raw,format=RGB,width=64,height=36 ! "
-            f"appsink name=hsink emit-signals=true max-buffers=1 drop=true sync=false"
-        )
+        zc = crop_filter(1280, 720, self.zoom_2x and cam["key"] == "main")
+        if self.hist_visible or self.capture_mode == "pro":
+            desc = (
+                f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
+                f"video/x-raw,width=1280,height=720 ! "
+                f"queue leaky=downstream max-size-buffers=1 ! "
+                f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
+                f"tee name=pt "
+                f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoconvert ! gtk4paintablesink name=sink "
+                f"pt. ! queue leaky=downstream max-size-buffers=1 ! videoscale ! "
+                f"video/x-raw,format=RGB,width=64,height=36 ! "
+                f"appsink name=hsink emit-signals=true max-buffers=1 drop=true sync=false"
+            )
+        else:
+            desc = (
+                f'libcamerasrc camera-name="{cam["camera_id"]}" ! '
+                f"video/x-raw,width=1280,height=720 ! "
+                f"queue leaky=downstream max-size-buffers=1 ! "
+                f"videoconvert ! {zc}videoflip video-direction={video_dir} ! "
+                f"videoconvert ! gtk4paintablesink name=sink"
+            )
         try:
             pipe = Gst.parse_launch(desc)
             sink = pipe.get_by_name("sink")
