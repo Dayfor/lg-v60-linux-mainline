@@ -35,6 +35,16 @@ Gst.init(None)
 
 FLASH_DIR = "/sys/class/leds/white:flash"
 
+VIDEO_RES_OPTS = [
+    (1280, 720, "720p"),
+    (1920, 1080, "1080p"),
+    (3840, 2160, "4K"),
+]
+VIDEO_CODECS = [
+    ("h264", "H.264", "v4l2h264enc ! h264parse"),
+    ("h265", "HEVC", "v4l2h265enc ! h265parse"),
+]
+
 CAMERAS = [
     {
         "key": "main",
@@ -43,11 +53,13 @@ CAMERAS = [
         "flash": True,
         "camera_id": "/base/soc@0/cci@ac4f000/i2c-bus@0/camera@3d",
         "node": "libcamera_input._base_soc_0_cci_ac4f000_i2c-bus_0_camera_3d",
-        "label_es": "1x 16MP OIS",
-        "label_en": "1x 16MP OIS",
+        "label_es": "1x 64MP→16MP OIS",
+        "label_en": "1x 64MP→16MP OIS",
         "modes": [
             (4616, 3468, "16 MP (4:3)"),
             (4616, 2600, "4K+ (16:9)"),
+            (3840, 2160, "4K (16:9)"),
+            (1920, 1080, "FHD (16:9)"),
         ],
     },
     {
@@ -61,6 +73,7 @@ CAMERAS = [
         "label_en": "0.5x Ultra 13MP",
         "modes": [
             (4208, 3120, "13 MP (4:3)"),
+            (3840, 2160, "4K (16:9)"),
             (2104, 1184, "HD (16:9)"),
         ],
     },
@@ -76,6 +89,7 @@ CAMERAS = [
         "modes": [
             (3648, 2736, "10 MP (4:3)"),
             (3648, 2052, "FHD+ (16:9)"),
+            (1920, 1080, "FHD (16:9)"),
         ],
     },
 ]
@@ -308,19 +322,28 @@ def capture_still_jpeg(
         pipe.set_state(Gst.State.NULL)
 
 
-def build_video_record_pipeline(camera_id: str, out_path: str, headless: bool = False, video_dir: str = "90r"):
+def build_video_record_pipeline(
+    camera_id: str,
+    out_path: str,
+    headless: bool = False,
+    video_dir: str = "90r",
+    width: int = 1280,
+    height: int = 720,
+    codec: str = "h264",
+):
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     if headless:
         preview_branch = "fakesink sync=false"
     else:
         preview_branch = "videoconvert ! gtk4paintablesink name=sink"
+    enc_chain = "v4l2h265enc ! h265parse" if codec == "h265" else "v4l2h264enc ! h264parse"
     desc = (
         f'libcamerasrc camera-name="{camera_id}" ! '
-        f"video/x-raw,width=1280,height=720 ! videoconvert ! videoflip video-direction={video_dir} ! tee name=t "
+        f"video/x-raw,width={width},height={height} ! videoconvert ! videoflip video-direction={video_dir} ! tee name=t "
         f"t. ! queue leaky=downstream max-size-buffers=2 ! {preview_branch} "
         f"t. ! queue max-size-buffers=8 ! videoconvert ! videorate ! "
         f"video/x-raw,format=NV12,framerate=30/1 ! "
-        f"v4l2h264enc ! h264parse ! queue ! mux. "
+        f"{enc_chain} ! queue ! mux. "
         f"pulsesrc ! audioconvert ! audioresample ! avenc_aac ! queue ! mux. "
         f'mp4mux name=mux ! filesink location="{out_path}"'
     )
@@ -347,6 +370,8 @@ class V60CameraApp(Gtk.Application):
         self.mode_idx = 0
         self.flash_mode = 0  # 0=off, 1=torch, 2=flash-on-capture
         self.rot_idx = 0     # default 90° clockwise for upright portrait
+        self.vres_idx = 1    # default 1080p Venus HW encode (720p / 1080p / 4K)
+        self.codec_idx = 0   # default H.264 (H.264 / HEVC Venus HW)
         self.asmr_mic = False
         self.recording = False
         self.rec_start = 0.0
@@ -370,6 +395,8 @@ class V60CameraApp(Gtk.Application):
         self.exp_scale = None
         self.flash_btn = None
         self.rot_btn = None
+        self.vres_btn = None
+        self.codec_btn = None
         self.mic_btn = None
         self.photo_btn = None
         self.video_btn = None
@@ -412,6 +439,14 @@ class V60CameraApp(Gtk.Application):
         self.rot_btn = Gtk.Button(label=t(ROTATIONS[self.rot_idx][1]))
         self.rot_btn.connect("clicked", self._on_rot_cycle)
         top_bar.append(self.rot_btn)
+
+        self.vres_btn = Gtk.Button(label=VIDEO_RES_OPTS[self.vres_idx][2])
+        self.vres_btn.connect("clicked", self._on_vres_cycle)
+        top_bar.append(self.vres_btn)
+
+        self.codec_btn = Gtk.Button(label=VIDEO_CODECS[self.codec_idx][1])
+        self.codec_btn.connect("clicked", self._on_codec_cycle)
+        top_bar.append(self.codec_btn)
 
         self.mic_btn = Gtk.Button(label=t("mic_std"))
         self.mic_btn.connect("clicked", self._on_mic_toggle)
@@ -619,6 +654,14 @@ class V60CameraApp(Gtk.Application):
         self.pro_visible = btn.get_active()
         self.pro_box.set_visible(self.pro_visible)
 
+    def _on_vres_cycle(self, _btn):
+        self.vres_idx = (self.vres_idx + 1) % len(VIDEO_RES_OPTS)
+        self.vres_btn.set_label(VIDEO_RES_OPTS[self.vres_idx][2])
+
+    def _on_codec_cycle(self, _btn):
+        self.codec_idx = (self.codec_idx + 1) % len(VIDEO_CODECS)
+        self.codec_btn.set_label(VIDEO_CODECS[self.codec_idx][1])
+
     def _on_flash_cycle(self, _btn):
         if not self.current_cam()["flash"]:
             return
@@ -757,8 +800,16 @@ class V60CameraApp(Gtk.Application):
         self._stop_preview()
         time.sleep(0.15)
         try:
+            vw, vh, _ = VIDEO_RES_OPTS[self.vres_idx]
+            codec_id = VIDEO_CODECS[self.codec_idx][0]
             pipe = build_video_record_pipeline(
-                cam["camera_id"], self.rec_path, headless=False, video_dir=ROTATIONS[self.rot_idx][0]
+                cam["camera_id"],
+                self.rec_path,
+                headless=False,
+                video_dir=ROTATIONS[self.rot_idx][0],
+                width=vw,
+                height=vh,
+                codec=codec_id,
             )
             sink = pipe.get_by_name("sink")
             if sink is not None:
