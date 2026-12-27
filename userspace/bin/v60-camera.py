@@ -568,6 +568,10 @@ class V60CameraApp(Gtk.Application):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.set_child(root)
 
+        # Lock portrait rotation while camera app is active (restore on close)
+        self._prev_rotation = None
+        self._lock_portrait_rotation()
+
         # 1. Minimal pure-black LG stock top bar: Gear | 4:3 | HDR | Flash | Timer
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         top_bar.add_css_class("cam-topbar")
@@ -605,9 +609,11 @@ class V60CameraApp(Gtk.Application):
         self.res_chip_btn = Gtk.Button(label=self.current_mode()[2])
         self.res_chip_btn.connect("clicked", self._on_res_chip_clicked)
 
-        # Collapsible Settings drawer (Flash / 3x3 / Hist / Reticle / Codec / Mic)
+        # Collapsible Settings drawer (floats as overlay at top of viewfinder so it never squishes)
         self.settings_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.settings_box.add_css_class("settings-drawer")
+        self.settings_box.set_valign(Gtk.Align.START)
+        self.settings_box.set_halign(Gtk.Align.FILL)
         self.settings_box.set_visible(False)
 
         srow1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -651,8 +657,6 @@ class V60CameraApp(Gtk.Application):
         srow2.append(self.mic_btn)
         self.settings_box.append(srow2)
 
-        root.append(self.settings_box)
-
         # 2. Full-bleed edge-to-edge viewfinder with real-time Cairo HUD overlays
         vf_overlay = Gtk.Overlay()
         vf_overlay.set_vexpand(True)
@@ -671,6 +675,7 @@ class V60CameraApp(Gtk.Application):
         self.grid_area.set_visible(self.grid_visible)
         self.grid_area.set_draw_func(self._draw_grid, None)
         vf_overlay.add_overlay(self.grid_area)
+        vf_overlay.add_overlay(self.settings_box)
 
         # Center focus reticle (cyan ring + crosshair)
         self.reticle_area = Gtk.DrawingArea()
@@ -869,6 +874,10 @@ class V60CameraApp(Gtk.Application):
         self.gallery_btn = Gtk.Button()
         self.gallery_btn.add_css_class("gallery-btn")
         self.gallery_btn.set_size_request(48, 48)
+        self.gallery_btn.set_halign(Gtk.Align.CENTER)
+        self.gallery_btn.set_valign(Gtk.Align.CENTER)
+        self.gallery_btn.set_hexpand(False)
+        self.gallery_btn.set_vexpand(False)
         self.gallery_pic = Gtk.Picture()
         self.gallery_pic.set_content_fit(Gtk.ContentFit.COVER)
         self.gallery_pic.set_size_request(44, 44)
@@ -881,6 +890,10 @@ class V60CameraApp(Gtk.Application):
         self.shutter_btn = Gtk.Button(label="")
         self.shutter_btn.add_css_class("shutter-circle")
         self.shutter_btn.set_size_request(72, 72)
+        self.shutter_btn.set_halign(Gtk.Align.CENTER)
+        self.shutter_btn.set_valign(Gtk.Align.CENTER)
+        self.shutter_btn.set_hexpand(False)
+        self.shutter_btn.set_vexpand(False)
         self.shutter_btn.connect("clicked", self._on_primary_shutter)
         shut_box.append(self.shutter_btn)
         shutter_row.append(shut_box)
@@ -888,6 +901,11 @@ class V60CameraApp(Gtk.Application):
         flip_box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.flip_btn = Gtk.Button(label="↻")
         self.flip_btn.add_css_class("flip-btn")
+        self.flip_btn.set_size_request(48, 48)
+        self.flip_btn.set_halign(Gtk.Align.CENTER)
+        self.flip_btn.set_valign(Gtk.Align.CENTER)
+        self.flip_btn.set_hexpand(False)
+        self.flip_btn.set_vexpand(False)
         self.flip_btn.connect("clicked", self._on_flip_camera)
         flip_box.append(self.flip_btn)
         shutter_row.append(flip_box)
@@ -919,7 +937,7 @@ class V60CameraApp(Gtk.Application):
         .vu-box { background-color: #111111; border: 1px solid #262626; border-radius: 6px; padding: 2px 5px; }
         .gear-btn { background-color: #161616; color: #e5e7eb; border: 1px solid #2e2e2e; border-radius: 6px; min-width: 30px; min-height: 26px; font-size: 14px; }
         .gear-btn:checked { color: #38bdf8; border-color: #38bdf8; }
-        .settings-drawer { background-color: #0e0e0e; padding: 8px 10px; border-bottom: 1px solid #1f1f1f; }
+        .settings-drawer { background-color: rgba(14,14,14,0.92); padding: 8px 10px; border-bottom: 1px solid #262626; }
         .chip-btn { background-color: #1b1b1b; color: #e5e7eb; border: 1px solid #303030; border-radius: 8px; padding: 5px 6px; font-size: 11px; font-weight: 600; }
         .chip-btn:checked { background-color: #1e293b; color: #38bdf8; border-color: #38bdf8; }
         .viewfinder { background-color: #000000; }
@@ -942,11 +960,11 @@ class V60CameraApp(Gtk.Application):
         .mode-tab { background: transparent; border: none; color: rgba(255,255,255,0.52); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; padding: 4px 4px; }
         .mode-tab-active { color: #fbbf24; border-bottom: 2px solid #fbbf24; border-radius: 0; }
         .shutter-bar { background-color: #000000; padding: 8px 18px 18px 18px; }
-        .gallery-btn { background-color: #1a1a1a; border: 1px solid #3a3a3a; border-radius: 10px; padding: 1px; }
-        .flip-btn { background-color: #151515; color: #f3f4f6; border: 1px solid #383838; border-radius: 24px; min-width: 48px; min-height: 48px; font-size: 20px; }
-        .shutter-circle { background-color: #ffffff; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 36px; min-width: 72px; min-height: 72px; }
-        .shutter-video { background-color: #ef4444; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 36px; min-width: 72px; min-height: 72px; }
-        .shutter-recording { background-color: #ef4444; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 14px; min-width: 58px; min-height: 58px; }
+        .gallery-btn { background-color: #1a1a1a; background-image: none; border: 1px solid #3a3a3a; border-radius: 10px; padding: 1px; }
+        .flip-btn { background-color: #151515; background-image: none; color: #f3f4f6; border: 1px solid #383838; border-radius: 24px; min-width: 48px; min-height: 48px; padding: 0; font-size: 20px; }
+        .shutter-circle { background-color: #ffffff; background-image: none; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 9999px; min-width: 72px; min-height: 72px; padding: 0; }
+        .shutter-video { background-color: #ef4444; background-image: none; border: 4px solid #000000; outline: 2px solid #e5e7eb; border-radius: 9999px; min-width: 72px; min-height: 72px; padding: 0; }
+        .shutter-recording { background-color: #ef4444; background-image: none; border: 4px solid #000000; outline: 2px solid #ffffff; border-radius: 14px; min-width: 58px; min-height: 58px; padding: 0; }
         """
         prov = Gtk.CssProvider()
         prov.load_from_data(css)
@@ -1774,12 +1792,41 @@ class V60CameraApp(Gtk.Application):
             self._start_meter()
         self._show_status(t("saved_video", name=os.path.basename(self.rec_path)), 3000)
 
+    def _lock_portrait_rotation(self):
+        try:
+            out = subprocess.check_output(["kscreen-doctor", "-o"], text=True, timeout=3, stderr=subprocess.DEVNULL)
+            for line in out.splitlines():
+                if "Rotation:" in line:
+                    self._prev_rotation = line.split(":", 1)[1].strip()
+                    break
+            subprocess.run(
+                ["kscreen-doctor", "output.DSI-1.rotation.normal"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+            )
+        except Exception:
+            self._prev_rotation = None
+
+    def _restore_rotation(self):
+        if not self._prev_rotation or self._prev_rotation == "1":
+            return
+        rot_map = {"1": "normal", "2": "left", "4": "inverted", "8": "right"}
+        target = rot_map.get(self._prev_rotation)
+        if target:
+            try:
+                subprocess.run(
+                    ["kscreen-doctor", f"output.DSI-1.rotation.{target}"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+            except Exception:
+                pass
+
     def _on_close(self, _win):
         if self.recording:
             self._stop_recording()
         self._stop_meter()
         self._stop_preview()
         set_flash_brightness(0)
+        self._restore_rotation()
         return False
 
 
