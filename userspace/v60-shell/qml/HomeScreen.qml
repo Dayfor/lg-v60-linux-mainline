@@ -79,21 +79,22 @@ Item {
             anchors.bottomMargin: root.editMode ? 120 : (Theme.navHeight + 148)
             clip: true
 
-            // === PAGE 0: At a Glance + Widgets + Favorites ===
+            // === PAGE 0: Adaptive Portrait (1-col) & Landscape/DP-Alt (2-col) ===
             Item {
+                // PORTRAIT layout
                 ColumnLayout {
+                    visible: !root.isWide
                     anchors.fill: parent
-                    anchors.leftMargin: root.isWide ? 36 : 20
-                    anchors.rightMargin: root.isWide ? 36 : 20
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
                     spacing: 14
 
-                    // Clean AOSP At-a-Glance (no clutter buttons!)
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
                         Text {
                             text: root.timeStr
-                            font.pixelSize: root.isWide ? 48 : 60
+                            font.pixelSize: 60
                             font.weight: Font.Bold
                             color: "#FFFFFF"
                             style: Text.Raised
@@ -109,14 +110,10 @@ Item {
                         }
                     }
 
-                    // Clean V60 Widgets stack
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.maximumWidth: root.isWide ? 520 : 9999
-                        Layout.alignment: root.isWide ? Qt.AlignHCenter : Qt.AlignLeft
                         spacing: 10
                         visible: Shell.widgets.length > 0
-
                         Repeater {
                             model: Shell.widgets.slice(0, 2)
                             delegate: WidgetCard {
@@ -132,12 +129,10 @@ Item {
 
                     Item { Layout.fillHeight: true }
 
-                    // Clean V60 App Folders row (Juegos, V60)
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 14
                         visible: Shell.folders.length > 0
-
                         Repeater {
                             model: Shell.folders
                             delegate: ColumnLayout {
@@ -148,118 +143,173 @@ Item {
                                     width: 56; height: 56; radius: 18
                                     color: Qt.rgba(0.10, 0.12, 0.16, 0.72)
                                     border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
-
                                     Grid {
-                                        anchors.centerIn: parent
-                                        columns: 2; spacing: 4
+                                        anchors.centerIn: parent; columns: 2; spacing: 4
                                         Repeater {
                                             model: modelData.apps.slice(0, 4)
                                             delegate: Image {
                                                 required property var modelData
-                                                width: 18; height: 18
-                                                fillMode: Image.PreserveAspectFit
+                                                width: 18; height: 18; fillMode: Image.PreserveAspectFit
                                                 source: {
                                                     var ic = modelData.icon || ""
-                                                    if (ic === "") return ""
-                                                    if (ic.indexOf("/") === 0) return "file://" + ic
-                                                    return "image://icon/" + ic
+                                                    return ic === "" ? "" : (ic.indexOf("/") === 0 ? "file://" + ic : "image://icon/" + ic)
                                                 }
                                             }
                                         }
                                     }
-
                                     MouseArea {
                                         anchors.fill: parent
-                                        onClicked: {
-                                            root.activeFolder = modelData
-                                            root.folderOpen = true
-                                        }
+                                        onClicked: { root.activeFolder = modelData; root.folderOpen = true }
                                     }
                                 }
-
                                 Text {
                                     Layout.alignment: Qt.AlignHCenter
-                                    text: modelData.name
-                                    font.pixelSize: 11; font.weight: Font.DemiBold
-                                    color: "#FFFFFF"
-                                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.85)
+                                    text: modelData.name; font.pixelSize: 11; font.weight: Font.DemiBold
+                                    color: "#FFFFFF"; style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.85)
                                 }
                             }
                         }
                     }
 
-                    // Clean boxless 4x2 favorite apps grid
                     GridView {
                         id: favGrid
                         Layout.fillWidth: true
-                        Layout.maximumWidth: root.isWide ? 560 : 9999
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredHeight: root.isWide ? 96 : 196
+                        Layout.preferredHeight: 196
                         interactive: false
-                        readonly property int cols: root.isWide ? 6 : 4
-                        cellWidth: Math.floor(width / cols)
+                        cellWidth: Math.floor(width / 4)
                         cellHeight: 96
-                        model: Shell.favoriteApps.slice(0, root.isWide ? 6 : 8)
-
+                        model: Shell.favoriteApps.slice(0, 8)
                         delegate: Item {
                             required property var modelData
-                            width: favGrid.cellWidth
-                            height: favGrid.cellHeight
-
+                            width: favGrid.cellWidth; height: favGrid.cellHeight
                             ColumnLayout {
-                                anchors.centerIn: parent
-                                width: parent.width - 8
-                                spacing: 5
-
+                                anchors.centerIn: parent; width: parent.width - 8; spacing: 5
                                 Item {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    width: 52; height: 52
+                                    Layout.alignment: Qt.AlignHCenter; width: 52; height: 52
                                     scale: fMa.pressed ? 0.86 : 1.0
                                     Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
-
                                     Image {
-                                        id: fIcon
-                                        anchors.fill: parent
-                                        fillMode: Image.PreserveAspectFit
+                                        id: fIcon; anchors.fill: parent; fillMode: Image.PreserveAspectFit
                                         source: {
                                             var ic = modelData.icon || ""
-                                            if (ic === "") return ""
-                                            if (ic.indexOf("/") === 0) return "file://" + ic
-                                            return "image://icon/" + ic
+                                            return ic === "" ? "" : (ic.indexOf("/") === 0 ? "file://" + ic : "image://icon/" + ic)
                                         }
                                         visible: status === Image.Ready
                                     }
                                     Rectangle {
-                                        anchors.fill: parent; radius: 16
-                                        color: Qt.rgba(0.10, 0.12, 0.16, 0.78)
+                                        anchors.fill: parent; radius: 16; color: Qt.rgba(0.10, 0.12, 0.16, 0.78)
                                         visible: fIcon.status !== Image.Ready
                                         Text { anchors.centerIn: parent; text: modelData.letter; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.accent }
                                     }
                                 }
-
                                 Text {
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: modelData.name
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                    color: "#FFFFFF"
-                                    style: Text.Raised
-                                    styleColor: Qt.rgba(0, 0, 0, 0.85)
-                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                    text: modelData.name; font.pixelSize: 11; font.weight: Font.DemiBold
+                                    color: "#FFFFFF"; style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.85); elide: Text.ElideRight
                                 }
                             }
-
                             MouseArea {
-                                id: fMa
-                                anchors.fill: parent
-                                onClicked: {
-                                    if (root.editMode) root.editMode = false
-                                    else Shell.launchApp(modelData.exec)
+                                id: fMa; anchors.fill: parent
+                                onClicked: { if (root.editMode) root.editMode = false; else Shell.launchApp(modelData.exec) }
+                                onPressAndHold: { root.menuApp = modelData; root.menuOpen = true }
+                            }
+                        }
+                    }
+                }
+
+                // LANDSCAPE / DP-ALT 2-column Tablet/Desktop layout
+                RowLayout {
+                    visible: root.isWide
+                    anchors.fill: parent
+                    anchors.leftMargin: 36
+                    anchors.rightMargin: 36
+                    spacing: 28
+
+                    // Left column: Clock + Widgets
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 380
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 12
+
+                        Text {
+                            text: root.timeStr
+                            font.pixelSize: 56; font.weight: Font.Bold; color: "#FFFFFF"
+                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.38)
+                        }
+                        Text {
+                            text: root.dateStr + "  ·  " + Shell.cpuTemp + "°C"
+                            font.pixelSize: 13; font.weight: Font.Medium; color: Qt.rgba(1, 1, 1, 0.94)
+                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.45)
+                        }
+                        Repeater {
+                            model: Shell.widgets.slice(0, 2)
+                            delegate: WidgetCard {
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                widgetType: modelData.type
+                                widgetIndex: index
+                                editMode: root.editMode
+                            }
+                        }
+                    }
+
+                    // Right column: Folders + Favorite Apps
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 12
+
+                        RowLayout {
+                            spacing: 12
+                            visible: Shell.folders.length > 0
+                            Repeater {
+                                model: Shell.folders
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: 112; height: 42; radius: 14
+                                    color: Qt.rgba(0.10, 0.12, 0.16, 0.72)
+                                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
+                                    Text { anchors.centerIn: parent; text: modelData.name + " (" + modelData.apps.length + ")"; font.pixelSize: 12; font.weight: Font.Bold; color: "#FFFFFF" }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: { root.activeFolder = modelData; root.folderOpen = true }
+                                    }
                                 }
-                                onPressAndHold: {
-                                    root.menuApp = modelData
-                                    root.menuOpen = true
+                            }
+                        }
+
+                        GridView {
+                            id: wideFavGrid
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 196
+                            interactive: false
+                            cellWidth: Math.floor(width / 4)
+                            cellHeight: 96
+                            model: Shell.favoriteApps.slice(0, 8)
+                            delegate: Item {
+                                required property var modelData
+                                width: wideFavGrid.cellWidth; height: wideFavGrid.cellHeight
+                                ColumnLayout {
+                                    anchors.centerIn: parent; width: parent.width - 8; spacing: 5
+                                    Image {
+                                        Layout.alignment: Qt.AlignHCenter; width: 48; height: 48; fillMode: Image.PreserveAspectFit
+                                        source: {
+                                            var ic = modelData.icon || ""
+                                            return ic === "" ? "" : (ic.indexOf("/") === 0 ? "file://" + ic : "image://icon/" + ic)
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                                        text: modelData.name; font.pixelSize: 11; font.weight: Font.DemiBold
+                                        color: "#FFFFFF"; style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.85); elide: Text.ElideRight
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: Shell.launchApp(modelData.exec)
+                                    onPressAndHold: { root.menuApp = modelData; root.menuOpen = true }
                                 }
                             }
                         }
