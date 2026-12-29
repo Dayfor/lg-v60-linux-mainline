@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Date and Time",
+        "Description": "Hero clock with frosted greeting bubble and kernel date line",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-time",
+        "Id": "org.kde.plasma.v60.clock",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Hero Clock",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

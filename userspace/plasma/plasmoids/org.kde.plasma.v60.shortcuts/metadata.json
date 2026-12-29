@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "System Information",
+        "Description": "Frosted quick shortcut tiles for Terminal and Live Telemetry",
+        "EnabledByDefault": true,
+        "Icon": "utilities-terminal",
+        "Id": "org.kde.plasma.v60.shortcuts",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Quick Tools",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

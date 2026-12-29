@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Application Launchers",
+        "Description": "Frosted quick command and KRunner search widget",
+        "EnabledByDefault": true,
+        "Icon": "system-search",
+        "Id": "org.kde.plasma.v60.quicklaunch",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Quick Launch",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

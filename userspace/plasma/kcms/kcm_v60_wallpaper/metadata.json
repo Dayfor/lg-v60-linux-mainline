@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KCM",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Description": "Fondo de pantalla, colores, contraste, iconos y diseño para LG V60",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "kcm_v60_wallpaper",
+        "License": "GPL-2.0-or-later",
+        "Name": "Fondo de pantalla y estilo",
+        "Version": "1.0"
+    },
+    "X-KDE-Keyword": "wallpaper,style,fondo,colores,iconos,tema",
+    "X-KDE-System-Settings-Parent-Category": "personalization"
+}
