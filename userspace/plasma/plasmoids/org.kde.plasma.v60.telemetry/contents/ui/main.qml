@@ -1,11 +1,11 @@
 /*
- * V60 System Optimization Plasmoid — matches mockup 01_home_screen_7ddb69e4.jpg
- * Reads REAL live CPU °C, RAM used/total, Battery %, and Storage used/total.
+ * V60 System Optimization Plasmoid (org.kde.plasma.v60.telemetry)
+ * Independent widget — live CPU °C ring, RAM, Battery, Storage.
  */
 
 import QtQuick
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
+
 import org.kde.plasma.plasmoid
 import org.kde.plasma.plasma5support as Plasma5Support
 
@@ -28,29 +28,28 @@ PlasmoidItem {
         "ty=$(cat $z/type 2>/dev/null); case $ty in cpu*|cluster*) " +
         "v=$(cat $z/temp 2>/dev/null); [ ${v:-0} -gt $T ] && T=$v;; esac; done; " +
         "T=$((T/1000)); " +
-        "read MT MA <<< $(awk \"/MemTotal/{t=\\$2} /MemAvailable/{a=\\$2} END{print t, a}\" /proc/meminfo); " +
-        "MU=$((MT - MA)); RP=$((MU * 100 / MT)); " +
-        "MG=$(awk -v u=$MU -v t=$MT \"BEGIN{printf \\\"%.1fG / %.0fG\\\", u/1048576, t/1048576}\"); " +
+        "MEM=$(awk \"/MemTotal/{t=\\$2} /MemAvailable/{a=\\$2} END{u=t-a; printf \\\"%d|%.1fG / %.0fG\\\", u*100/t, u/1048576, t/1048576}\" /proc/meminfo); " +
         "BP=$(cat /sys/class/power_supply/qcom-battery/capacity 2>/dev/null || echo 0); " +
         "BS=$(cat /sys/class/power_supply/qcom-battery/status 2>/dev/null || echo Unknown); " +
-        "read DU DT DP <<< $(df -BG / | awk \"NR==2{gsub(/G/,\\\"\\\",\\$3); gsub(/G/,\\\"\\\",\\$2); gsub(/%/,\\\"\\\",\\$5); print \\$3, \\$2, \\$5}\"); " +
-        "echo \"$T|$RP|$MG|$BP|$BS|$DP|$DU GB / $DT GB\"'"
+        "DSK=$(df -BG / | awk \"NR==2{gsub(/G/,\\\"\\\",\\$3); gsub(/G/,\\\"\\\",\\$2); gsub(/%/,\\\"\\\",\\$5); printf \\\"%s|%s GB / %s GB\\\", \\$5, \\$3, \\$2}\"); " +
+        "echo \"$T|$MEM|$BP|$BS|$DSK\"'"
 
     Plasma5Support.DataSource {
         id: exec
         engine: "executable"
         connectedSources: []
         onNewData: (source, data) => {
-            var out = (data["stdout"] || "").trim()
-            var p = out.split("|")
-            if (p.length >= 7) {
-                root.cpuTemp = parseInt(p[0]) || 0
-                root.ramPct = parseInt(p[1]) || 0
-                root.ramText = p[2]
-                root.batPct = parseInt(p[3]) || 0
-                root.batCharging = (p[4] === "Charging")
-                root.diskPct = parseInt(p[5]) || 0
-                root.diskText = p[6]
+            if (source === root.cmd) {
+                var p = (data["stdout"] || "").trim().split("|")
+                if (p.length >= 7) {
+                    root.cpuTemp = parseInt(p[0]) || 0
+                    root.ramPct = parseInt(p[1]) || 0
+                    root.ramText = p[2]
+                    root.batPct = parseInt(p[3]) || 0
+                    root.batCharging = (p[4] === "Charging")
+                    root.diskPct = parseInt(p[5]) || 0
+                    root.diskText = p[6]
+                }
             }
             disconnectSource(source)
         }
@@ -71,101 +70,98 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
-            radius: 24
-            color: Qt.rgba(0.94, 0.97, 1.0, 0.78)
+            radius: 22
+            color: Qt.rgba(0.92, 0.96, 1.0, 0.80)
             border.width: 1
-            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.85)
+            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.90)
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: exec.connectSource(root.cmd)
+                onClicked: exec.connectSource("plasma-open-settings kcm_v60_performance")
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 18
-                anchors.topMargin: 12
-                anchors.bottomMargin: 12
-                spacing: 8
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 10
+                anchors.bottomMargin: 10
+                spacing: 6
 
                 Text {
                     text: "SYSTEM OPTIMIZATION"
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    font.letterSpacing: 1.0
-                    color: "#2C3E50"
+                    font.letterSpacing: 0.9
+                    color: "#1E2F42"
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 14
+                    spacing: 11
 
-                    // CPU Temp ring (mockup 01)
                     RowLayout {
-                        spacing: 8
+                        spacing: 7
                         Canvas {
-                            id: cpuRing
-                            width: 38; height: 38
-                            property real pct: Math.min(1, Math.max(0.05, root.cpuTemp / 90.0))
+                            width: 36; height: 36
+                            property real pct: Math.min(1, Math.max(0.06, root.cpuTemp / 90.0))
                             onPctChanged: requestPaint()
                             onPaint: {
                                 var ctx = getContext("2d")
                                 ctx.clearRect(0, 0, width, height)
                                 ctx.lineWidth = 4.5
                                 ctx.lineCap = "round"
-                                ctx.strokeStyle = Qt.rgba(0.08, 0.14, 0.22, 0.14)
-                                ctx.beginPath()
-                                ctx.arc(19, 19, 15, 0, Math.PI * 2)
-                                ctx.stroke()
-                                ctx.strokeStyle = root.cpuTemp >= 70 ? "#FF3B6B" : (root.cpuTemp >= 55 ? "#FF7A1A" : "#3B82F6")
-                                ctx.beginPath()
-                                ctx.arc(19, 19, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct)
-                                ctx.stroke()
+                                ctx.strokeStyle = Qt.rgba(0.08, 0.14, 0.22, 0.16)
+                                ctx.beginPath(); ctx.arc(18, 18, 14, 0, Math.PI * 2); ctx.stroke()
+                                ctx.strokeStyle = root.cpuTemp >= 70 ? "#FF3B6B" : (root.cpuTemp >= 55 ? "#FF7A1A" : "#334155")
+                                ctx.beginPath(); ctx.arc(18, 18, 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct); ctx.stroke()
                             }
                         }
                         ColumnLayout {
                             spacing: 0
                             Text { text: "CPU"; font.pixelSize: 10; font.weight: Font.DemiBold; color: "#4A5D72" }
-                            Text { text: root.cpuTemp + "°C"; font.pixelSize: 14; font.weight: Font.Bold; color: "#152232" }
+                            Text { text: root.cpuTemp + "°C"; font.pixelSize: 13; font.weight: Font.Bold; color: "#122030" }
                         }
                     }
 
-                    // RAM
+                    Rectangle { width: 1; Layout.fillHeight: true; Layout.topMargin: 4; Layout.bottomMargin: 4; color: Qt.rgba(0.08, 0.14, 0.22, 0.12) }
+
                     ColumnLayout {
                         spacing: 0
                         Text { text: "RAM"; font.pixelSize: 10; font.weight: Font.DemiBold; color: "#4A5D72" }
-                        Text { text: root.ramPct + "%"; font.pixelSize: 14; font.weight: Font.Bold; color: "#152232" }
-                        Text { text: root.ramText; font.pixelSize: 9; color: "#4A5D72" }
+                        Text { text: root.ramPct + "%"; font.pixelSize: 13; font.weight: Font.Bold; color: "#122030" }
+                        Text { text: "[" + root.ramText + "]"; font.pixelSize: 9; color: "#4A5D72" }
                     }
 
-                    // Battery
+                    Rectangle { width: 1; Layout.fillHeight: true; Layout.topMargin: 4; Layout.bottomMargin: 4; color: Qt.rgba(0.08, 0.14, 0.22, 0.12) }
+
                     ColumnLayout {
                         spacing: 2
                         Text { text: root.batCharging ? "BAT ⚡" : "BAT"; font.pixelSize: 10; font.weight: Font.DemiBold; color: "#4A5D72" }
-                        Text { text: root.batPct + "%"; font.pixelSize: 14; font.weight: Font.Bold; color: root.batCharging ? "#16A34A" : "#152232" }
+                        Text { text: root.batPct + "%"; font.pixelSize: 13; font.weight: Font.Bold; color: root.batCharging ? "#16A34A" : "#122030" }
                         Rectangle {
-                            width: 44; height: 5; radius: 3
-                            color: Qt.rgba(0.08, 0.14, 0.22, 0.15)
+                            width: 40; height: 5; radius: 2
+                            color: Qt.rgba(0.08, 0.14, 0.22, 0.16)
                             Rectangle {
                                 width: Math.max(4, parent.width * Math.min(1, root.batPct / 100.0))
-                                height: parent.height; radius: 3
-                                color: root.batPct <= 15 ? "#FF3B6B" : (root.batCharging ? "#22C55E" : "#3B82F6")
+                                height: parent.height; radius: 2
+                                color: root.batPct <= 15 ? "#FF3B6B" : (root.batCharging ? "#22C55E" : "#334155")
                             }
                         }
                     }
 
-                    // Storage
+                    Rectangle { width: 1; Layout.fillHeight: true; Layout.topMargin: 4; Layout.bottomMargin: 4; color: Qt.rgba(0.08, 0.14, 0.22, 0.12) }
+
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 3
-                        Text { text: root.diskText; font.pixelSize: 10; font.weight: Font.DemiBold; color: "#2C3E50"; elide: Text.ElideRight; Layout.fillWidth: true }
+                        spacing: 4
+                        Text { text: root.diskText; font.pixelSize: 10; font.weight: Font.DemiBold; color: "#1E2F42"; elide: Text.ElideRight; Layout.fillWidth: true }
                         Rectangle {
-                            Layout.fillWidth: true; height: 6; radius: 3
-                            color: Qt.rgba(0.08, 0.14, 0.22, 0.15)
+                            Layout.fillWidth: true; height: 5; radius: 2
+                            color: Qt.rgba(0.08, 0.14, 0.22, 0.16)
                             Rectangle {
                                 width: Math.max(6, parent.width * Math.min(1, root.diskPct / 100.0))
-                                height: parent.height; radius: 3
+                                height: parent.height; radius: 2
                                 color: "#334155"
                             }
                         }

@@ -2,11 +2,12 @@
 /*
  * Adreno TZ GPU devfreq governor for Qualcomm SM8250 (LG V60 timelm)
  * Uses TrustZone DCVS SCM calls when accepted by firmware, with automatic
- * fallback to fast-response software TZ-Lite heuristic.
+ * fallback to TZ-Lite Plus (asymmetric hysteresis, adrenoboost & safe module_param tunables).
  */
 
 #include <linux/errno.h>
 #include <linux/module.h>
+#include <linux/moduleparam.h>
 #include <linux/devfreq.h>
 #include <linux/devfreq-governor.h>
 #include <linux/math64.h>
@@ -18,10 +19,26 @@
 #define TZ_UPDATE_ID		0x02
 #define TZ_RESET_ID		0x03
 
-#define TZ_LITE_UP_FAST		82
-#define TZ_LITE_UP_MAX		94
-#define TZ_LITE_DOWN_THRES	55
-#define TZ_LITE_DOWN_HYST	2
+/* Safe runtime tunables exposed under /sys/module/governor_msm_adreno_tz/parameters/ */
+static unsigned int up_threshold = 78;
+module_param(up_threshold, uint, 0644);
+MODULE_PARM_DESC(up_threshold, "GPU busy % to step frequency up (default 78)");
+
+static unsigned int up_max_threshold = 92;
+module_param(up_max_threshold, uint, 0644);
+MODULE_PARM_DESC(up_max_threshold, "GPU busy % to jump to max_freq (default 92)");
+
+static unsigned int down_threshold = 48;
+module_param(down_threshold, uint, 0644);
+MODULE_PARM_DESC(down_threshold, "GPU busy % below which hysteresis counts down (default 48)");
+
+static unsigned int down_hysteresis = 3;
+module_param(down_hysteresis, uint, 0644);
+MODULE_PARM_DESC(down_hysteresis, "Consecutive idle samples before stepping down (default 3)");
+
+static unsigned int adrenoboost = 1;
+module_param(adrenoboost, uint, 0644);
+MODULE_PARM_DESC(adrenoboost, "Boost aggressiveness 0..3 (0=off, 1=+1 OPP, 2=+2 OPPs, 3=max)");
 
 struct msm_adreno_tz_data {
 	bool tz_supported;
@@ -61,6 +78,11 @@ static int tz_get_target_freq(struct devfreq *df, unsigned long *freq)
 	unsigned long max_freq = df->scaling_max_freq ? df->scaling_max_freq : ULONG_MAX;
 	unsigned long min_freq = df->scaling_min_freq;
 	unsigned long cur_freq;
+	unsigned int up_fast = clamp(up_threshold, 30U, 99U);
+	unsigned int up_max = clamp(up_max_threshold, 50U, 100U);
+	unsigned int down_thres = clamp(down_threshold, 5U, 85U);
+	unsigned int down_hyst = clamp(down_hysteresis, 1U, 15U);
+	unsigned int boost = clamp(adrenoboost, 0U, 3U);
 	u64 busy_pct = 0;
 	int err;
 
@@ -79,6 +101,7 @@ static int tz_get_target_freq(struct devfreq *df, unsigned long *freq)
 	if (priv && priv->tz_supported && priv->num_freqs > 0) {
 		int level = 0;
 		u64 next_level = 0;
+
 		for (unsigned int i = 0; i < priv->num_freqs; i++) {
 			if (priv->freq_table_khz[i] * 1000UL <= cur_freq) {
 				level = i;
@@ -95,7 +118,7 @@ static int tz_get_target_freq(struct devfreq *df, unsigned long *freq)
 			return 0;
 		}
 		priv->tz_supported = false;
-		pr_info("msm-adreno-tz: TrustZone DCVS unavailable (%d), switching to fast TZ-Lite curve\n", err);
+		pr_info("msm-adreno-tz: TrustZone DCVS unavailable (%d), switching to TZ-Lite Plus\n", err);
 	}
 
 	busy_pct = div64_u64(stat->busy_time * 100ULL, stat->total_time);
@@ -111,25 +134,28 @@ static int tz_get_target_freq(struct devfreq *df, unsigned long *freq)
 		}
 	}
 
-	if (busy_pct >= TZ_LITE_UP_MAX) {
+	if (busy_pct >= up_max || (boost >= 3 && busy_pct >= up_fast)) {
 		if (priv)
 			priv->down_count = 0;
 		*freq = max_freq;
-	} else if (busy_pct >= TZ_LITE_UP_FAST) {
-		unsigned long target = cur_freq + 85000000UL;
+	} else if (busy_pct >= up_fast) {
+		unsigned int step = (boost >= 2) ? 2 : 1;
+		unsigned long target = cur_freq + (85000000UL * step);
+
 		if (priv) {
 			priv->down_count = 0;
 			if (priv->num_freqs > 0) {
-				unsigned int next_idx = (cur_idx > 0) ? (cur_idx - 1) : 0;
+				unsigned int next_idx = (cur_idx >= step) ? (cur_idx - step) : 0;
 				target = priv->freq_table_khz[next_idx] * 1000UL;
 			}
 		}
 		*freq = clamp(target, min_freq, max_freq);
-	} else if (busy_pct < TZ_LITE_DOWN_THRES) {
+	} else if (busy_pct < down_thres) {
 		if (priv) {
 			priv->down_count++;
-			if (priv->down_count >= TZ_LITE_DOWN_HYST) {
+			if (priv->down_count >= down_hyst) {
 				unsigned long target = min_freq;
+
 				priv->down_count = 0;
 				if (priv->num_freqs > 0) {
 					unsigned int next_idx = (cur_idx + 1 < priv->num_freqs) ? (cur_idx + 1) : (priv->num_freqs - 1);
@@ -164,8 +190,9 @@ static int tz_event_handler(struct devfreq *df, unsigned int event, void *data)
 		if (priv->num_freqs > 0) {
 			int ret = qcom_scm_dcvs_call(TZ_INIT_ID, priv->num_freqs, 0, 0, NULL, NULL);
 			priv->tz_supported = (ret == 0);
-			dev_info(df->dev.parent, "msm-adreno-tz: %s mode active (%u OPPs)\n",
-				 priv->tz_supported ? "TrustZone SCM" : "TZ-Lite fast", priv->num_freqs);
+			dev_info(df->dev.parent, "msm-adreno-tz: %s mode active (%u OPPs, boost=%u)\n",
+				 priv->tz_supported ? "TrustZone SCM" : "TZ-Lite Plus",
+				 priv->num_freqs, adrenoboost);
 		}
 		df->data = priv;
 		if (df->profile->polling_ms == 0)
@@ -211,4 +238,4 @@ static void __exit msm_adreno_tz_exit(void)
 module_exit(msm_adreno_tz_exit);
 
 MODULE_LICENSE("GPL v2");
-MODULE_DESCRIPTION("Qualcomm Adreno TZ GPU devfreq governor");
+MODULE_DESCRIPTION("Qualcomm Adreno TZ GPU devfreq governor with adrenoboost and safe module_param tunables");

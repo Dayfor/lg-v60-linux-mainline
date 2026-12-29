@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "LG V60 Mainline Team" }],
+        "Category": "Multimedia",
+        "Description": "Frosted MPRIS2 media player with mini shell prompt",
+        "EnabledByDefault": true,
+        "Icon": "audio-x-generic",
+        "Id": "org.kde.plasma.v60.mediaterm",
+        "License": "GPL-2.0-or-later",
+        "Name": "V60 Media & Terminal",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
