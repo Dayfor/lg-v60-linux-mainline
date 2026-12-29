@@ -8,7 +8,17 @@ Item {
 
     signal backPressed()
     signal homePressed()
+    signal recentsPressed()
     signal lockPressed()
+
+    // Subtle dark gradient scrim so icons remain legible on bright wallpapers
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.48) }
+        }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -40,6 +50,22 @@ Item {
                 color: Qt.rgba(1, 1, 1, 0.90)
             }
             MouseArea { anchors.fill: parent; onClicked: root.homePressed() }
+        }
+
+        // Recents vector square icon
+        Item {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Canvas {
+                anchors.centerIn: parent; width: 15; height: 15
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.86)
+                    ctx.lineWidth = 1.7
+                    ctx.beginPath(); ctx.roundedRect(2.5, 2.5, 10, 10, 2.5, 2.5); ctx.stroke()
+                }
+            }
+            MouseArea { anchors.fill: parent; onClicked: root.recentsPressed() }
         }
 
         // Lock vector icon

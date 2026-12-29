@@ -29,6 +29,10 @@ qt_add_qml_module(v60-shell
         qml/AppDrawer.qml
         qml/SettingsView.qml
         qml/QuickShade.qml
+        qml/VolumePanel.qml
+        qml/PowerMenu.qml
+        qml/TaskSwitcher.qml
+        qml/AodScreen.qml
     RESOURCES
         qml/qmldir
 )

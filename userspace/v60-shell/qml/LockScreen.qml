@@ -6,6 +6,7 @@ Item {
     id: root
     property bool isWide: false
     signal unlockRequested()
+    signal aodRequested()
 
     property string hh: Qt.formatTime(new Date(), "HH")
     property string mm: Qt.formatTime(new Date(), "mm")
@@ -92,6 +93,23 @@ Item {
                 text: "Cargando · " + Shell.batteryPct + "%"
                 font.pixelSize: 12; font.weight: Font.Bold; color: "#4ADE80"
             }
+            MouseArea { anchors.fill: parent; onClicked: root.aodRequested() }
+        }
+
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 12
+            implicitWidth: aodLbl.implicitWidth + 22
+            height: 26; radius: 13
+            color: Qt.rgba(0, 0, 0, 0.36)
+            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.25)
+            Text {
+                id: aodLbl
+                anchors.centerIn: parent
+                text: "AOD"
+                font.pixelSize: 10; font.weight: Font.DemiBold; color: Qt.rgba(1, 1, 1, 0.85)
+            }
+            MouseArea { anchors.fill: parent; onClicked: root.aodRequested() }
         }
     }
 
