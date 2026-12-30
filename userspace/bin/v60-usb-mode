@@ -1,0 +1,161 @@
+#!/bin/sh
+# LG V60 ThinQ — Real USB Type-C role & configfs gadget mode switcher (MTP/PTP via umtprd + RNDIS/ECM/NCM/ACM/Charge)
+set -e
+
+G=/sys/kernel/config/usb_gadget/g1
+UDC_NAME=a600000.usb
+TYPEC=/sys/class/typec/port0
+FFS_DIR=/dev/ffs-mtp
+STATE_FILE=/run/v60-usb-mode
+
+stop_umtprd() {
+    killall -q umtprd 2>/dev/null || true
+    i=0
+    while pgrep -x umtprd >/dev/null 2>&1 && [ "$i" -lt 10 ]; do
+        sleep 0.1
+        i=$((i + 1))
+    done
+    if pgrep -x umtprd >/dev/null 2>&1; then
+        killall -9 -q umtprd 2>/dev/null || true
+        sleep 0.2
+    fi
+}
+
+read_active_mode() {
+    if [ ! -d "$G" ]; then
+        echo "none"
+        return
+    fi
+    udc=$(cat "$G/UDC" 2>/dev/null || true)
+    if [ -z "$udc" ]; then
+        echo "charge"
+        return
+    fi
+    if [ -L "$G/configs/c.1/ffs.mtp" ]; then
+        if [ -r "$STATE_FILE" ]; then
+            cat "$STATE_FILE"
+        else
+            echo "mtp"
+        fi
+        return
+    fi
+    for f in ecm.usb0 rndis.usb0 ncm.usb0 acm.usb0 midi.usb0; do
+        if [ -L "$G/configs/c.1/$f" ]; then
+            echo "${f%.usb0}"
+            return
+        fi
+    done
+    echo "charge"
+}
+
+read_data_role() {
+    if [ -r "$TYPEC/data_role" ]; then
+        sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$TYPEC/data_role"
+    else
+        cat /sys/class/usb_role/a600000.usb-role-switch/role 2>/dev/null || echo "unknown"
+    fi
+}
+
+read_power_role() {
+    if [ -r "$TYPEC/power_role" ]; then
+        sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$TYPEC/power_role"
+    else
+        echo "unknown"
+    fi
+}
+
+case "$1" in
+    status)
+        dr=$(read_data_role)
+        pr=$(read_power_role)
+        md=$(read_active_mode)
+        partner=0
+        [ -e "$TYPEC/port0-partner" ] && partner=1
+        uip=$(ip -4 -br addr show usb0 2>/dev/null | awk '{print $3}' | cut -d/ -f1)
+        ustate=$(cat "/sys/class/udc/$UDC_NAME/state" 2>/dev/null || echo "not attached")
+        uspeed=$(cat "/sys/class/udc/$UDC_NAME/current_speed" 2>/dev/null || echo "unknown")
+        echo "$dr|$pr|$md|$partner|$UDC_NAME|$uip|$ustate|$uspeed"
+        ;;
+    role)
+        target="$2"
+        if [ "$target" != "host" ] && [ "$target" != "device" ]; then
+            echo "usage: v60-usb-mode role <host|device>" >&2
+            exit 1
+        fi
+        if [ -w "$TYPEC/data_role" ]; then
+            echo "$target" > "$TYPEC/data_role"
+        else
+            echo "$target" > /sys/class/usb_role/a600000.usb-role-switch/role
+        fi
+        ;;
+    mode)
+        target="$2"
+        case "$target" in
+            mtp|ptp|ecm|rndis|ncm|acm|midi|charge) ;;
+            *) echo "usage: v60-usb-mode mode <mtp|ptp|ecm|rndis|ncm|acm|midi|charge>" >&2; exit 1 ;;
+        esac
+        [ -d "$G" ] || { echo "usb_gadget g1 missing" >&2; exit 1; }
+        # Prevent concurrent mode switches from leaving configfs half-configured
+        exec 9>/run/v60-usb-mode.lock
+        flock -w 5 9 || { echo "usb-mode busy" >&2; exit 1; }
+        # Unbind UDC & clear active functions
+        echo "" > "$G/UDC" 2>/dev/null || true
+        stop_umtprd
+        for f in ecm.usb0 rndis.usb0 ncm.usb0 acm.usb0 midi.usb0 ffs.mtp; do
+            rm -f "$G/configs/c.1/$f" 2>/dev/null || true
+        done
+        if mountpoint -q "$FFS_DIR"; then
+            umount -l "$FFS_DIR" 2>/dev/null || true
+        fi
+        sleep 0.2
+        if [ "$target" = "mtp" ] || [ "$target" = "ptp" ]; then
+            # Match USB 2.0 High-Speed so dwc3 SuperSpeed+ doesn't reset umtprd's 0x200 ep0 descriptors
+            echo "0x0200" > "$G/bcdUSB" 2>/dev/null || true
+            echo "high-speed" > "$G/max_speed" 2>/dev/null || true
+            echo "0x00" > "$G/bDeviceClass" 2>/dev/null || true
+            echo "0x00" > "$G/bDeviceSubClass" 2>/dev/null || true
+            echo "0x00" > "$G/bDeviceProtocol" 2>/dev/null || true
+            mkdir -p "$G/functions/ffs.mtp"
+            ln -s "$G/functions/ffs.mtp" "$G/configs/c.1/ffs.mtp"
+            mkdir -p "$FFS_DIR"
+            mount -t functionfs mtp "$FFS_DIR"
+            echo "$target" > "$STATE_FILE"
+            CONF="/etc/umtprd/umtprd-${target}.conf"
+            nohup /usr/local/bin/umtprd -conf "$CONF" >/tmp/umtprd.log 2>&1 < /dev/null 9>&- &
+            # Wait up to 3s for FunctionFS endpoints to be written by umtprd
+            i=0
+            while [ ! -e "$FFS_DIR/ep1" ] && [ "$i" -lt 30 ]; do
+                sleep 0.1
+                i=$((i + 1))
+            done
+            echo "$UDC_NAME" > "$G/UDC"
+        elif [ "$target" != "charge" ]; then
+            echo "0x0200" > "$G/bcdUSB" 2>/dev/null || true
+            echo "high-speed" > "$G/max_speed" 2>/dev/null || true
+            if [ "$target" = "rndis" ]; then
+                echo "0xEF" > "$G/bDeviceClass" 2>/dev/null || true
+                echo "0x02" > "$G/bDeviceSubClass" 2>/dev/null || true
+                echo "0x01" > "$G/bDeviceProtocol" 2>/dev/null || true
+            else
+                echo "0x00" > "$G/bDeviceClass" 2>/dev/null || true
+                echo "0x00" > "$G/bDeviceSubClass" 2>/dev/null || true
+                echo "0x00" > "$G/bDeviceProtocol" 2>/dev/null || true
+            fi
+            if [ "$target" = "midi" ]; then
+                modprobe usb_f_midi 2>/dev/null || true
+            fi
+            rm -f "$STATE_FILE"
+            fn="${target}.usb0"
+            mkdir -p "$G/functions/$fn"
+            ln -s "$G/functions/$fn" "$G/configs/c.1/$fn"
+            sleep 0.2
+            echo "$UDC_NAME" > "$G/UDC"
+        else
+            echo "charge" > "$STATE_FILE"
+        fi
+        ;;
+    *)
+        echo "usage: v60-usb-mode <status|role|mode> [arg]" >&2
+        exit 1
+        ;;
+esac

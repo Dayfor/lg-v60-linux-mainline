@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""
+LG V60 ThinQ — v60-bt-router
+Android-like Bluetooth device classifier and profile auto-router over BlueZ D-Bus.
+
+Watches org.bluez.Device1 Connected changes and:
+- Audio (A2DP/HFP/HSP): switches PipeWire default sink to bluez_output.* on connect,
+  restores V60 internal speaker/Quad DAC sink on disconnect.
+- Gamepads (Xbox/PlayStation/Switch/generic): logs device, reads real Battery1 level
+  if available, and sends a clear notification.
+- Keyboards / Mice / HID peripherals: detects and notifies cleanly.
+"""
+
+import logging
+import os
+import re
+import subprocess
+import time
+
+import dbus
+import dbus.mainloop.glib
+from gi.repository import GLib
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [v60-bt-router] %(levelname)s: %(message)s",
+)
+log = logging.getLogger("v60-bt-router")
+
+AUDIO_UUID_PREFIXES = (
+    "0000110b",  # Audio Sink (A2DP)
+    "00001108",  # Headset (HSP)
+    "0000111e",  # Handsfree (HFP)
+    "0000110d",  # Advanced Audio Distribution
+    "00001203",  # Generic Audio
+)
+HID_UUID_PREFIXES = (
+    "00001124",  # Classic HID
+    "00001812",  # BLE HID over GATT (HOGP)
+)
+
+XDG_RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+
+
+def run_cmd(args, timeout=5):
+    env = os.environ.copy()
+    env.setdefault("XDG_RUNTIME_DIR", XDG_RUNTIME_DIR)
+    try:
+        return subprocess.run(
+            args, capture_output=True, text=True, timeout=timeout, env=env
+        )
+    except Exception as e:
+        log.warning("Command failed %s: %s", args, e)
+        return None
+
+
+def notify(title, body, icon="preferences-system-bluetooth"):
+    run_cmd(["notify-send", "-a", "Bluetooth V60", "-i", icon, title, body], timeout=3)
+
+
+def classify_device(props):
+    icon = str(props.get("Icon", "")).lower()
+    name = str(props.get("Name", props.get("Alias", "Dispositivo Bluetooth")))
+    name_l = name.lower()
+    uuids = [str(u).lower() for u in props.get("UUIDs", [])]
+
+    cats = set()
+    if any(u.startswith(AUDIO_UUID_PREFIXES) for u in uuids) or any(
+        k in icon for k in ("audio-headset", "audio-headphones", "audio-speaker", "audio-card")
+    ):
+        cats.add("audio")
+
+    if (
+        "input-gaming" in icon
+        or any(
+            k in name_l
+            for k in (
+                "xbox",
+                "dualsense",
+                "dualshock",
+                "wireless controller",
+                "pro controller",
+                "joy-con",
+                "gamepad",
+                "8bitdo",
+            )
+        )
+    ):
+        cats.add("gamepad")
+
+    if "input-keyboard" in icon or "keyboard" in name_l or "teclado" in name_l:
+        cats.add("keyboard")
+
+    if "input-mouse" in icon or "mouse" in name_l or "trackpad" in name_l:
+        cats.add("mouse")
+
+    if not cats and any(u.startswith(HID_UUID_PREFIXES) for u in uuids):
+        cats.add("hid")
+
+    return name, icon, cats
+
+
+def get_battery_percent(bus, path):
+    try:
+        obj = bus.get_object("org.bluez", path)
+        iface = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
+        pct = iface.Get("org.bluez.Battery1", "Percentage")
+        return int(pct)
+    except Exception:
+        return None
+
+
+def find_pipewire_sinks():
+    """Return list of (id, name, is_bluez) from wpctl status."""
+    res = run_cmd(["pw-cli", "ls", "Node"])
+    if not res or res.returncode != 0:
+        return []
+    sinks = []
+    cur_id = None
+    cur_name = ""
+    cur_class = ""
+    for line in res.stdout.splitlines():
+        m = re.match(r"^\s*id\s+(\d+),", line)
+        if m:
+            if cur_id and cur_class == "Audio/Sink":
+                sinks.append((cur_id, cur_name, "bluez_output" in cur_name))
+            cur_id = m.group(1)
+            cur_name = ""
+            cur_class = ""
+        elif "node.name =" in line:
+            cur_name = line.split("=", 1)[1].strip().strip('"')
+        elif "media.class =" in line:
+            cur_class = line.split("=", 1)[1].strip().strip('"')
+    if cur_id and cur_class == "Audio/Sink":
+        sinks.append((cur_id, cur_name, "bluez_output" in cur_name))
+    return sinks
+
+
+def route_audio_to_bt(name, mac, attempt=0):
+    mac_us = mac.replace(":", "_").upper()
+    sinks = find_pipewire_sinks()
+    for sid, sname, is_bt in sinks:
+        if is_bt and (mac_us in sname.upper() or attempt >= 4):
+            run_cmd(["wpctl", "set-default", sid])
+            log.info("Switched default audio sink to %s (%s) for %s", sid, sname, name)
+            notify("Audio Bluetooth conectado", f"{name} · Salida de audio activada", "audio-headset")
+            return False
+    if attempt < 6:
+        GLib.timeout_add(700, route_audio_to_bt, name, mac, attempt + 1)
+    else:
+        log.warning("Timed out waiting for bluez_output sink for %s", name)
+    return False
+
+
+def restore_internal_audio():
+    sinks = find_pipewire_sinks()
+    if any(is_bt for _, _, is_bt in sinks):
+        return  # Another BT audio device is still connected
+    for sid, sname, is_bt in sinks:
+        if not is_bt and ("Speaker" in sname or "speaker" in sname or "ES9218P" in sname):
+            run_cmd(["wpctl", "set-default", sid])
+            log.info("Restored internal audio sink %s (%s)", sid, sname)
+            return
+    for sid, sname, is_bt in sinks:
+        if not is_bt:
+            run_cmd(["wpctl", "set-default", sid])
+            log.info("Restored fallback audio sink %s (%s)", sid, sname)
+            return
+
+
+class BtRouter:
+    def __init__(self, bus):
+        self.bus = bus
+        self.state = {}  # path -> bool connected
+        self.bus.add_signal_receiver(
+            self.on_props_changed,
+            dbus_interface="org.freedesktop.DBus.Properties",
+            signal_name="PropertiesChanged",
+            path_keyword="path",
+        )
+        self.scan_initial()
+
+    def get_device_props(self, path):
+        try:
+            obj = self.bus.get_object("org.bluez", path)
+            iface = dbus.Interface(obj, "org.freedesktop.DBus.Properties")
+            return iface.GetAll("org.bluez.Device1")
+        except Exception:
+            return None
+
+    def scan_initial(self):
+        try:
+            om = dbus.Interface(
+                self.bus.get_object("org.bluez", "/"),
+                "org.freedesktop.DBus.ObjectManager",
+            )
+            objects = om.GetManagedObjects()
+            for path, ifaces in objects.items():
+                if "org.bluez.Device1" in ifaces:
+                    props = ifaces["org.bluez.Device1"]
+                    self.state[path] = bool(props.get("Connected", False))
+            log.info("Initialized watching %d paired/known Bluetooth device(s)", len(self.state))
+        except Exception as e:
+            log.warning("Initial scan failed: %s", e)
+
+    def handle_connect(self, path, props):
+        name, icon, cats = classify_device(props)
+        mac = str(props.get("Address", ""))
+        bat = get_battery_percent(self.bus, path)
+        bat_txt = f" · Batería {bat}%" if bat is not None else ""
+        log.info("CONNECTED: %s (%s) cats=%s battery=%s", name, mac, sorted(cats), bat)
+
+        if "audio" in cats:
+            GLib.timeout_add(800, route_audio_to_bt, name, mac, 0)
+        if "gamepad" in cats:
+            msg = f"{name}{bat_txt}"
+            if "xbox" in name.lower():
+                msg += " (audio 3.5mm requiere USB/dongle)"
+            notify("Mando Bluetooth conectado", msg, "input-gaming")
+        if "keyboard" in cats:
+            notify("Teclado Bluetooth conectado", f"{name}{bat_txt}", "input-keyboard")
+        if "mouse" in cats:
+            notify("Mouse Bluetooth conectado", f"{name}{bat_txt}", "input-mouse")
+        if "hid" in cats:
+            notify("Periférico Bluetooth conectado", f"{name}{bat_txt}", "preferences-system-bluetooth")
+
+    def handle_disconnect(self, path, props):
+        name, _, cats = classify_device(props)
+        log.info("DISCONNECTED: %s cats=%s", name, sorted(cats))
+        if "audio" in cats:
+            restore_internal_audio()
+            notify("Audio Bluetooth desconectado", f"{name} · Audio restaurado al V60", "audio-speakers")
+        elif "gamepad" in cats:
+            notify("Mando desconectado", name, "input-gaming")
+
+    def on_props_changed(self, interface, changed, invalidated, path=None):
+        if interface != "org.bluez.Device1" or "Connected" not in changed:
+            return
+        now = bool(changed["Connected"])
+        prev = self.state.get(path, False)
+        self.state[path] = now
+        if now == prev:
+            return
+        props = self.get_device_props(path)
+        if not props:
+            return
+        if now:
+            self.handle_connect(path, props)
+        else:
+            self.handle_disconnect(path, props)
+
+
+def main():
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SystemBus()
+    BtRouter(bus)
+    loop = GLib.MainLoop()
+    log.info("v60-bt-router started")
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()

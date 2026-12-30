@@ -1,0 +1,5 @@
+#!/bin/sh
+# LG V60 ThinQ — Wrapper to launch bluedevil-wizard with light frosted style
+# matching Ajustes / Conexiones / Bluetooth.
+export KDE_COLOR_SCHEME_PATH=/usr/share/color-schemes/BreezeLight.colors
+exec /usr/bin/bluedevil-wizard -stylesheet /usr/share/plasma-settings/v60/bluedevil-wizard.qss "$@"

@@ -1,0 +1,12 @@
+[Unit]
+Description=LG V60 USB Connection Watcher (Android-like notifications)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/v60-usb-watch
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

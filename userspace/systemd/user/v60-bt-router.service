@@ -1,0 +1,13 @@
+[Unit]
+Description=LG V60 Bluetooth Profile Auto-Router (Audio/Gamepad/HID)
+After=bluetooth.target pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/v60-bt-router
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

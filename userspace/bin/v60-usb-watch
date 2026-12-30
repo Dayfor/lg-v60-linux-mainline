@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""
+LG V60 ThinQ — v60-usb-watch
+Watches real USB Type-C / UDC state and sends instant Spanish notifications
+when a USB cable / host is connected or disconnected (like Android).
+"""
+import os
+import subprocess
+import time
+
+UDC_STATE = "/sys/class/udc/a600000.usb/state"
+UDC_SPEED = "/sys/class/udc/a600000.usb/current_speed"
+PARTNER = "/sys/class/typec/port0/port0-partner"
+USB_MODE_BIN = "/usr/local/bin/v60-usb-mode"
+
+
+def read_file(path, default=""):
+    try:
+        with open(path, "r") as f:
+            return f.read().strip()
+    except Exception:
+        return default
+
+
+def mode_label(code):
+    return {
+        "mtp": "Transferir archivos (MTP)",
+        "ptp": "Transferir imágenes (PTP)",
+        "rndis": "Módem USB (RNDIS)",
+        "ecm": "Red USB (ECM)",
+        "ncm": "Red USB (NCM)",
+        "acm": "Puerto serie (ACM)",
+        "charge": "Solo cargar el teléfono",
+    }.get(code, code)
+
+
+def notify(title, body):
+    try:
+        subprocess.run(
+            ["notify-send", "-a", "Ajustes de USB", "-i", "drive-removable-media-usb", title, body],
+            timeout=3,
+            check=False,
+        )
+    except Exception:
+        pass
+
+
+def get_mode():
+    try:
+        r = subprocess.run([USB_MODE_BIN, "status"], capture_output=True, text=True, timeout=3)
+        parts = r.stdout.strip().split("|")
+        if len(parts) >= 3:
+            return parts[2]
+    except Exception:
+        pass
+    return "charge"
+
+
+def main():
+    prev_connected = None
+    while True:
+        state = read_file(UDC_STATE, "not attached")
+        has_partner = os.path.exists(PARTNER)
+        connected = (state == "configured") or has_partner
+        if prev_connected is not None and connected != prev_connected:
+            if connected:
+                speed = read_file(UDC_SPEED, "USB")
+                mode = mode_label(get_mode())
+                notify("USB conectado", f"{mode} · {speed}")
+            else:
+                notify("USB desconectado", "Se desconectó el cable de datos")
+        prev_connected = connected
+        time.sleep(1.5)
+
+
+if __name__ == "__main__":
+    main()

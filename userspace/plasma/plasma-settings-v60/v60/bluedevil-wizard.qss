@@ -1,0 +1,149 @@
+/*
+ * LG V60 ThinQ — Light frosted-glass Qt stylesheet for bluedevil-wizard
+ * Matches Ajustes / Conexiones / Bluetooth design 100%.
+ */
+
+QWidget {
+    background-color: #EEF4FA;
+    color: #0F172A;
+    font-size: 14px;
+}
+
+QWizard, QDialog, QWizardPage {
+    background-color: #EEF4FA;
+}
+
+QLabel {
+    background-color: transparent;
+    color: #0F172A;
+}
+
+QLineEdit {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    border-radius: 14px;
+    padding: 8px 14px;
+    selection-background-color: #2563EB;
+    selection-color: #FFFFFF;
+}
+
+QLineEdit:focus {
+    border: 2px solid #2563EB;
+}
+
+QLineEdit:disabled {
+    background-color: #E2E8F0;
+    color: #64748B;
+}
+
+QListView, QListWidget, QTreeView, QAbstractItemView {
+    background-color: rgba(255, 255, 255, 235);
+    alternate-background-color: #F8FAFC;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    border-radius: 20px;
+    padding: 8px;
+    outline: 0;
+}
+
+QListView::item, QListWidget::item {
+    padding: 12px 14px;
+    border-radius: 14px;
+    margin: 2px 0px;
+    color: #0F172A;
+}
+
+QListView::item:hover, QListWidget::item:hover {
+    background-color: #E0ECFF;
+}
+
+QListView::item:selected, QListWidget::item:selected {
+    background-color: #2563EB;
+    color: #FFFFFF;
+}
+
+QPushButton {
+    background-color: #FFFFFF;
+    color: #0F2942;
+    border: 1px solid #CBD5E1;
+    border-radius: 18px;
+    padding: 9px 18px;
+    font-weight: 600;
+    min-height: 22px;
+}
+
+QPushButton:hover {
+    background-color: #E0ECFF;
+    border-color: #2563EB;
+}
+
+QPushButton:pressed {
+    background-color: #BFDBFE;
+}
+
+QPushButton:default {
+    background-color: #2563EB;
+    color: #FFFFFF;
+    border-color: #1D4ED8;
+}
+
+QPushButton:disabled {
+    background-color: #E2E8F0;
+    color: #94A3B8;
+    border-color: #CBD5E1;
+}
+
+QCheckBox {
+    background-color: transparent;
+    color: #0F172A;
+    spacing: 8px;
+    padding: 4px 0px;
+}
+
+QCheckBox::indicator {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1.5px solid #94A3B8;
+    background-color: #FFFFFF;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #2563EB;
+    border-color: #1D4ED8;
+}
+
+QProgressBar {
+    background-color: #DBEAFE;
+    border: none;
+    border-radius: 6px;
+    height: 10px;
+    text-align: center;
+    color: #0F2942;
+}
+
+QProgressBar::chunk {
+    background-color: #2563EB;
+    border-radius: 6px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 6px;
+    margin: 4px 0px;
+}
+
+QScrollBar::handle:vertical {
+    background: #94A3B8;
+    border-radius: 3px;
+    min-height: 24px;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QFrame[frameShape="4"], QFrame[frameShape="5"] {
+    color: #CBD5E1;
+}
